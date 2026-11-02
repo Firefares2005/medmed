@@ -1,0 +1,9 @@
+name = "med-bot"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+browser = { binding = "BROWSER" }
+
+[[kv_namespaces]]
+binding = "CASES"
+id = "6c0e3b19c780497082af895561e29a86"

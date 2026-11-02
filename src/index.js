@@ -1,0 +1,3201 @@
+import { extractText, getDocumentProxy } from "unpdf";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import puppeteer from "@cloudflare/puppeteer";
+import { agentCommand, agentCallback } from "./agent.js";
+import CryptoJS from "crypto-js";
+
+const MODEL = "openai/gpt-oss-120b";
+const VISION_MODELS = [
+  "qwen/qwen3.6-27b",
+  "qwen/qwen3.8-27b",
+];
+const MAX_CHARS = 12000;
+const PDF_STORE_CHARS = 120000; // أقصى نص يُخزَّن من الـ PDF لاختيار أجزاء عشوائية منه
+const QUIZ_WINDOW = 7000; // حجم الجزء العشوائي المرسل لصناعة الأسئلة
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
+const UA = "MedStudyBot/1.0 (telegram study bot)";
+const MAX_CANDIDATES_PASS = 6;
+const POOL = 3;
+const ENOUGH_VALID = 2;
+const PASS1_DEADLINE_MS = 14000;
+const PASS2_DEADLINE_MS = 27000;
+// حد الطلبات الخارجية لكل معالجة: 50 في الخطة المجانية. إن كان حسابك مدفوعاً ارفع الرقم إلى 150
+const IMAGE_CALL_BUDGET = 36;
+const VISION_MAX_BYTES = 3 * 1024 * 1024;
+
+const TOPICS = [
+  "pneumonie nosocomiale", "embolie pulmonaire", "pneumothorax", "œdème aigu du poumon",
+  "tuberculose pulmonaire", "fracture du col du fémur", "occlusion intestinale",
+  "pneumopéritoine", "AVC ischémique", "hématome sous-dural", "appendicite",
+  "lithiase urinaire", "cancer bronchique", "épanchement pleural", "fracture de Pouteau-Colles",
+  "luxation de l'épaule", "ostéosarcome", "fracture du scaphoïde", "spondylodiscite",
+  "hernie discale", "cholécystite aiguë", "pancréatite aiguë", "diverticulite",
+  "dissection aortique", "sarcoïdose", "BPCO emphysème", "cirrhose hépatique", "SDRA",
+];
+
+// ---------- أدوات عامة ----------
+function fetchT(url, opts = {}, ms = 8000) {
+  return fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
+}
+
+// fetch مع عدّ الطلبات الخارجية (لعدم تجاوز حد Cloudflare)
+function fetchB(B, url, opts = {}, ms = 8000) {
+  if (B) {
+    if (B.left <= 0) return Promise.reject(new Error("budget"));
+    B.left--;
+  }
+  return fetchT(url, opts, ms);
+}
+
+// الدوال التي تُرسل رسائل جديدة وتحتاج رقم التوبيك (في المجموعات ذات Topics)
+const THREAD_METHODS = new Set(["sendMessage", "sendPoll", "sendPhoto", "sendDocument"]);
+
+// env.THREAD يُضبط لكل طلب على حدة (انظر fetch في آخر الملف)، فلا يختلط بين طلبين متزامنين
+async function tg(env, method, body) {
+  if (env.THREAD && THREAD_METHODS.has(method) && body.message_thread_id == null) {
+    body = { ...body, message_thread_id: env.THREAD };
+  }
+  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return res.json();
+}
+
+function trunc(s, n) {
+  s = String(s ?? "").trim();
+  return s.length <= n ? s : s.slice(0, n - 1) + "…";
+}
+
+function splitMessage(text, size = 4000) {
+  const parts = [];
+  let rest = text;
+  while (rest.length > size) {
+    let cut = rest.lastIndexOf("\n", size);
+    if (cut < size * 0.5) cut = size;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+function parseJson(s) {
+  try {
+    const a = s.indexOf("{");
+    const b = s.lastIndexOf("}");
+    return JSON.parse(s.slice(a, b + 1));
+  } catch {
+    return null;
+  }
+}
+
+// يحذف أي كتلة تفكير <think>...</think> قد تظهر في ردود Qwen
+function stripThink(s) {
+  return String(s ?? "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+}
+
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const rndf = (a, b, d = 1) => (a + Math.random() * (b - a)).toFixed(d);
+
+function shuffle(a) {
+  a = [...a];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function hashStr(s) {
+  s = String(s || "").slice(0, 500);
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+// نص الـ PDF كاملاً (مع تخزينه في KV حتى لا يُقرأ الملف في كل مرة)
+async function getPdfFull(env, doc) {
+  const key = `pdf:${doc.file_unique_id}`;
+  try {
+    const cached = await env.CASES.get(key);
+    if (cached) return cached;
+  } catch {}
+
+  const info = await tg(env, "getFile", { file_id: doc.file_id });
+  if (!info.ok) throw new Error("تعذر الحصول على الملف");
+  const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
+  if (!res.ok) throw new Error("فشل تحميل الملف");
+  const buf = new Uint8Array(await res.arrayBuffer());
+  const pdf = await getDocumentProxy(buf);
+  const { text } = await extractText(pdf, { mergePages: true });
+  const clean = String(text).replace(/\s+\n/g, "\n").trim();
+  if (clean.length < 50) throw new Error("الملف عبارة عن صور ممسوحة ولا يحتوي نصاً");
+  const full = clean.slice(0, PDF_STORE_CHARS);
+  try {
+    await env.CASES.put(key, full, { expirationTtl: 60 * 60 * 24 * 7 });
+  } catch {}
+  return full;
+}
+
+async function getPdfText(env, doc) {
+  return (await getPdfFull(env, doc)).slice(0, MAX_CHARS);
+}
+
+// جزء عشوائي من النص (ليختلف السؤال في كل مرة)
+function pickWindow(text, size = QUIZ_WINDOW) {
+  if (text.length <= size) return text;
+  const start = Math.floor(Math.random() * (text.length - size));
+  let s = text.indexOf("\n", start);
+  if (s < 0 || s > start + 600 || s + size > text.length) s = start;
+  return text.slice(s, s + size);
+}
+
+// ---------- الصور ----------
+async function downloadImage(url, B) {
+  const r = await fetchB(B, url, { headers: { "user-agent": UA } }, 9000);
+  if (!r.ok) throw new Error("تحميل " + r.status);
+  const blob = await r.blob();
+  if (blob.size > 9 * 1024 * 1024) throw new Error("كبيرة");
+  if (blob.size < 5000) throw new Error("صغيرة");
+  return blob;
+}
+
+async function blobToDataUrl(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return `data:${blob.type || "image/jpeg"};base64,${btoa(bin)}`;
+}
+
+async function sendMedia(env, method, field, chatId, blob, caption, extra = {}) {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
+  fd.append(field, blob, blob.type?.includes("png") ? "image.png" : "image.jpg");
+  if (caption) fd.append("caption", caption);
+  for (const [k, v] of Object.entries(extra)) fd.append(k, typeof v === "string" ? v : JSON.stringify(v));
+  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, { method: "POST", body: fd });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.description || `${method} failed`);
+  return j;
+}
+
+// يحاول إرسالها كصورة، وإن رفضها تلجرام (أبعاد غريبة) يرسلها كملف
+async function sendImage(env, chatId, blob, caption, extra = {}) {
+  try {
+    return await sendMedia(env, "sendPhoto", "photo", chatId, blob, caption, extra);
+  } catch {
+    return await sendMedia(env, "sendDocument", "document", chatId, blob, caption, extra);
+  }
+}
+
+// ---------- Groq مع تدوير المفاتيح ----------
+async function groqChat(
+  env,
+  { model, messages, maxTokens, json = false, temperature = 0.4, timeoutMs = 20000, effort = "low" }
+) {
+  const keys = env.GROQ_KEYS.split(",").map((k) => k.trim()).filter(Boolean);
+  const start = Math.floor(Math.random() * keys.length);
+  let lastErr = "";
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[(start + i) % keys.length];
+    const body = { model, max_tokens: maxTokens, temperature, messages };
+    if (model.includes("gpt-oss")) body.reasoning_effort = effort;
+    if (model.startsWith("qwen/")) body.reasoning_effort = "none";
+    if (json) body.response_format = { type: "json_object" };
+
+    const send = () =>
+      fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+    let res;
+    try {
+      res = await send();
+      // إن رفض Groq قيمة reasoning_effort لموديل Qwen، أعد المحاولة بدونها
+      if (res.status === 400 && body.reasoning_effort && model.startsWith("qwen/")) {
+        delete body.reasoning_effort;
+        res = await send();
+      }
+      // فشل التحقق من JSON (رد مقطوع أو علامات اقتباس): أعد المحاولة بدون وضع JSON
+      if (res.status === 400 && body.response_format) {
+        delete body.response_format;
+        body.max_tokens = Math.min(body.max_tokens + 1500, 8000);
+        res = await send();
+      }
+    } catch (e) {
+      lastErr = "Groq timeout";
+      break;
+    }
+    if (res.ok) {
+      const data = await res.json();
+      const content = stripThink(data.choices?.[0]?.message?.content);
+      if (!content) throw new Error("رد فارغ من Groq");
+      return content;
+    }
+    const errText = await res.text().catch(() => "");
+    lastErr = `Groq ${res.status} ${trunc(errText, 150)}`;
+    // طلب خاطئ أو كبير: تغيير المفتاح لا يفيد. غير ذلك (404/403/401/429/5xx): جرّب المفتاح التالي
+    if (res.status === 400 || res.status === 413) break;
+  }
+  throw new Error(lastErr || "فشل الاتصال بـ Groq");
+}
+
+function askGroq(env, system, user, maxTokens, json = false, timeoutMs = 20000, extra = {}) {
+  return groqChat(env, {
+    model: MODEL,
+    maxTokens,
+    json,
+    timeoutMs,
+    ...extra,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+}
+
+const SYSTEM = `You are a rigorous medical teaching assistant for medical students.
+Use ONLY the information in the provided document text. Never invent facts, doses or values.
+If something is not in the document, say so. Medical errors are costly: be precise.`;
+
+const TEXT_SYSTEM = `Tu es un professeur de médecine rigoureux (CHU), auteur de stations ECOS/QROC.
+Tu écris en français médical précis. Tu n'inventes jamais de doses, de seuils ou de classifications douteuses: si tu n'es pas certain d'un chiffre, tu restes qualitatif. Les erreurs médicales coûtent cher.`;
+
+// ---------- البرومبتات ----------
+function langRule(lang) {
+  if (lang === "fr") return "Écris en français.";
+  if (lang === "ar") return "اكتب بالعربية البسيطة، وأبقِ المصطلحات الطبية بالفرنسية بين قوسين.";
+  return "LANGUAGE RULE: Detect the language of the document and write your ENTIRE answer in that same language (French document → French, English document → English, Arabic document → Arabic). Keep technical terms as they appear in the document.";
+}
+
+function explainPrompt(len, lang, text) {
+  const lenRule =
+    len === "short"
+      ? "Give a SHORT summary: 8 to 12 lines maximum, only the essentials (key points, definitions, important numbers)."
+      : "Give a DETAILED and structured explanation: headings, mechanisms, classifications, exam points, common pitfalls, and a mini-recap at the end.";
+  return `${lenRule}\n${langRule(lang)}\nDo not use Markdown (no ** and no #). Use dashes and simple emojis to structure.\n\nDOCUMENT:\n${text}`;
+}
+
+// ---------- شرح بصيغة PDF ----------
+function explainPdfPrompt(len, lang, text) {
+  const lenRule =
+    len === "short"
+      ? "Give a SHORT summary that fits on one or two pages: 3 to 5 sections, only the essentials (key points, definitions, important numbers)."
+      : "Give a DETAILED and well-structured explanation: mechanisms, classifications, exam points, common pitfalls, and a final section 'Recap' with the key take-aways.";
+  return `${lenRule}
+${langRule(lang)}
+FORMAT (strict, it will be rendered into a PDF):
+- First line: "# " followed by a short title of the lesson.
+- Section headings: lines starting with "## ".
+- Bullets: lines starting with "- "; sub-bullets: lines starting with "  - " (two spaces).
+- Plain sentences for short paragraphs. No bold, no asterisks, no tables, no emojis, no other Markdown.
+
+DOCUMENT:
+${text}`;
+}
+
+const C_MAIN = rgb(0.06, 0.34, 0.45);
+const C_TEXT = rgb(0.12, 0.14, 0.17);
+const C_GRAY = rgb(0.45, 0.48, 0.52);
+const C_SOFT = rgb(0.93, 0.96, 0.98);
+const PDF_MAP = {
+  "→": "->", "←": "<-", "↑": "(+)", "↓": "(-)", "≥": ">=", "≤": "<=", "≠": "!=", "≈": "~", "−": "-",
+  "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "Δ": "Delta", "μ": "µ",
+};
+
+// الخط القياسي يدعم اللاتينية (فرنسي/إنجليزي) فقط؛ نحذف ما لا يدعمه
+function pdfClean(s) {
+  return String(s ?? "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/[\u202F\u2009\u2007\u200A\t]/g, " ")
+    .replace(/[→←↑↓≥≤≠≈−αβγδΔμ]/g, (c) => PDF_MAP[c])
+    .replace(/[^\x20-\x7E\u00A0-\u00FF\u0152\u0153\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u2022\u20AC]/g, "");
+}
+
+function wrapText(text, font, size, maxW) {
+  const lines = [];
+  let cur = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    let w = word;
+    while (font.widthOfTextAtSize(w, size) > maxW) {
+      let k = w.length - 1;
+      while (k > 1 && font.widthOfTextAtSize(w.slice(0, k), size) > maxW) k--;
+      if (cur) {
+        lines.push(cur);
+        cur = "";
+      }
+      lines.push(w.slice(0, k));
+      w = w.slice(k);
+    }
+    const t = cur ? cur + " " + w : w;
+    if (font.widthOfTextAtSize(t, size) <= maxW) cur = t;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+async function buildExplainPdf(raw, fallbackTitle, label) {
+  const pdf = await PDFDocument.create();
+  const reg = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const W = 595, H = 842, M = 52, TW = W - 2 * M;
+  const lines = String(raw).replace(/\r/g, "").split("\n");
+
+  let i0 = 0;
+  while (i0 < lines.length && !lines[i0].trim()) i0++;
+  let title = "";
+  const m0 = lines[i0]?.match(/^#\s+(.+)/);
+  if (m0) {
+    title = pdfClean(m0[1]).trim();
+    i0++;
+  }
+  if (!title) title = pdfClean(fallbackTitle).trim() || "Explication du cours";
+
+  let page, y;
+  const newPage = () => {
+    page = pdf.addPage([W, H]);
+    y = H - M;
+  };
+  const ensure = (need) => {
+    if (y - need < 60) newPage();
+  };
+
+  // رأس الصفحة الأولى
+  newPage();
+  const tl = wrapText(title, bold, 20, TW - 10).slice(0, 3);
+  const lastBase = H - 42 - (tl.length - 1) * 26;
+  const subBase = lastBase - 22;
+  const bandH = H - subBase + 14;
+  page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: C_MAIN });
+  tl.forEach((l, k) => page.drawText(l, { x: M, y: H - 42 - k * 26, size: 20, font: bold, color: rgb(1, 1, 1) }));
+  page.drawText(`${label}  •  ${new Date().toISOString().slice(0, 10)}`, {
+    x: M, y: subBase, size: 10, font: reg, color: rgb(0.8, 0.92, 0.96),
+  });
+  y = H - bandH - 26;
+
+  const heading = (t) => {
+    const ls = wrapText(pdfClean(t).trim(), bold, 13, TW - 20);
+    const bh = ls.length * 17 + 8;
+    ensure(bh + 40);
+    y -= 8;
+    page.drawRectangle({ x: M, y: y - bh, width: TW, height: bh, color: C_SOFT });
+    page.drawRectangle({ x: M, y: y - bh, width: 4, height: bh, color: C_MAIN });
+    ls.forEach((l, k) => page.drawText(l, { x: M + 12, y: y - 17 - k * 17, size: 13, font: bold, color: C_MAIN }));
+    y -= bh + 8;
+  };
+
+  const para = (t, indent = 0, label2 = null) => {
+    const size = 10.5, lh = 15;
+    const x = M + indent + (label2 ? 18 : 0);
+    const ls = wrapText(pdfClean(t).trim(), reg, size, W - M - x);
+    ls.forEach((l, k) => {
+      ensure(lh);
+      if (k === 0 && label2) {
+        page.drawText(label2, { x: M + indent, y: y - 11, size, font: bold, color: C_MAIN });
+      }
+      page.drawText(l, { x, y: y - 11, size, font: reg, color: C_TEXT });
+      y -= lh;
+    });
+    y -= 3;
+  };
+
+  for (let i = i0; i < lines.length; i++) {
+    const ln = lines[i].replace(/\s+$/, "");
+    if (!ln.trim()) {
+      y -= 4;
+      continue;
+    }
+    let m;
+    if ((m = ln.match(/^\s*#{1,6}\s+(.+)/))) heading(m[1]);
+    else if ((m = ln.match(/^(\s*)[-*•]\s+(.+)/))) {
+      const sub = m[1].length >= 2;
+      para(m[2], sub ? 18 : 4, sub ? "–" : "•");
+    } else if ((m = ln.match(/^(\s*)(\d{1,2})[.)]\s+(.+)/))) para(m[3], 4, m[2] + ".");
+    else para(ln.trim());
+  }
+
+  // تذييل كل صفحة (رقم الصفحة فقط)
+  const pages = pdf.getPages();
+  pages.forEach((p, k) => {
+    p.drawLine({ start: { x: M, y: 42 }, end: { x: W - M, y: 42 }, thickness: 0.5, color: C_GRAY });
+    const t = `${k + 1} / ${pages.length}`;
+    p.drawText(t, { x: W - M - reg.widthOfTextAtSize(t, 8), y: 28, size: 8, font: reg, color: C_GRAY });
+  });
+  return await pdf.save();
+}
+
+async function sendPdf(env, chatId, bytes, filename, caption, replyTo) {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
+  if (replyTo) fd.append("reply_parameters", JSON.stringify({ message_id: replyTo }));
+  fd.append("document", new Blob([bytes], { type: "application/pdf" }), filename);
+  if (caption) fd.append("caption", caption);
+  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: fd });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.description || "sendDocument failed");
+  return j;
+}
+
+// ---------- الاختبار (QCM بخمسة خيارات + مستويات + تنويع + لغة الملف) ----------
+const DIFF = {
+  easy: {
+    icon: "🟢",
+    rule: "EASY: direct recall of a definition, a key fact or a basic classification. One clearly correct option; the wrong options are clearly different from it but still on topic.",
+  },
+  medium: {
+    icon: "🟡",
+    rule: "MEDIUM: understanding and application (mechanism, cause and effect, comparison, typical indication). The wrong options are plausible and belong to the same category as the correct one.",
+  },
+  hard: {
+    icon: "🔴",
+    rule: "HARD: short clinical vignette or multi-step reasoning, exceptions, subtle distinctions between close concepts. The wrong options are very plausible and differ from the correct one by one key detail. Use numbers or thresholds only if they appear in the document.",
+  },
+};
+
+const Q_ANGLES = [
+  "definition or key concept",
+  "mechanism / physiopathology",
+  "diagnosis, signs or findings",
+  "treatment or management",
+  "complication or prognosis",
+  "classification or criteria",
+  "exception: which statement is FALSE or which item does NOT belong",
+  "comparison between two close entities",
+  "etiology or risk factors",
+  "investigations and their interpretation",
+];
+
+function parseDiff(a) {
+  if (/hard|difficile|صعب/.test(a)) return "hard";
+  if (/easy|facile|سهل/.test(a)) return "easy";
+  return "medium";
+}
+
+function quizPrompt(n, diff, angles, avoid, text) {
+  return `You write exam questions for medical students, based ONLY on the document below.
+Generate ${n} DIFFERENT multiple-choice question(s).
+
+LANGUAGE (mandatory): detect the language of the DOCUMENT and write every question, every option and every explanation in EXACTLY that language (French document → French, English document → English, Arabic document → Arabic). Keep medical terms as they appear in the document. Never translate to another language.
+
+DIFFICULTY: ${DIFF[diff].rule}
+
+Each question must use a different angle, in this order:
+${angles.map((a, i) => `${i + 1}. ${a}`).join("\n")}
+Pick a different part of the document for each question.
+${avoid.length ? `\nALREADY ASKED (never repeat the same fact or concept, choose something else):\n- ${avoid.join("\n- ")}\n` : ""}
+Rules:
+- Exactly 5 options per question, exactly ONE correct, the 4 others plausible but clearly wrong according to the document.
+- Do not use "all of the above" or "none of the above".
+- Questions must stand alone: never write "according to the text/document".
+- question: max 260 characters. Each option: max 90 characters, similar length to each other. explanation: max 180 characters, says why the answer is right.
+
+Reply ONLY with a JSON object of this form:
+{"questions":[{"question":"...","options":["...","...","...","...","..."],"correct":0,"explanation":"..."}]}
+("correct" is the index 0 to 4 of the right option.)
+
+DOCUMENT:
+${text}`;
+}
+
+function planPrompt(topic, source) {
+  return `You are a medical educator preparing an imaging station (ECOS / QROC).
+TOPIC: ${topic}
+${source ? `COURSE CONTENT:\n${source.slice(0, 5000)}\n` : ""}
+Choose ONE specific condition that is diagnosable on imaging (if the topic is broad or based on a course, pick the most classic imaging-diagnosable condition from it).
+Reply ONLY with a JSON object:
+{"diagnosis_fr":"...","diagnosis_en":"...","modality":"xray|ct|mri|us|any","age_group":"adult|child|infant","image_queries":["5 SHORT English search queries, 2 to 4 words each, using the common radiology name AND synonyms (e.g. 'empyema chest x-ray' for purulent pleurisy), from most specific to most general"]}
+Do not use words like book, illustration, drawing, diagram in the queries.`;
+}
+
+const MOD_LABEL = {
+  xray: "radiographie",
+  ct: "scanner (TDM)",
+  mri: "IRM",
+  us: "échographie",
+};
+
+// ---------- بذور التنويع (لكي تختلف كل حالة عن سابقتها) ----------
+const ANGLES = [
+  "forme typique de manuel",
+  "forme compliquée d'emblée",
+  "présentation atypique ou trompeuse",
+  "terrain fragile (âge extrême, grossesse, immunodépression, comorbidités lourdes)",
+  "piège diagnostique avec un diagnostic différentiel proche",
+  "contexte accidentel, sportif ou professionnel particulier",
+  "récidive ou complication d'un traitement ou d'un geste",
+  "découverte fortuite ou consultation tardive",
+];
+const SETTINGS = [
+  "service des urgences",
+  "consultation de médecine générale",
+  "réanimation / soins intensifs",
+  "garde de nuit",
+  "service de médecine interne",
+  "service de chirurgie",
+  "transfert depuis un autre hôpital",
+  "consultation post-opératoire",
+  "consultation de pneumologie / spécialité concernée",
+];
+
+function makeSeed(ageGroup = "any") {
+  let age;
+  if (ageGroup === "infant") age = `${rnd(1, 18)} mois`;
+  else if (ageGroup === "child") age = `${rnd(2, 14)} ans`;
+  else if (ageGroup === "adult") age = `${rnd(19, 86)} ans`;
+  else {
+    const r = Math.random();
+    age = r < 0.1 ? `${rnd(2, 14)} ans` : r < 0.7 ? `${rnd(19, 60)} ans` : `${rnd(61, 90)} ans`;
+  }
+  return {
+    sex: Math.random() < 0.5 ? "homme" : "femme",
+    age,
+    setting: pickOne(SETTINGS),
+    angle: pickOne(ANGLES),
+    values:
+      `T° ${rndf(36.2, 39.9)} °C; FC ${rnd(58, 142)}/min; FR ${rnd(12, 34)}/min; SpO2 ${rnd(82, 99)} %; ` +
+      `TA ${rnd(85, 175)}/${rnd(50, 105)} mmHg; GB ${rndf(4, 22)} G/L; CRP ${rnd(3, 320)} mg/L; Hb ${rndf(7.5, 16.5)} g/dL`,
+  };
+}
+
+// ---------- برومبت الحالة مع صورة (مبنية على الصورة الفعلية) ----------
+function casePrompt(plan, source, v, fit, caption, seed) {
+  const exam = MOD_LABEL[normMod(v.modality)] || MOD_LABEL[plan.modality] || "examen d'imagerie";
+  return `Tu es enseignant en médecine et tu rédiges une station ECOS / QROC.
+DIAGNOSTIC CIBLE: ${plan.diagnosis_fr} (${plan.diagnosis_en})
+
+IMAGE RÉELLE JOINTE (analysée par IA). Modalité: ${exam}.
+Constatations visibles sur l'image: ${v.findings}
+Âge apparent du patient: ${v.age_group}.
+${caption ? `Légende d'origine de l'image (écrite par les auteurs; peut concerner plusieurs panneaux): ${trunc(caption, 300)}\n` : ""}${
+    Number(fit) >= 8
+      ? "L'image correspond bien au diagnostic cible."
+      : "ATTENTION: la correspondance entre l'image et le diagnostic cible est incertaine. N'affirme dans la réponse QUE ce qui est visible ci-dessus et précise que l'imagerie seule ne permet pas toujours d'affirmer le diagnostic (confirmation clinique, biologique ou par geste)."
+  }
+
+RÈGLES LIÉES À L'IMAGE (prioritaires):
+- La vignette (âge, sexe, contexte, signes cliniques) et l'examen demandé (${exam}) doivent être COHÉRENTS avec cette image.
+- Les questions portent sur CETTE image (anomalies visibles, diagnostic, conduite à tenir).
+- Dans la réponse, "Signes radiologiques" décrit UNIQUEMENT les signes listés dans les constatations visibles, sans en ajouter d'autres.
+- Ne décris pas l'image dans la vignette.
+
+VARIÉTÉ (pour que ce cas diffère des précédents): patient ${seed.sex} d'environ ${seed.age} (ajuste si incompatible avec l'image), cadre: ${seed.setting}. Graines de valeurs si pertinent: ${seed.values}.
+${source ? `Base-toi sur ce cours (sans rien inventer qui le contredise):\n${source.slice(0, 5000)}\n` : ""}
+Règles générales:
+- Vignette clinique réaliste: âge, sexe, antécédents, contexte, signes cliniques, biologie cohérents entre eux; elle se termine par l'examen d'imagerie demandé (${exam}).
+- Ne révèle JAMAIS le diagnostic dans la vignette ni dans les questions, ni ses synonymes ou mots-clés (ex: épanchement, pleurésie, empyème, pneumothorax).
+- 3 questions courtes (ex: décrivez les anomalies, quel diagnostic, quelle conduite à tenir).
+- La réponse contient: signes radiologiques, diagnostic, conduite à tenir de première intention, complications à rechercher. Sans Markdown.
+- Langue: celle du sujet ou du cours (français par défaut).
+Réponds UNIQUEMENT avec un objet JSON:
+{"case":"... (max 550 caractères)","questions":["... (max 100 car.)","...","..."],"answer":"... (max 1800 caractères)"}`;
+}
+
+// ---------- برومبت الحالة بدون صورة (جودة عالية + تنويع) ----------
+function textCasePrompt(topic, source, seed, avoid) {
+  return `Tu es professeur de médecine (CHU) et tu écris une station ECOS / QROC de très haute qualité pour des étudiants en médecine, SANS image jointe.
+
+SUJET: ${topic}
+Si le sujet est large, choisis UNE entité précise (une forme, un stade ou un contexte) et reste cohérent avec elle.
+${source ? `COURS DE RÉFÉRENCE (ne contredis jamais son contenu):\n${source.slice(0, 5000)}\n` : ""}
+VARIÉTÉ IMPOSÉE (pour que ce cas soit différent des précédents):
+- Angle du cas: ${seed.angle}
+- Patient: ${seed.sex}, ${seed.age} (si l'âge ou le sexe sont incompatibles avec le sujet, adapte au plus proche)
+- Cadre de prise en charge: ${seed.setting}
+- Graines de valeurs chiffrées (à adapter à la clinique, à ne pas arrondir): ${seed.values}
+${avoid.length ? `CAS DÉJÀ PRODUITS, À NE PAS REPRODUIRE (change l'âge, le contexte, la forme clinique, les antécédents, l'angle et les valeurs):\n- ${avoid.join("\n- ")}\n` : ""}
+EXIGENCES:
+1. Vignette réaliste de 600 à 900 caractères: âge, sexe, profession ou contexte, antécédents, mode de début, signes fonctionnels, examen clinique détaillé, constantes et biologie chiffrées avec unités. Les valeurs doivent être cohérentes entre elles et avec le diagnostic.
+2. Ne révèle JAMAIS le diagnostic, ni ses synonymes ou mots-clés, dans la vignette ni dans les questions.
+3. 4 questions courtes et progressives (max 130 caractères chacune), par exemple: quel examen d'imagerie demander et quels signes attendre; quel diagnostic retenir et avec quels arguments; quels diagnostics différentiels éliminer; quelle conduite à tenir et quelle surveillance.
+4. Réponse détaillée (max 3000 caractères), sans Markdown, avec des intitulés en majuscules et des tirets:
+   IMAGERIE ET SIGNES ATTENDUS (signes précis et nommés, selon la modalité la plus pertinente)
+   DIAGNOSTIC ET ARGUMENTS (cliniques, biologiques, radiologiques)
+   DIAGNOSTICS DIFFÉRENTIELS (2 à 3, avec le critère qui permet de les écarter)
+   CRITÈRES DE GRAVITÉ
+   CONDUITE À TENIR DE PREMIÈRE INTENTION (étapes ordonnées; ne cite une dose que si elle est standard et certaine)
+   COMPLICATIONS ET SURVEILLANCE
+   PIÈGES ET POINTS CLÉS POUR L'EXAMEN
+5. Langue: français (sauf si le cours fourni est dans une autre langue).
+
+Réponds UNIQUEMENT avec un objet JSON:
+{"case":"...","questions":["...","...","...","..."],"answer":"..."}`;
+}
+
+const VISION_PROMPT = `You are a senior radiologist reviewing an image proposed for an exam station.
+Do NOT assume any diagnosis: judge only what you actually see.
+Reply ONLY with a JSON object:
+{"is_medical_imaging":true or false,
+"is_book_scan_or_drawing":true or false,
+"modality":"xray" or "ct" or "mri" or "us" or "photo" or "other",
+"age_group":"adult" or "child" or "infant" or "unknown",
+"quality":0 to 10,
+"text_reveals_diagnosis":true or false,
+"findings":"objective description in French, max 450 characters: laterality (right/left), location, main abnormalities, their appearance and extent, visible tubes/devices/drains if any",
+"top_diagnoses":["most likely","second","third"]}
+Rules: write top_diagnoses in ENGLISH. is_book_scan_or_drawing = scanned book page, old print, illustration, schematic, or photo of a screen. quality = diagnostic quality (contrast, completeness). text_reveals_diagnosis = true ONLY if readable text on the image explicitly names a diagnosis or finding; simple markers like R, L, dates or patient initials do NOT count.`;
+
+// ---------- التخطيط ----------
+async function makePlan(env, topic, source) {
+  const out = await askGroq(env, "You are a precise medical educator.", planPrompt(topic, source), 1200, true, 12000);
+  const p = parseJson(out) || {};
+  const arr = (x) => (Array.isArray(x) ? x.map((s) => String(s).trim()).filter(Boolean) : []);
+  const dxEn = String(p.diagnosis_en || topic);
+  const queries = arr(p.image_queries).slice(0, 5);
+  for (const extra of [`${dxEn} x-ray`, `${dxEn} CT`, dxEn]) {
+    if (!queries.some((q) => q.toLowerCase() === extra.toLowerCase())) queries.push(extra);
+  }
+  return {
+    diagnosis_fr: String(p.diagnosis_fr || topic),
+    diagnosis_en: dxEn,
+    modality: ["xray", "ct", "mri", "us", "any"].includes(p.modality) ? p.modality : "any",
+    age_group: ["adult", "child", "infant"].includes(p.age_group) ? p.age_group : "adult",
+    image_queries: queries.slice(0, 6),
+  };
+}
+
+// ---------- مصادر الصور ----------
+const stripHtml = (s) => String(s ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+const BAD =
+  /\b(book|plate|plates|illustration|drawing|diagram|schematic|schema|lithograph|engraving|sketch|painting|poster|cover|cartoon|logo|icon|map|chart|graph|textbook|screenshot|animation)\b/i;
+
+// يستبعد الصور المجهرية والرسوم والمخططات قبل أي استدعاء رؤية (توفير للطلبات)
+const CAPTION_BAD =
+  /\b(flow ?chart|kaplan|survival curve|forest plot|histolog\w*|micrograph\w*|photomicrograph|h&e|hematoxylin|immunohistochem\w*|stained|staining|schematic|diagram|illustration|drawing|bar graph|scatter plot)\b/i;
+
+const OPENI_TYPE = { xray: "x", ct: "c", mri: "m", us: "u" };
+const OPENI_MOD = { x: "xray", c: "ct", m: "mri", u: "us" };
+const OPENI_SKIP = new Set(["g", "mc", "ph", "v"]);
+
+function guessMod(h) {
+  h = String(h || "").toLowerCase();
+  if (/\b(ct|computed tomograph\w*|tomodensitom\w*|tdm|cect)\b/.test(h)) return "ct";
+  if (/\b(mri|magnetic resonance|irm|flair)\b/.test(h)) return "mri";
+  if (/ultraso|sonograph|echograph|doppler|\bus\b/.test(h)) return "us";
+  if (/x-?ray|radiograph|radiogra|\bcxr\b|plain film/.test(h)) return "xray";
+  return "";
+}
+
+// تحويل صفحات imageinfo (من Commons أو Wikipedia) إلى مرشحين
+function mapImageInfoPages(pages, src, label) {
+  const out = [];
+  for (const p of pages) {
+    const ii = p.imageinfo?.[0];
+    if (!ii || !["image/jpeg", "image/png"].includes(ii.mime)) continue;
+    if ((ii.width || 0) < 400 || (ii.height || 0) < 400) continue;
+    const meta = ii.extmetadata || {};
+    const title = String(p.title || "").replace("File:", "");
+    if (BAD.test(title)) continue;
+    const artist = stripHtml(meta.Artist?.value);
+    const lic = stripHtml(meta.LicenseShortName?.value);
+    const desc = trunc(stripHtml(meta.ImageDescription?.value), 400);
+    out.push({
+      src,
+      url: ii.thumburl || ii.url,
+      credit: trunc(`${label} — ${title}${artist ? " — " + artist : ""}${lic ? " — " + lic : ""}`, 300),
+      hint: `${title} ${desc}`.toLowerCase(),
+      caption: desc,
+    });
+  }
+  return out;
+}
+
+const IMAGEINFO = "&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=1000";
+
+// 1) Wikimedia Commons: بحث نصي
+async function commonsSearch(query, B) {
+  try {
+    const url =
+      "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15" +
+      `&gsrsearch=${encodeURIComponent(query + " filetype:bitmap")}` +
+      IMAGEINFO;
+    const res = await fetchB(B, url, { headers: { "user-agent": UA } });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const pages = Object.values(data.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    return mapImageInfoPages(pages, "wiki", "Wikimedia Commons");
+  } catch {
+    return [];
+  }
+}
+
+// 1ب) Wikimedia Commons: بحث داخل تصنيف التشخيص
+async function commonsCategory(term, B) {
+  if (!term) return [];
+  const cat = term.charAt(0).toUpperCase() + term.slice(1);
+  try {
+    const url =
+      "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=15" +
+      `&gsrsearch=${encodeURIComponent(`incategory:"${cat}" filetype:bitmap`)}` +
+      IMAGEINFO;
+    const res = await fetchB(B, url, { headers: { "user-agent": UA } });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const pages = Object.values(data.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    return mapImageInfoPages(pages, "wiki", "Wikimedia Commons");
+  } catch {
+    return [];
+  }
+}
+
+// 2) صور مقالة Wikipedia للتشخيص (طلبان)
+async function wikipediaImages(term, lang, B) {
+  if (!term) return [];
+  try {
+    const base = `https://${lang}.wikipedia.org/w/api.php`;
+    const r1 = await fetchB(
+      B,
+      `${base}?action=query&format=json&generator=search&gsrnamespace=0&gsrlimit=2` +
+        `&gsrsearch=${encodeURIComponent(term)}&prop=images&imlimit=40`,
+      { headers: { "user-agent": UA } }
+    );
+    if (!r1.ok) return [];
+    const d1 = await r1.json();
+    const titles = [];
+    for (const p of Object.values(d1.query?.pages || {})) {
+      for (const im of p.images || []) {
+        const t = im.title || "";
+        if (!/\.(jpe?g|png)$/i.test(t)) continue;
+        if (BAD.test(t)) continue;
+        if (!titles.includes(t)) titles.push(t);
+      }
+    }
+    if (!titles.length) return [];
+    const r2 = await fetchB(
+      B,
+      `${base}?action=query&format=json&titles=${encodeURIComponent(titles.slice(0, 30).join("|"))}${IMAGEINFO}`,
+      { headers: { "user-agent": UA } }
+    );
+    if (!r2.ok) return [];
+    const d2 = await r2.json();
+    return mapImageInfoPages(Object.values(d2.query?.pages || {}), "wp", `Wikipedia (${lang})`);
+  } catch {
+    return [];
+  }
+}
+
+// 3) NIH Open-i: PubMed Central + MedPix (coll=mpx) + أشعة صدر Indiana (coll=iu)
+async function openiImages(query, { coll = "", it = "", page = 1 } = {}, stats = null, B = null) {
+  if (!query) return [];
+  try {
+    const m = (page - 1) * 12 + 1;
+    const n = page * 12;
+    const res = await fetchB(
+      B,
+      `https://openi.nlm.nih.gov/api/search?query=${encodeURIComponent(query)}&m=${m}&n=${n}` +
+        (coll ? `&coll=${coll}` : "") +
+        (it ? `&it=${it}` : ""),
+      { headers: { "user-agent": UA } },
+      10000
+    );
+    if (!res.ok) {
+      if (stats) stats.openiErr ||= `HTTP ${res.status}`;
+      return [];
+    }
+    const data = await res.json();
+    const label = coll === "mpx" ? "MedPix" : coll === "iu" ? "Indiana U. Chest X-rays" : "NIH Open-i";
+    return (data.list || [])
+      .filter((x) => x.imgLarge && !OPENI_SKIP.has(String(x.modalityMajor || "")))
+      .map((x) => {
+        const caption = trunc(stripHtml(x.image?.caption), 400);
+        return {
+          src: "openi",
+          url: "https://openi.nlm.nih.gov" + x.imgLarge,
+          credit: trunc(`${label} — ${stripHtml(x.title)}`, 300),
+          hint: `${stripHtml(x.title)} ${caption}`.toLowerCase(),
+          caption,
+          mod: x.modalityMajor || "",
+        };
+      });
+  } catch (e) {
+    if (stats) stats.openiErr ||= trunc(e.message, 60);
+    return [];
+  }
+}
+
+// ---------- ترتيب المرشحين ----------
+const GENERIC = new Set([
+  "chest", "x-ray", "xray", "radiograph", "radiography", "scan", "image", "images", "imaging", "with", "from",
+  "and", "the", "case", "patient", "axial", "coronal", "sagittal", "view", "showing", "computed", "tomography",
+  "magnetic", "resonance", "ultrasound",
+]);
+
+function keywordsOf(plan) {
+  const text = [plan.diagnosis_en, ...plan.image_queries.slice(0, 3)].join(" ").toLowerCase();
+  return [...new Set(text.split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !GENERIC.has(w)))];
+}
+
+function scoreCand(c, kws, plan) {
+  const h = String(c.hint || c.credit || "").toLowerCase();
+  let s = Math.min(kws.filter((w) => h.includes(w)).length, 4);
+  const m = c.mod ? OPENI_MOD[c.mod] || "" : guessMod(h);
+  if (plan.modality !== "any" && m) s += m === plan.modality ? 1.5 : -1.5;
+  return s;
+}
+
+async function gatherCandidates(plan, tried, stats, B, pass) {
+  const q = plan.image_queries;
+  const dx = plan.diagnosis_en;
+  const it = OPENI_TYPE[plan.modality] || "";
+  const modWord = { xray: "x-ray", ct: "CT", mri: "MRI", us: "ultrasound" }[plan.modality] || "";
+  const chest = plan.modality === "xray" || plan.modality === "any";
+  const jobs = [];
+
+  if (pass === 1) {
+    for (const x of new Set([q[0], `${dx} ${modWord}`.trim()])) if (x) jobs.push(commonsSearch(x, B));
+    jobs.push(commonsCategory(dx, B));
+    jobs.push(wikipediaImages(dx, "en", B));
+    jobs.push(openiImages(dx, { coll: "mpx" }, stats, B));
+    if (it) jobs.push(openiImages(dx, { it }, stats, B));
+    jobs.push(openiImages(dx, {}, stats, B));
+    if (chest) jobs.push(openiImages(dx, { coll: "iu" }, stats, B));
+  } else {
+    for (const x of new Set([q[1], q[2]])) if (x) jobs.push(commonsSearch(x, B));
+    jobs.push(wikipediaImages(plan.diagnosis_fr, "fr", B));
+    jobs.push(openiImages(dx, { page: 2 }, stats, B));
+    if (it) jobs.push(openiImages(q[1] || dx, { it }, stats, B));
+    jobs.push(openiImages(q[2] || q[0], {}, stats, B));
+  }
+
+  const lists = await Promise.all(jobs);
+  const map = new Map();
+  const maxLen = Math.max(...lists.map((l) => l.length), 0);
+  for (let i = 0; i < maxLen; i++) {
+    for (const l of lists) {
+      const it2 = l[i];
+      if (!it2 || tried.has(it2.url) || map.has(it2.url)) continue;
+      if (CAPTION_BAD.test(it2.hint || "")) continue;
+      map.set(it2.url, it2);
+    }
+  }
+  const all = [...map.values()];
+  const kws = keywordsOf(plan);
+  all
+    .map((c, i) => ({ c, i, s: scoreCand(c, kws, plan) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .forEach((x, k) => (all[k] = x.c));
+  for (const c of all) stats.src[c.src] = (stats.src[c.src] || 0) + 1;
+  return all.slice(0, MAX_CANDIDATES_PASS);
+}
+
+// ---------- التحقق بالرؤية (فحص أعمى) + تحكيم ----------
+async function visionDescribe(env, blob) {
+  if (blob.size > VISION_MAX_BYTES) throw new Error("كبيرة للفحص");
+  const dataUrl = await blobToDataUrl(blob);
+  let lastErr = new Error("لا يوجد موديل رؤية");
+  for (const model of VISION_MODELS) {
+    try {
+      const out = await groqChat(env, {
+        model,
+        maxTokens: 2000,
+        temperature: 0.1,
+        timeoutMs: 12000,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: VISION_PROMPT },
+              { type: "image_url", image_url: { url: dataUrl } },
+            ],
+          },
+        ],
+      });
+      const v = parseJson(out);
+      if (v) return v;
+      lastErr = new Error("رد رؤية غير مفهوم");
+    } catch (e) {
+      lastErr = e;
+      if (!/Groq (404|403|401)/.test(e.message)) break;
+    }
+  }
+  throw lastErr;
+}
+
+function normMod(m) {
+  m = String(m || "").toLowerCase();
+  if (/x-?ray|radiograph/.test(m)) return "xray";
+  if (/ultraso|sonograph|^us$/.test(m)) return "us";
+  return m;
+}
+
+function rejectReason(v, plan) {
+  if (v.is_medical_imaging !== true) return "ليست أشعة";
+  if (v.is_book_scan_or_drawing === true) return "كتاب/رسم";
+  if (v.text_reveals_diagnosis === true) return "نص يكشف التشخيص";
+  if ((Number(v.quality) || 0) < 4) return "جودة ضعيفة";
+  const age = String(v.age_group || "unknown");
+  if (plan.age_group === "adult" && (age === "child" || age === "infant")) return "عمر لا يناسب";
+  if (plan.age_group !== "adult" && age === "adult") return "عمر لا يناسب";
+  return null;
+}
+
+async function judgeFit(env, plan, items) {
+  const list = items
+    .map(
+      (x, i) =>
+        `#${i}: modality=${x.v.modality}; findings=${x.v.findings}; likely=${(Array.isArray(x.v.top_diagnoses) ? x.v.top_diagnoses : []).join(" | ")}` +
+        (x.c.caption ? `; source_caption=${trunc(x.c.caption, 260)}` : "")
+    )
+    .join("\n");
+  const prompt = `TARGET DIAGNOSIS: ${plan.diagnosis_en} (${plan.diagnosis_fr})
+Preferred modality: ${plan.modality} (lower the rating if a different modality makes the image less useful).
+Below are descriptions of candidate medical images. The visual descriptions were written BLIND (the describer did not know the target). Some candidates also include source_caption, written by the image authors: treat it as reliable evidence about what the image shows.
+Rate how likely each image really shows the target diagnosis: 9-10 classic clear example, 7-8 consistent, 4-6 uncertain, 0-3 different or unrelated. Be strict.
+${list}
+Reply ONLY with JSON: {"ratings":[{"i":0,"fit":0}]}`;
+  const out = await askGroq(env, "You are a strict radiologist.", prompt, 700, true, 10000);
+  const r = parseJson(out);
+  const ratings = Array.isArray(r?.ratings) ? r.ratings : [];
+  const fits = new Array(items.length).fill(0);
+  for (const x of ratings) {
+    const i = Number(x.i);
+    if (Number.isInteger(i) && i >= 0 && i < items.length) fits[i] = Number(x.fit) || 0;
+  }
+  return fits;
+}
+
+// جولة بحث واحدة: جمع، فحص، تحكيم
+async function runPass(env, plan, tried, deadline, stats, B, pass) {
+  const cands = await gatherCandidates(plan, tried, stats, B, pass);
+  for (const c of cands) tried.add(c.url);
+  stats.cands += cands.length;
+
+  const valid = [];
+  let stop = false;
+  let idx = 0;
+  const worker = async () => {
+    while (!stop && idx < cands.length) {
+      if (valid.length >= ENOUGH_VALID || B.left <= 4) return;
+      const c = cands[idx++];
+      try {
+        c.blob = await downloadImage(c.url, B);
+        stats.downloaded++;
+      } catch (e) {
+        stats.err ||= `تحميل: ${trunc(e.message, 60)}`;
+        continue;
+      }
+      if (B.left <= 3) {
+        c.blob = null;
+        return;
+      }
+      B.left--;
+      try {
+        const v = await visionDescribe(env, c.blob);
+        stats.described++;
+        const why = rejectReason(v, plan);
+        if (why) {
+          stats.rejects[why] = (stats.rejects[why] || 0) + 1;
+          c.blob = null;
+        } else valid.push({ c, v });
+      } catch (e) {
+        stats.err ||= `رؤية: ${trunc(e.message, 120)}`;
+        c.blob = null;
+      }
+    }
+  };
+  const work = Promise.all(Array.from({ length: POOL }, worker));
+  await Promise.race([work, new Promise((r) => setTimeout(r, Math.max(2500, deadline - Date.now())))]);
+  stop = true;
+
+  const snap = [...valid];
+  stats.valid += snap.length;
+  if (!snap.length) return { pick: null, weak: false };
+
+  B.left--;
+  let fits;
+  try {
+    fits = await judgeFit(env, plan, snap);
+  } catch (e) {
+    stats.err ||= `تحكيم: ${trunc(e.message, 120)}`;
+    return { pick: null, weak: false };
+  }
+  let bi = 0;
+  fits.forEach((f, i) => {
+    if (f > fits[bi]) bi = i;
+  });
+  stats.best = Math.max(stats.best, fits[bi]);
+  const best = snap[bi];
+  const pick = {
+    url: best.c.url,
+    blob: best.c.blob,
+    credit: best.c.credit,
+    caption: best.c.caption || "",
+    v: best.v,
+    fit: fits[bi],
+  };
+  if (fits[bi] >= 8) return { pick, weak: false };
+  if (fits[bi] >= 5) return { pick, weak: true };
+  return { pick: null, weak: false };
+}
+
+async function findVerifiedImage(env, plan, exclude, t0) {
+  const stats = {
+    src: { wiki: 0, wp: 0, openi: 0 },
+    cands: 0, downloaded: 0, described: 0, valid: 0, best: 0, rejects: {}, err: "", openiErr: "", passes: 0,
+  };
+  const B = { left: IMAGE_CALL_BUDGET };
+  const tried = new Set(exclude);
+  let result = { pick: null, weak: false };
+
+  for (let pass = 1; pass <= 2 && !result.pick; pass++) {
+    if (pass === 2 && (Date.now() - t0 > PASS2_DEADLINE_MS - 8000 || B.left < 12)) break;
+    stats.passes = pass;
+    result = await runPass(env, plan, tried, t0 + (pass === 1 ? PASS1_DEADLINE_MS : PASS2_DEADLINE_MS), stats, B, pass);
+  }
+  return { pick: result.pick, weak: result.weak, stats };
+}
+
+// للسجل فقط (wrangler tail) ولا يُعرض في تلجرام
+function diagText(s) {
+  const rej = Object.entries(s.rejects)
+    .map(([k, n]) => `${k}:${n}`)
+    .join("، ");
+  const sr = s.src || {};
+  return (
+    `🔧 جولات ${s.passes} | مرشحون ${s.cands} (Commons ${sr.wiki || 0} / Wikipedia ${sr.wp || 0} / Open-i ${sr.openi || 0})` +
+    ` | حُمّلت ${s.downloaded} | فُحصت ${s.described} | صالحة ${s.valid} | أفضل تقييم ${s.best}/10` +
+    (rej ? ` | مرفوضة: ${rej}` : "") +
+    (s.err ? ` | خطأ: ${s.err}` : "") +
+    (s.openiErr ? ` | Open-i: ${s.openiErr}` : "")
+  );
+}
+
+// ---------- حالة مع صورة ----------
+async function publishCase(env, chatId, plan, source, found, opts = {}) {
+  const { pick, weak } = found;
+  const seed = makeSeed(pick.v?.age_group === "child" || pick.v?.age_group === "infant" ? pick.v.age_group : "adult");
+
+  const out = await askGroq(
+    env,
+    "Tu es un enseignant en médecine précis et rigoureux.",
+    casePrompt(plan, source, pick.v, pick.fit, pick.caption, seed),
+    2500,
+    true,
+    25000
+  );
+  const c = parseJson(out);
+  if (!c?.case || !c?.answer) throw new Error("فشل توليد الحالة، أعد المحاولة");
+
+  const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+  await env.CASES.put(
+    `ecos:${id}`,
+    JSON.stringify({
+      answer: c.answer,
+      findings: pick.v?.findings || "",
+      credit: pick.credit || "",
+      weak: !!weak,
+      plan,
+      source: String(source || "").slice(0, 5000),
+      used: [...(opts.used || []), pick.url].slice(-30),
+    }),
+    { expirationTtl: 60 * 60 * 24 * 7 }
+  );
+
+  const qs = (c.questions || []).map((q, i) => `${i + 1}. ${trunc(q, 120)}`).join("\n");
+  const full = `📋 ECOS / QROC\n\n${c.case}${qs ? `\n\n❓ ${qs}` : ""}`;
+  const keyboard = {
+    inline_keyboard: [
+      [
+        { text: "✅ Réponse", callback_data: `ans:${id}` },
+        { text: "🖼 صورة أخرى", callback_data: `img:${id}` },
+      ],
+    ],
+  };
+  const replyParams = opts.replyTo ? { reply_parameters: { message_id: opts.replyTo } } : {};
+
+  if (opts.beforeSend) await opts.beforeSend();
+
+  if (full.length <= 1024) {
+    await sendImage(env, chatId, pick.blob, full, { reply_markup: keyboard, ...replyParams });
+  } else {
+    await sendImage(env, chatId, pick.blob, "📋 ECOS / QROC", replyParams);
+    await tg(env, "sendMessage", { chat_id: chatId, text: trunc(full, 4000), reply_markup: keyboard });
+  }
+}
+
+// ---------- حالة بدون صورة (جودة عالية + تنويع) ----------
+function slugOf(s) {
+  return String(s || "x").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").slice(0, 40);
+}
+
+async function publishTextCase(env, chatId, topic, source, opts = {}) {
+  const t0 = opts.t0 || Date.now();
+  const seed = makeSeed("any");
+  const slug = slugOf(topic);
+
+  let avoid = [];
+  if (opts.useRecent) {
+    try {
+      const r = await env.CASES.get(`recent:${slug}`);
+      if (r) avoid = JSON.parse(r);
+    } catch {}
+  }
+
+  const prompt = textCasePrompt(topic, source, seed, avoid);
+  let c = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2 && !c; attempt++) {
+    if (attempt === 1 && Date.now() - t0 > 38000) break;
+    try {
+      const out = await askGroq(env, TEXT_SYSTEM, prompt, 5000, true, 30000, {
+        temperature: 0.8,
+        effort: attempt === 0 ? "medium" : "low",
+      });
+      const p = parseJson(out);
+      if (p?.case && p?.answer) c = p;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (!c) throw new Error(lastErr ? lastErr.message : "فشل توليد الحالة، أعد المحاولة");
+
+  if (opts.useRecent) {
+    try {
+      const entry = trunc(`${seed.angle} | ${seed.sex} ${seed.age} | ${String(c.case).slice(0, 110)}`, 220);
+      await env.CASES.put(`recent:${slug}`, JSON.stringify([...avoid, entry].slice(-6)), {
+        expirationTtl: 60 * 60 * 24 * 30,
+      });
+    } catch {}
+  }
+
+  const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+  await env.CASES.put(
+    `ecos:${id}`,
+    JSON.stringify({
+      answer: c.answer,
+      findings: "",
+      credit: "",
+      weak: false,
+      mode: opts.plan ? "fallback" : "text",
+      topic,
+      plan: opts.plan || null,
+      source: String(source || "").slice(0, 5000),
+      used: opts.used || [],
+    }),
+    { expirationTtl: 60 * 60 * 24 * 7 }
+  );
+
+  const qs = (c.questions || []).map((q, i) => `${i + 1}. ${trunc(q, 140)}`).join("\n");
+  const full = `📋 ECOS / QROC${opts.plan ? "" : " — sans image"}\n\n${c.case}${qs ? `\n\n❓ ${qs}` : ""}`;
+  const keyboard = {
+    inline_keyboard: [
+      [
+        { text: "✅ Réponse", callback_data: `ans:${id}` },
+        opts.plan
+          ? { text: "🖼 صورة أخرى", callback_data: `img:${id}` }
+          : { text: "🔁 فكرة أخرى", callback_data: `again:${id}` },
+      ],
+    ],
+  };
+  const replyParams = opts.replyTo ? { reply_parameters: { message_id: opts.replyTo } } : {};
+
+  if (opts.beforeSend) await opts.beforeSend();
+  await tg(env, "sendMessage", { chat_id: chatId, text: trunc(full, 4000), reply_markup: keyboard, ...replyParams });
+}
+
+// ---------- /ecos ----------
+const NO_IMG_TEST = /(sans[\s-]*(image|photo|imagerie)|no[\s-]*(image|photo)|text[\s-]*only|بدون\s*صور[ةه]?|بلا\s*صور[ةه]?|دون\s*صور[ةه]?)/i;
+const NO_IMG_G = /(sans[\s-]*(image|photo|imagerie)|no[\s-]*(image|photo)|text[\s-]*only|بدون\s*صور[ةه]?|بلا\s*صور[ةه]?|دون\s*صور[ةه]?)/gi;
+
+async function sendEcos(env, msg, args, reply) {
+  const t0 = Date.now();
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const noImage = NO_IMG_TEST.test(args);
+  let topic = args.replace(NO_IMG_G, " ").replace(/\s+/g, " ").trim();
+  let source = "";
+
+  const wait = await reply(
+    noImage ? "⏳ جاري كتابة الحالة (بدون صورة)..." : "⏳ جاري إنشاء الحالة والبحث عن صورة مناسبة والتحقق منها..."
+  );
+  if (!wait?.ok) throw new Error("فشل إرسال رسالة الانتظار: " + trunc(wait?.description, 120));
+  const waitId = wait.result?.message_id;
+
+  const secs = () => Math.round((Date.now() - t0) / 1000);
+  const step = (t) =>
+    waitId
+      ? tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: `${t} (${secs()}s)` }).catch(() => {})
+      : null;
+  const beforeSend = async () => {
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+  };
+
+  try {
+    if (rt?.document) {
+      const d = rt.document;
+      const ok = d.mime_type === "application/pdf" || d.file_name?.toLowerCase().endsWith(".pdf");
+      if (!ok) throw new Error("الملف ليس PDF");
+      source = await getPdfText(env, d);
+      if (!topic) topic = "cas clinique basé sur ce cours";
+    } else if (rt?.text || rt?.caption) {
+      source = (rt.text || rt.caption).slice(0, MAX_CHARS);
+      if (!topic) topic = "cas clinique basé sur ce texte";
+    }
+    if (!topic) topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+
+    // وضع «sans image»: حالة نصية عالية الجودة ومتنوعة
+    if (noImage) {
+      await publishTextCase(env, chatId, topic, source, { useRecent: true, t0, beforeSend });
+      return;
+    }
+
+    await step("⏳ 1/2 تخطيط الحالة...");
+    const plan = await makePlan(env, topic, source);
+
+    await step("⏳ 2/2 البحث عن الصور والتحقق منها...");
+    const found = await findVerifiedImage(env, plan, [], t0);
+    console.log(diagText(found.stats));
+
+    if (found.pick) {
+      await publishCase(env, chatId, plan, source, found, { beforeSend });
+    } else {
+      // لم نجد صورة موثوقة: حالة نصية عالية الجودة، ويبقى زر «صورة أخرى»
+      await publishTextCase(env, chatId, `${plan.diagnosis_fr} (${plan.diagnosis_en})`, source, {
+        plan,
+        t0,
+        beforeSend,
+      });
+    }
+  } catch (e) {
+    const err = `❌ خطأ (${secs()}s): ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+async function handleCallback(env, cb) {
+  const data = cb.data || "";
+  const chatId = cb.message?.chat?.id;
+  if (!chatId) return;
+
+  if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));
+  if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
+
+  if (data.startsWith("ans:")) {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+    const raw = await env.CASES.get(`ecos:${data.slice(4)}`);
+    if (!raw) {
+      return void (await tg(env, "sendMessage", { chat_id: chatId, text: "⌛ انتهت صلاحية هذه الحالة. أنشئ حالة جديدة." }));
+    }
+    const c = JSON.parse(raw);
+    let text = `✅ Réponse\n\n${c.answer}`;
+    if (c.findings) text += `\n\n📷 تحليل الصورة المعروضة (آلي): ${c.findings}`;
+    if (c.credit) text += `\n🔗 ${c.credit}`;
+    if (c.weak) text += `\n⚠️ تطابق الصورة مع التشخيص غير مؤكد تماماً، راجعها مع درسك.`;
+    for (const part of splitMessage(text)) {
+      await tg(env, "sendMessage", {
+        chat_id: chatId,
+        text: part,
+        reply_parameters: { message_id: cb.message.message_id },
+      });
+    }
+    return;
+  }
+
+  if (data.startsWith("again:")) {
+    const raw = await env.CASES.get(`ecos:${data.slice(6)}`);
+    if (!raw) {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "انتهت صلاحية الحالة" });
+      return;
+    }
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "✍️ جاري كتابة فكرة جديدة..." });
+    const c = JSON.parse(raw);
+    try {
+      await publishTextCase(env, chatId, c.topic, c.source || "", {
+        useRecent: true,
+        t0: Date.now(),
+        replyTo: cb.message.message_id,
+      });
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `😕 فشل بناء الحالة: ${trunc(e.message, 200)}` });
+    }
+    return;
+  }
+
+  if (data.startsWith("thx:")) {
+    const raw = await env.CASES.get(`thx:${data.slice(4)}`);
+    if (!raw) {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "انتهت صلاحية الحالة" });
+      return;
+    }
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "🔎 جاري البحث عن صورة أخرى..." });
+    const c = JSON.parse(raw);
+    const found = await findVerifiedImage(env, c.plan, c.used || [], Date.now());
+    console.log(diagText(found.stats));
+    if (!found.pick) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لم أجد صورة أخرى تجتاز التحقق." });
+      return;
+    }
+    try {
+      await publishThorax(env, chatId, c.plan, found, {
+        lang: c.lang,
+        used: c.used || [],
+        replyTo: cb.message.message_id,
+      });
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `😕 فشل بناء الشرح: ${trunc(e.message, 200)}` });
+    }
+    return;
+  }
+
+  if (data.startsWith("img:")) {
+    const id = data.slice(4);
+    const raw = await env.CASES.get(`ecos:${id}`);
+    if (!raw) {
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "انتهت صلاحية الحالة" });
+      return;
+    }
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "🔎 جاري البحث عن صورة أخرى وبناء حالة جديدة لها..." });
+    const c = JSON.parse(raw);
+    if (!c.plan) return;
+    const found = await findVerifiedImage(env, c.plan, c.used || [], Date.now());
+    console.log(diagText(found.stats));
+
+    if (!found.pick) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لم أجد صورة أخرى تجتاز التحقق." });
+      return;
+    }
+    try {
+      await publishCase(env, chatId, c.plan, c.source || "", found, {
+        used: c.used || [],
+        replyTo: cb.message.message_id,
+      });
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `😕 فشل بناء الحالة: ${trunc(e.message, 200)}` });
+    }
+  }
+}
+
+// ---------- /quiz ----------
+async function doQuiz(env, msg, argsLow, doc, msgText, reply, waitId) {
+  const chatId = msg.chat.id;
+  const diff = parseDiff(argsLow);
+  const num = Math.min(Math.max(parseInt(argsLow.match(/\d+/)?.[0] ?? "1", 10), 1), 5);
+
+  // نص المصدر كاملاً (PDF أو رسالة) ثم جزء عشوائي منه
+  const full = doc ? await getPdfFull(env, doc) : msgText.slice(0, PDF_STORE_CHARS);
+  const part = pickWindow(full);
+
+  // آخر الأسئلة المطروحة على نفس الملف (لمنع التكرار)
+  const key = `qz:${doc ? doc.file_unique_id : hashStr(msgText)}`;
+  let avoid = [];
+  try {
+    const r = await env.CASES.get(key);
+    if (r) avoid = JSON.parse(r);
+  } catch {}
+
+  const angles = shuffle(Q_ANGLES).slice(0, num);
+  const out = await askGroq(env, SYSTEM, quizPrompt(num, diff, angles, avoid.slice(-15), part), 4500, true, 30000, {
+    temperature: 0.7,
+  });
+  const questions = (parseJson(out) || {}).questions || [];
+  if (!questions.length) throw new Error("فشل توليد الأسئلة، أعد المحاولة");
+
+  if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+
+  const asked = [];
+  for (const q of questions.slice(0, num)) {
+    const opts = (Array.isArray(q.options) ? q.options : [])
+      .map((o) => trunc(String(o), 100))
+      .filter(Boolean);
+    if (!q.question || opts.length < 2) continue;
+
+    const ci = Number.isInteger(q.correct) && q.correct >= 0 && q.correct < opts.length ? q.correct : 0;
+    const right = opts[ci];
+    const others = shuffle(opts.filter((_, i) => i !== ci)).slice(0, 4);
+    const finalOpts = shuffle([right, ...others]);
+    const correct = finalOpts.indexOf(right);
+
+    await tg(env, "sendPoll", {
+      chat_id: chatId,
+      question: trunc(`${DIFF[diff].icon} ${q.question}`, 300),
+      options: finalOpts,
+      type: "quiz",
+      correct_option_id: correct,
+      explanation: trunc(q.explanation || "", 200),
+      is_anonymous: false,
+      reply_parameters: { message_id: msg.message_id },
+    });
+    asked.push(trunc(String(q.question), 110));
+  }
+
+  if (asked.length) {
+    try {
+      await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-15)), {
+        expirationTtl: 60 * 60 * 24 * 30,
+      });
+    } catch {}
+  }
+}
+
+// ================== /ask : اسأل الدرس ==================
+const STOP = new Set([
+  "les", "des", "que", "qui", "est", "pour", "dans", "une", "avec", "sur", "par", "pas", "sont", "ces",
+  "quel", "quelle", "quels", "quelles", "comment", "pourquoi", "quoi", "donc", "mais", "plus", "cette",
+  "the", "and", "for", "that", "this", "what", "how", "why", "with", "are", "does", "which", "from",
+  "ماذا", "لماذا", "كيف", "هل", "ماهو", "ماهي", "الذي", "التي", "على", "عن", "هذا", "هذه", "ذلك",
+]);
+
+function normTxt(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\u064b-\u065f]/g, "");
+}
+
+function tokensOf(s) {
+  return [...new Set(normTxt(s).split(/[^a-z0-9\u0600-\u06ff]+/).filter((w) => w.length > 2 && !STOP.has(w)))];
+}
+
+function chunkText(t, size = 1400) {
+  const out = [];
+  let i = 0;
+  while (i < t.length) {
+    let end = Math.min(i + size, t.length);
+    if (end < t.length) {
+      const c = Math.max(t.lastIndexOf("\n", end), t.lastIndexOf(". ", end));
+      if (c > i + size * 0.5) end = c + 1;
+    }
+    out.push(t.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+
+function pickChunks(chunks, kws, k = 5) {
+  const scored = chunks.map((c, i) => {
+    const n = normTxt(c);
+    let s = 0;
+    for (const w of kws) if (n.includes(w)) s += 1 + Math.min(w.length, 10) / 10;
+    return { i, s };
+  });
+  scored.sort((a, b) => b.s - a.s || a.i - b.i);
+  const idx = scored.filter((x) => x.s > 0).slice(0, k).map((x) => x.i).sort((a, b) => a - b);
+  return { idx, best: scored[0]?.s || 0 };
+}
+
+async function keywordsFor(env, question, sample) {
+  const out = await askGroq(
+    env,
+    "You extract search keywords.",
+    `Question: ${question}\nDocument excerpt (to detect its language): ${sample}\nGive 8 short search keywords or phrases, written in the SAME language as the document excerpt, including common synonyms, that would help locate the answer inside that document.\nReply ONLY with JSON: {"keywords":["..."]}`,
+    300,
+    true,
+    10000
+  );
+  const k = parseJson(out)?.keywords;
+  return Array.isArray(k) ? k.flatMap((x) => tokensOf(String(x))) : [];
+}
+
+function askPrompt(question, excerpts, forced) {
+  const lang =
+    forced === "ar"
+      ? "اكتب الجواب بالعربية البسيطة وأبقِ المصطلحات الطبية كما هي في الدرس."
+      : forced === "fr"
+      ? "Réponds en français."
+      : "LANGUAGE (mandatory): answer in the SAME language as the document excerpts (French excerpts → French, English → English, Arabic → Arabic), even if the question is written in another language.";
+  return `Answer the student's question using ONLY the document excerpts below.
+${lang}
+- If the excerpts do not contain the answer, say so clearly in that language and do not invent anything (no doses, values or facts from outside the excerpts).
+- Be concise and well organized. Do not use Markdown (no ** and no #); use dashes and simple emojis.
+
+QUESTION: ${question}
+
+DOCUMENT EXCERPTS:
+${excerpts}`;
+}
+
+async function doAsk(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const doc = rt?.document;
+  const msgText = rt?.text || rt?.caption || "";
+  const question = trunc(args, 500);
+
+  if (!question) return void (await reply("اكتب سؤالك بعد الأمر، رداً على الملف:\n/ask لماذا يحدث كذا؟"));
+  if (!doc && !msgText) return void (await reply("↩️ رد على ملف PDF أو على رسالة نصية ثم اكتب:\n/ask سؤالك"));
+  if (doc) {
+    const isPdf = doc.mime_type === "application/pdf" || doc.file_name?.toLowerCase().endsWith(".pdf");
+    if (!isPdf) return void (await reply("⚠️ الملف ليس PDF."));
+    if ((doc.file_size ?? 0) > MAX_PDF_BYTES) return void (await reply("⚠️ الملف أكبر من 20MB."));
+  }
+
+  const wait = await reply("🔎 جاري البحث في الدرس...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    const full = doc ? await getPdfFull(env, doc) : msgText.slice(0, PDF_STORE_CHARS);
+    const chunks = chunkText(full);
+    let kws = tokensOf(question);
+    let { idx } = pickChunks(chunks, kws);
+
+    const arQ = /[\u0600-\u06ff]/.test(question);
+    const arDoc = /[\u0600-\u06ff]/.test(full.slice(0, 2000));
+    if (!idx.length || (arQ && !arDoc)) {
+      try {
+        kws = [...new Set([...kws, ...(await keywordsFor(env, question, full.slice(0, 500)))])];
+        idx = pickChunks(chunks, kws).idx;
+      } catch {}
+    }
+    if (!idx.length) idx = chunks.slice(0, 4).map((_, i) => i);
+
+    const excerpts = idx.map((i) => chunks[i]).join("\n---\n");
+    const forced = /بالعربي|بالعربية/.test(question)
+      ? "ar"
+      : /بالفرنسي|بالفرنسية|en français/i.test(question)
+      ? "fr"
+      : "auto";
+    const ans = await askGroq(env, SYSTEM, askPrompt(question, excerpts, forced), 1500, false, 25000);
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+    for (const part of splitMessage(ans)) await reply(part);
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+// ================== /patient : مريض افتراضي ==================
+const PT_MARK = "🩺";
+const PT_TTL = 60 * 60 * 6;
+const PT_MAX_TURNS = 40;
+
+const PT_SYSTEM = `Tu es un patient simulé réaliste et cohérent pour l'enseignement de la médecine. Tu ne révèles jamais le diagnostic.`;
+
+const asArr = (x) => (Array.isArray(x) ? x.map((s) => String(s).trim()).filter(Boolean) : []);
+
+function ptPrompt(topic, source, seed) {
+  return `Tu es professeur de médecine et tu prépares un patient simulé (standardisé) pour un exercice d'anamnèse.
+SUJET: ${topic}
+Si le sujet est large, choisis UNE entité précise.
+${source ? `COURS DE RÉFÉRENCE (ne le contredis jamais):\n${source.slice(0, 5000)}\n` : ""}
+PATIENT: ${seed.sex}, environ ${seed.age}, contexte: ${seed.setting} (ajuste si incompatible avec la pathologie).
+Valeurs de départ possibles: ${seed.values}
+Langue du patient et de toutes les données: celle du cours fourni; sans cours: français.
+
+Réponds UNIQUEMENT avec un objet JSON:
+{
+ "diagnosis":"diagnostic exact (en français)",
+ "language":"fr ou en ou ar",
+ "profile":{
+  "name":"prénom","age":"...","sex":"...","job":"...",
+  "chief_complaint":"première phrase du patient, avec SES mots (jamais de terme médical ni le diagnostic), 1 à 2 phrases",
+  "history_of_illness":"chronologie détaillée: début, mode d'installation, durée, facteurs déclenchants, aggravants, calmants, évolution",
+  "symptoms_present":"symptômes présents en détail",
+  "symptoms_absent":"symptômes importants ABSENTS (négatifs pertinents)",
+  "antecedents":"personnels médicaux et chirurgicaux, allergies",
+  "treatments":"médicaments en cours",
+  "habits":"tabac, alcool, drogues, voyages, animaux, exposition professionnelle",
+  "family":"antécédents familiaux",
+  "exam":"constantes chiffrées + examen clinique détaillé",
+  "labs":"biologie chiffrée avec unités, cohérente",
+  "imaging":"résultats d'imagerie, ECG ou autres examens si demandés",
+  "personality":"façon de parler (anxieux, laconique, bavard...)"
+ },
+ "key_questions":["6 à 8 questions d'anamnèse essentielles"],
+ "key_exams":["4 à 6 examens ou gestes essentiels"],
+ "management":"conduite à tenir attendue en première intention (une dose seulement si standard et certaine)"
+}`;
+}
+
+async function startPatient(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  let topic = args.trim();
+  let source = "";
+
+  if (/^(stop|end|fin|إنهاء|انهاء)$/i.test(topic)) {
+    await env.CASES.delete(`pt:${chatId}`).catch(() => {});
+    return void (await reply("🛑 تم إنهاء جلسة المريض."));
+  }
+
+  const wait = await reply("🩺 جاري تجهيز المريض...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    if (rt?.document) {
+      const d = rt.document;
+      const ok = d.mime_type === "application/pdf" || d.file_name?.toLowerCase().endsWith(".pdf");
+      if (!ok) throw new Error("الملف ليس PDF");
+      source = await getPdfText(env, d);
+      if (!topic) topic = "cas basé sur ce cours";
+    } else if (rt?.text || rt?.caption) {
+      source = (rt.text || rt.caption).slice(0, MAX_CHARS);
+      if (!topic) topic = "cas basé sur ce texte";
+    }
+    if (!topic) topic = pickOne(TOPICS);
+
+    const out = await askGroq(env, TEXT_SYSTEM, ptPrompt(topic, source, makeSeed("adult")), 3500, true, 30000, {
+      temperature: 0.8,
+      effort: "medium",
+    });
+    const p = parseJson(out);
+    if (!p?.diagnosis || !p?.profile?.chief_complaint) throw new Error("فشل تجهيز المريض، أعد المحاولة");
+
+    const s = {
+      dx: String(p.diagnosis),
+      lang: String(p.language || "fr"),
+      profile: p.profile,
+      key_questions: asArr(p.key_questions),
+      key_exams: asArr(p.key_exams),
+      management: String(p.management || ""),
+      log: [],
+      asked: [],
+      turns: 0,
+    };
+    await env.CASES.put(`pt:${chatId}`, JSON.stringify(s), { expirationTtl: PT_TTL });
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+    const pr = p.profile;
+    const who = [pr.name, pr.sex, pr.age].filter(Boolean).join("، ");
+    await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text:
+        `${PT_MARK} مريض جديد: ${who}${pr.job ? " — " + pr.job : ""}\n\n` +
+        `🗣 ${pr.chief_complaint}\n\n` +
+        `↩️ رُدّوا على رسالتي هذه بأسئلتكم للمريض (anamnèse)، واطلبوا الفحوصات (examen clinique، bilan، radio...).\n` +
+        `✅ وعندما تجهزون اكتبوا: /diag تشخيصكم وخطة العلاج`,
+    });
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+function ptTurnPrompt(s, q) {
+  const hist = s.log
+    .slice(-10)
+    .map((x) => `Étudiant: ${x.q}\n${x.k === "result" ? "Résultat" : "Patient"}: ${x.a}`)
+    .join("\n");
+  return `Tu joues un PATIENT SIMULÉ face à des étudiants en médecine. Langue: ${s.lang} (celle du patient).
+DOSSIER SECRET (ne le récite jamais en bloc): ${JSON.stringify(s.profile)}
+DIAGNOSTIC SECRET: ${s.dx}. Ne le prononce jamais, ni ses synonymes, et ne dis jamais "je pense que j'ai...".
+
+RÈGLES:
+- Question d'anamnèse: réponds comme le patient, à la première personne, avec des mots simples et selon "personality". Donne UNIQUEMENT ce qui est demandé; une question vague donne une réponse vague. Si l'information n'est pas dans le dossier, réponds de façon plausible et compatible avec le diagnostic, sans contredire le dossier. kind = "speech".
+- Examen clinique, bilan, imagerie ou geste demandé: kind = "result", avec des résultats objectifs tirés du dossier (valeurs chiffrées avec unités), sans interprétation ni diagnostic. Examen non pertinent: résultat normal.
+- Si l'étudiant propose ou demande le diagnostic: le patient ne sait pas ("c'est vous le docteur"), et invite à utiliser /diag. kind = "speech".
+- Message non médical: reste dans le rôle, très brièvement.
+
+HISTORIQUE RÉCENT:
+${hist || "(aucun)"}
+
+NOUVEAU MESSAGE DE L'ÉTUDIANT: ${q}
+
+Réponds UNIQUEMENT avec un objet JSON de cette forme: {"kind":"speech" ou "result","text":"..."} (text max 700 caractères)`;}
+
+async function patientTurn(env, msg, text, reply) {
+  const chatId = msg.chat.id;
+  const raw = await env.CASES.get(`pt:${chatId}`);
+  if (!raw) {
+    if (String(msg.reply_to_message?.text || "").startsWith(PT_MARK)) {
+      await reply("⌛ انتهت جلسة المريض. ابدأ من جديد بـ /patient");
+    }
+    return;
+  }
+  const s = JSON.parse(raw);
+  if (s.turns >= PT_MAX_TURNS) return void (await reply("وصلتم الحد الأقصى من الأسئلة. اكتبوا /diag مع تشخيصكم."));
+
+  const q = trunc(text, 400);
+  const out = await askGroq(env, PT_SYSTEM, ptTurnPrompt(s, q), 900, true, 20000, { temperature: 0.5 });
+  let kind = "speech";
+  let ans = out;
+  const j = parseJson(out);
+  if (j?.text) {
+    ans = String(j.text);
+    kind = j.kind === "result" ? "result" : "speech";
+  }
+
+  s.log = [...s.log, { q, a: trunc(ans, 600), k: kind }].slice(-30);
+  s.asked = [...(s.asked || []), trunc(q, 150)].slice(-40);
+  s.turns++;
+  await env.CASES.put(`pt:${chatId}`, JSON.stringify(s), { expirationTtl: PT_TTL });
+
+  await tg(env, "sendMessage", {
+    chat_id: chatId,
+    text: trunc(`${PT_MARK} ${kind === "result" ? "📋" : "🗣"} ${ans}`, 4000),
+    reply_parameters: { message_id: msg.message_id },
+  });
+}
+
+function evalPrompt(s, prop) {
+  return `Tu es examinateur d'ECOS. Évalue la prestation d'étudiants face à un patient simulé.
+DIAGNOSTIC RÉEL: ${s.dx}
+DOSSIER: ${JSON.stringify(s.profile)}
+QUESTIONS ESSENTIELLES ATTENDUES: ${s.key_questions.join(" | ")}
+EXAMENS ESSENTIELS ATTENDUS: ${s.key_exams.join(" | ")}
+CONDUITE À TENIR ATTENDUE: ${s.management}
+
+CE QUE LES ÉTUDIANTS ONT DEMANDÉ (${(s.asked || []).length}):
+${(s.asked || []).map((x) => "- " + x).join("\n") || "(rien)"}
+
+PROPOSITION FINALE DES ÉTUDIANTS: ${prop}
+
+Langue de la réponse: ${s.lang}.
+Règles: base-toi uniquement sur le dossier; ne déclare "oubliée" qu'une question ou un examen essentiel réellement absent de la liste ci-dessus; signale toute proposition dangereuse ou inutile; sois précis et bienveillant.
+Réponds UNIQUEMENT avec un objet JSON:
+{"diag_ok":"oui ou partiel ou non","score":0,"good":["..."],"missed_questions":["..."],"missed_exams":["..."],"mistakes":["..."],"expected_management":"...","tip":"un conseil en une phrase"}
+(score = note sur 10)`;
+}
+
+async function endPatient(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const raw = await env.CASES.get(`pt:${chatId}`);
+  if (!raw) return void (await reply("لا يوجد مريض نشط. ابدأ بـ /patient"));
+  const s = JSON.parse(raw);
+
+  const prop = args.trim();
+  if (prop.length < 3) {
+    return void (await reply("اكتب تشخيصكم وخطتكم بعد الأمر، مثال:\n/diag pneumothorax spontané — drain thoracique"));
+  }
+
+  const wait = await reply("🧪 جاري التقييم...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    const out = await askGroq(env, TEXT_SYSTEM, evalPrompt(s, prop), 2200, true, 30000, {
+      temperature: 0.3,
+      effort: "medium",
+    });
+    const e = parseJson(out);
+    if (!e) throw new Error("فشل التقييم، أعد المحاولة");
+
+    const okMap = { oui: "✅", partiel: "🟡", non: "❌" };
+    const list = (title, a) => (a.length ? `\n\n${title}\n${a.map((x) => "- " + trunc(x, 220)).join("\n")}` : "");
+
+    let txt =
+      `🧪 التقييم\n\n🎯 التشخيص الحقيقي: ${s.dx}\n` +
+      `${okMap[e.diag_ok] || "❔"} تشخيصكم: ${trunc(prop, 150)}\n` +
+      `⭐ العلامة: ${Number(e.score) || 0}/10`;
+    txt += list("✅ أحسنتم في:", asArr(e.good));
+    txt += list("❓ أسئلة نسيتموها:", asArr(e.missed_questions));
+    txt += list("🔬 فحوصات نسيتموها:", asArr(e.missed_exams));
+    txt += list("⚠️ أخطاء أو اقتراحات غير مناسبة:", asArr(e.mistakes));
+    if (e.expected_management) txt += `\n\n💊 الخطة المتوقعة:\n${trunc(String(e.expected_management), 700)}`;
+    if (e.tip) txt += `\n\n💡 ${trunc(String(e.tip), 250)}`;
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+    for (const part of splitMessage(txt)) await reply(part);
+    await env.CASES.delete(`pt:${chatId}`).catch(() => {});
+  } catch (err) {
+    const m = `❌ خطأ: ${trunc(err.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: m });
+    else await reply(m);
+  }
+}
+
+// ================== /thorax : télé-thorax مع شرح مفصل ==================
+const THORAX_TOPICS = [
+  "pneumonie lobaire", "pneumothorax", "épanchement pleural", "œdème aigu du poumon",
+  "tuberculose pulmonaire", "cancer bronchique", "BPCO emphysème", "atélectasie",
+  "cardiomégalie", "sarcoïdose", "SDRA", "pneumopéritoine", "pneumonie nosocomiale",
+];
+
+function thoraxPrompt(plan, v, fit, caption, lang) {
+  const langLine =
+    lang === "ar"
+      ? "اكتب بالعربية البسيطة، وأبقِ المصطلحات الطبية بالفرنسية بين قوسين."
+      : "Écris en français médical précis.";
+  return `Tu es professeur de radiologie et tu commentes un télé-thorax devant des étudiants en médecine.
+${langLine}
+
+IMAGE RÉELLE (analysée par IA). Modalité: ${v.modality}. Âge apparent: ${v.age_group}.
+Constatations visibles: ${v.findings}
+Diagnostics les plus probables (analyse aveugle): ${(Array.isArray(v.top_diagnoses) ? v.top_diagnoses : []).join(" | ")}
+${caption ? `Légende d'origine (auteurs): ${trunc(caption, 300)}\n` : ""}DIAGNOSTIC CIBLE: ${plan.diagnosis_fr} (${plan.diagnosis_en})
+${
+  Number(fit) >= 8
+    ? "L'image correspond bien au diagnostic cible."
+    : "ATTENTION: correspondance incertaine. N'affirme que ce qui figure dans les constatations et précise que le diagnostic doit être confirmé (clinique, biologie, scanner)."
+}
+
+RÈGLES:
+- Décris UNIQUEMENT ce qui figure dans les constatations ci-dessus. Pour une structure non mentionnée, écris "non précisé: à vérifier sur l'image". N'invente aucun signe, aucune mesure.
+- Ne cite aucune valeur chiffrée qui ne soit pas standard et certaine.
+- Pas de Markdown.
+
+Réponds UNIQUEMENT avec un objet JSON:
+{
+ "technique":"incidence probable, qualité (inspiration, rotation, pénétration) selon l'image (max 300 car.)",
+ "description":["lecture méthodique, un élément par ligne: parties molles et squelette | plèvre et culs-de-sac | parenchyme pulmonaire | hiles et médiastin | silhouette cardiaque | coupoles diaphragmatiques | dispositifs éventuels"],
+ "interpretation":"synthèse du syndrome radiologique (alvéolaire, interstitiel, pleural, pariétal, médiastinal...) et signes nommés (max 600 car.)",
+ "diagnostic":"diagnostic le plus probable avec arguments (max 500 car.)",
+ "differentials":["2 à 3 diagnostics différentiels, chacun avec le critère qui le distingue"],
+ "next_steps":["examens complémentaires et conduite à tenir de première intention"],
+ "pitfalls":["2 à 3 pièges de lecture ou points clés d'examen"]
+}`;
+}
+
+async function publishThorax(env, chatId, plan, found, opts = {}) {
+  const { pick, weak } = found;
+  const out = await askGroq(
+    env,
+    "Tu es un professeur de radiologie rigoureux.",
+    thoraxPrompt(plan, pick.v, pick.fit, pick.caption, opts.lang || "fr"),
+    3500,
+    true,
+    30000,
+    { temperature: 0.4, effort: "medium" }
+  );
+  const j = parseJson(out);
+  if (!j?.description || !j?.diagnostic) throw new Error("فشل توليد الشرح، أعد المحاولة");
+
+  const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+  await env.CASES.put(
+    `thx:${id}`,
+    JSON.stringify({
+      plan,
+      lang: opts.lang || "fr",
+      used: [...(opts.used || []), pick.url].slice(-30),
+    }),
+    { expirationTtl: 60 * 60 * 24 * 7 }
+  );
+
+  const list = (a) => asArr(a).map((x) => "- " + trunc(x, 400)).join("\n");
+  let txt =
+    `⚙️ TECHNIQUE ET QUALITÉ\n${trunc(j.technique, 350)}\n\n` +
+    `🔍 DESCRIPTION DÉTAILLÉE\n${list(j.description)}\n\n` +
+    `🧠 INTERPRÉTATION\n${trunc(j.interpretation, 700)}\n\n` +
+    `🎯 DIAGNOSTIC\n${trunc(j.diagnostic, 600)}\n\n` +
+    `🔀 DIAGNOSTICS DIFFÉRENTIELS\n${list(j.differentials)}\n\n` +
+    `💊 CONDUITE À TENIR\n${list(j.next_steps)}\n\n` +
+    `⚠️ PIÈGES ET POINTS CLÉS\n${list(j.pitfalls)}`;
+  if (weak) txt += `\n\n⚠️ تطابق الصورة مع التشخيص غير مؤكد تماماً، راجعها مع درسك.`;
+
+  const keyboard = {
+    inline_keyboard: [[{ text: "🩻 صورة أخرى", callback_data: `thx:${id}` }]],
+  };
+  const replyParams = opts.replyTo ? { reply_parameters: { message_id: opts.replyTo } } : {};
+
+  if (opts.beforeSend) await opts.beforeSend();
+  await sendImage(env, chatId, pick.blob, trunc(`🩻 Télé-thorax\n🔗 ${pick.credit || ""}`, 1000), {
+    reply_markup: keyboard,
+    ...replyParams,
+  });
+  for (const part of splitMessage(txt)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: part });
+  }
+}
+
+async function sendThorax(env, msg, args, reply) {
+  const t0 = Date.now();
+  const chatId = msg.chat.id;
+  const lang = /\bar\b|عربي|بالعربية/i.test(args) ? "ar" : "fr";
+  let topic = args.replace(/\bar\b|عربي|بالعربية|\bfr\b/gi, " ").replace(/\s+/g, " ").trim();
+  if (!topic) topic = pickOne(THORAX_TOPICS);
+
+  const wait = await reply("⏳ جاري البحث عن صورة télé-thorax والتحقق منها...");
+  if (!wait?.ok) throw new Error("فشل إرسال رسالة الانتظار");
+  const waitId = wait.result?.message_id;
+  const secs = () => Math.round((Date.now() - t0) / 1000);
+  const beforeSend = async () => {
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+  };
+
+  try {
+    const plan = await makePlan(env, `${topic} (télé-thorax, radiographie du thorax)`, "");
+    plan.modality = "xray";
+    plan.image_queries = plan.image_queries.map((q) =>
+      /x-?ray|radiograph/i.test(q) ? q : `${q} chest x-ray`
+    );
+
+    const found = await findVerifiedImage(env, plan, [], t0);
+    console.log(diagText(found.stats));
+    if (!found.pick) throw new Error("لم أجد صورة télé-thorax موثوقة لهذا الموضوع، جرّب موضوعاً آخر");
+
+    await publishThorax(env, chatId, plan, found, { lang, beforeSend });
+  } catch (e) {
+    const err = `❌ خطأ (${secs()}s): ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+// ================== أدوات مشتركة لـ /sos /vs /schema ==================
+// عينة موزعة على الملف كله (لا أول صفحات فقط)
+function spreadSample(full, total = 14000) {
+  if (full.length <= total) return full;
+  const chunks = chunkText(full, 1200);
+  const n = Math.max(1, Math.floor(total / 1200));
+  if (chunks.length <= n) return chunks.join("\n");
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(chunks[Math.floor((i * chunks.length) / n)]);
+  return out.join("\n");
+}
+
+async function getSource(env, rt) {
+  const doc = rt?.document;
+  if (doc) {
+    const ok = doc.mime_type === "application/pdf" || doc.file_name?.toLowerCase().endsWith(".pdf");
+    if (!ok) throw new Error("الملف ليس PDF");
+    if ((doc.file_size ?? 0) > MAX_PDF_BYTES) throw new Error("الملف أكبر من 20MB");
+    return await getPdfFull(env, doc);
+  }
+  const t = rt?.text || rt?.caption || "";
+  return t ? t.slice(0, PDF_STORE_CHARS) : "";
+}
+
+const isArabicText = (s) => (String(s).match(/[\u0600-\u06ff]/g) || []).length > 40;
+const AR_FLAG = /\bar\b|عربي|بالعربية/i;
+const escHtml = (s) =>
+  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ================== /sos : وضع الطوارئ ==================
+function parseMinutes(a) {
+  const s = a.toLowerCase();
+  if (/ساعتين/.test(s)) return 120;
+  let m = s.match(/(\d+(?:[.,]\d+)?)\s*(h|heures?|hours?|ساع\S*)/);
+  if (m) return Math.round(parseFloat(m[1].replace(",", ".")) * 60);
+  m = s.match(/(\d+)\s*(min\S*|د\S*)/);
+  if (m) return parseInt(m[1], 10);
+  m = s.match(/\d+/);
+  if (m) {
+    const n = parseInt(m[0], 10);
+    return n <= 12 ? n * 60 : n;
+  }
+  return 120;
+}
+
+function sosPrompt(min, lang, text) {
+  const budget = Math.round(min * 0.85);
+  return `EMERGENCY REVISION MODE. The student has only ${min} minutes before the exam.
+Select ONLY the high-yield content (most likely to be asked, most points per minute) from the DOCUMENT. Drop details and rare exceptions.
+Split the work into 4 to 7 sections ordered by priority (most important first). Each section heading must contain its time budget, written in the document's language, e.g. "## 1. Title (20 min)". The budgets must add up to about ${budget} minutes; the rest is for a final quick read.
+Under each heading: 3 to 6 short bullets (definitions, classifications, key signs, treatment, numbers that appear in the document), each max 160 characters.
+Last section: a heading meaning "Do not revise now" (in the document's language) with 2 to 4 low-yield topics to skip.
+${langRule(lang)}
+FORMAT (strict, it will be rendered into a PDF):
+- First line: "# " followed by a short title.
+- Section headings: lines starting with "## ".
+- Bullets: lines starting with "- ".
+- No bold, no asterisks, no tables, no emojis, no other Markdown.
+
+DOCUMENT:
+${text}`;
+}
+
+async function doSos(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  if (!rt?.document && !(rt?.text || rt?.caption)) {
+    return void (await reply("↩️ رد على ملف PDF أو نص بـ:\n/sos ← ساعتان (افتراضي)\n/sos 90 ← 90 دقيقة\n/sos 3h ← 3 ساعات\nأضف fr أو ar لفرض اللغة"));
+  }
+  const wait = await reply("🆘 جاري استخراج الأهم فقط...");
+  const waitId = wait.result?.message_id;
+  try {
+    const full = await getSource(env, rt);
+    if (!full) throw new Error("لا يوجد نص");
+    const min = Math.min(Math.max(parseMinutes(args), 20), 600);
+    const lang = /\bfr\b|français|فرنسي/i.test(args) ? "fr" : AR_FLAG.test(args) ? "ar" : "auto";
+    const answer = await askGroq(env, SYSTEM, sosPrompt(min, lang, spreadSample(full)), 3500, false, 30000, {
+      effort: "medium",
+    });
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+
+    const note = `🆘 خطة ${min} دقيقة. خذ نفساً، هذا يكفي للنجاح، لا تحتاج كل الدرس.`;
+    if (isArabicText(answer)) {
+      const plain = answer.replace(/^#{1,6}\s+/gm, "").replace(/\*\*/g, "");
+      for (const part of splitMessage(`${note}\n\n${plain}`)) await reply(part);
+    } else {
+      const base = rt.document?.file_name?.replace(/\.pdf$/i, "") || "";
+      const bytes = await buildExplainPdf(answer, base, `SOS ${min} min`);
+      await sendPdf(env, chatId, bytes, `${slugOf(base || "sos")}-sos.pdf`, note, msg.message_id);
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+// ================== /vs : جدول الفروق ==================
+function vsPrompt(a, b, excerpts, ar) {
+  const lang = ar
+    ? "اكتب كل الخلايا والعناوين بالعربية البسيطة، وأبقِ المصطلحات الطبية بالفرنسية بين قوسين."
+    : "Écris en français médical précis.";
+  return `Tu es professeur de médecine. Construis un tableau de DIAGNOSTIC DIFFÉRENTIEL entre deux entités pour des étudiants.
+ENTITÉ A: ${a}
+ENTITÉ B: ${b}
+${lang}
+${excerpts ? `EXTRAITS DU COURS (prioritaires, ne les contredis jamais):\n${excerpts}\n` : "Pas de cours fourni: base-toi sur des connaissances médicales classiques et sûres; reste qualitatif si tu n'es pas certain d'un chiffre, d'un seuil ou d'une dose."}
+Critères (adapte-les, 6 à 8 lignes): définition ou mécanisme; terrain et facteurs de risque; signes cliniques; biologie; imagerie; traitement de première intention; complications.
+Chaque cellule: max 140 caractères, concrète, sans Markdown.
+Réponds UNIQUEMENT avec un objet JSON:
+{"rows":[{"crit":"...","a":"...","b":"..."}],"discriminant":"LE signe ou examen qui tranche entre A et B (max 200 car.)","trap":"piège classique de confusion (max 200 car.)"}`;
+}
+
+async function doVs(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const ar = AR_FLAG.test(args);
+  const clean = args.replace(AR_FLAG, " ").replace(/\s+/g, " ").trim();
+  const parts = clean.split(/\s+(?:vs\.?|ضد|مقابل|contre)\s+|\s*\|\s*/i).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2) {
+    return void (await reply("اكتب المرضين:\n/vs pneumonie vs embolie pulmonaire\n(رداً على الدرس لاستعماله كمرجع، وأضف ar للعربية)"));
+  }
+  const [a, b] = parts;
+  const wait = await reply("⚖️ جاري بناء الجدول...");
+  const waitId = wait.result?.message_id;
+  try {
+    const full = await getSource(env, msg.reply_to_message);
+    let excerpts = "";
+    if (full) {
+      const chunks = chunkText(full);
+      const { idx } = pickChunks(chunks, tokensOf(`${a} ${b}`), 6);
+      excerpts = idx.map((i) => chunks[i]).join("\n---\n");
+    }
+    const out = await askGroq(env, TEXT_SYSTEM, vsPrompt(a, b, excerpts, ar), 4000, true, 30000, {
+      temperature: 0.3,
+      effort: "low",
+    });
+    const j = parseJson(out);
+    const rows = Array.isArray(j?.rows) ? j.rows : [];
+    if (!rows.length) throw new Error("فشل بناء الجدول، أعد المحاولة");
+
+    let txt = `⚖️ ${trunc(a, 60)}  VS  ${trunc(b, 60)}\n`;
+    for (const r of rows.slice(0, 9)) {
+      txt += `\n🔹 ${trunc(r.crit, 80)}\n   🅰️ ${trunc(r.a, 160)}\n   🅱️ ${trunc(r.b, 160)}\n`;
+    }
+    if (j.discriminant) txt += `\n🎯 ${ar ? "العلامة الفارقة" : "Signe discriminant"}: ${trunc(j.discriminant, 250)}`;
+    if (j.trap) txt += `\n\n⚠️ ${ar ? "فخ شائع" : "Piège"}: ${trunc(j.trap, 250)}`;
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+    for (const part of splitMessage(txt)) await reply(part);
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+// ================== /schema : خريطة الدرس كصورة + PDF ==================
+const SCHEMA_CHARS = 10000; // إن كان حسابك في Groq مدفوعاً ارفعه إلى 16000
+
+const THEMES = {
+  ocean: { bg: "#eaf1f5", card: "#f8fbfd", ink: "#23303b", mut: "#5d6c78", line: "#d3dfe7", hero: "#245c73", heroInk: "#f1f8fb", on: "#ffffff", wb: "#fbe9e7", wi: "#8c2f2f",
+    acc: ["#2b6f8a", "#6a58a6", "#b0643a", "#3d8a62", "#a8475a", "#4f67b5", "#8d7420", "#2a8a8a", "#7b5a8c"] },
+  sepia: { bg: "#f1e9da", card: "#faf5ea", ink: "#3a3127", mut: "#76695a", line: "#ded1ba", hero: "#6b4f33", heroInk: "#fbf3e4", on: "#ffffff", wb: "#f8e3d8", wi: "#8a3a22",
+    acc: ["#8a5a2b", "#5e7a4a", "#9c4a3c", "#4d6f8a", "#8a6d1f", "#7a4f7a", "#3f7a6e", "#a0643a", "#5c5c8a"] },
+  mint: { bg: "#e8f2ec", card: "#f7fbf9", ink: "#1f3329", mut: "#587064", line: "#cfe2d7", hero: "#2f6b50", heroInk: "#eefaf3", on: "#ffffff", wb: "#fbeaea", wi: "#8a2f35",
+    acc: ["#2f7d5b", "#3c7ea0", "#a8693a", "#7a5aa0", "#b0475a", "#5a8a2f", "#2a8a8a", "#8d7420", "#5f6fb5"] },
+  lavender: { bg: "#ece9f5", card: "#faf9ff", ink: "#2b2840", mut: "#665f85", line: "#dcd7ee", hero: "#5a4b8f", heroInk: "#f4f1ff", on: "#ffffff", wb: "#fbe8ee", wi: "#8a2f4f",
+    acc: ["#6a58b0", "#3c7ea0", "#b0643a", "#3d8a62", "#a8475a", "#8d7420", "#4f67b5", "#9a52a0", "#2a8a8a"] },
+  rose: { bg: "#f5eaea", card: "#fffafa", ink: "#3b2a2d", mut: "#7d6468", line: "#ecd7d9", hero: "#8a3d4f", heroInk: "#fff1f3", on: "#ffffff", wb: "#fbe9e1", wi: "#8c3a1f",
+    acc: ["#a8475a", "#4f67b5", "#3d8a62", "#b0803a", "#7a5aa0", "#2a8a8a", "#8d5a2b", "#5a7a2f", "#a0527a"] },
+  night: { bg: "#1a2130", card: "#232c3d", ink: "#dfe5ee", mut: "#9aa7ba", line: "#33405a", hero: "#2d4a6b", heroInk: "#eef3fa", on: "#14202e", wb: "#3b2a2f", wi: "#f1a7ae",
+    acc: ["#6fb3d2", "#b59cf0", "#f0a373", "#7fd1a3", "#f08a9b", "#8fa6f5", "#e3c56a", "#6fd0cf", "#d3a0e8"] },
+  graphite: { bg: "#24272c", card: "#2d3137", ink: "#e6e2da", mut: "#a39e93", line: "#3d424a", hero: "#4a4036", heroInk: "#f6efe3", on: "#1e2024", wb: "#3a2c2c", wi: "#f0b0a8",
+    acc: ["#d9a867", "#7fb7a4", "#e08e7a", "#8fa9d9", "#c6a0d9", "#a9c46a", "#e0c15f", "#6fc5cf", "#d98fa6"] },
+};
+const LAYOUTS = ["grid", "masonry", "flow", "rows", "tri"];
+const CARD_STYLES = ["top", "side", "soft"];
+const FONTS = [
+  { fam: "Cairo", q: "Cairo:wght@400;600;700;800" },
+  { fam: "Tajawal", q: "Tajawal:wght@400;500;700;800" },
+  { fam: "IBM Plex Sans Arabic", q: "IBM+Plex+Sans+Arabic:wght@400;500;600;700" },
+];
+
+function schemaOpts(args) {
+  let theme = "", layout = "";
+  const rest = [];
+  for (const w of args.split(/\s+/).filter(Boolean)) {
+    const k = w.toLowerCase();
+    if (THEMES[k]) theme = k;
+    else if (k === "dark" || k === "داكن") theme = pickOne(["night", "graphite"]);
+    else if (LAYOUTS.includes(k)) layout = k;
+    else if (/^(ar|عربي|بالعربية)$/i.test(w)) continue;
+    else rest.push(w);
+  }
+  return {
+    theme: theme || pickOne(Object.keys(THEMES)),
+    layout: layout || pickOne(LAYOUTS),
+    style: pickOne(CARD_STYLES),
+    radius: pickOne([10, 16, 22]),
+    font: pickOne(FONTS),
+    focus: rest.join(" "),
+  };
+}
+
+function schemaPrompt(focus, text, ar) {
+  const lang = ar
+    ? "اكتب كل شيء بالعربية البسيطة وأبقِ المصطلحات الطبية بالفرنسية بين قوسين."
+    : "Écris dans la langue du cours (français par défaut).";
+  return `Transforme le cours en CARTE MENTALE COMPLÈTE pour réviser sans relire le cours.
+${focus ? `Sujet à cartographier: ${focus}\n` : ""}${lang}
+Utilise UNIQUEMENT le contenu du cours. N'invente aucun chiffre, aucune dose, aucun critère.
+Contraintes:
+- 6 à 9 branches dans un ordre logique (définition, épidémiologie, physiopathologie, clinique, examens, diagnostic, traitement, complications, pronostic...), seulement celles que le cours couvre.
+- Chaque branche: "items" = 3 à 7 éléments courts (max 90 caractères); "key" = LA phrase à retenir pour l'examen (max 110 car.); "warning" = piège ou confusion fréquente (max 100 car., chaîne vide si aucun).
+- "definition": définition du sujet en une phrase (max 200 car.).
+- "numbers": chiffres, seuils, classifications ou critères présents dans le cours (0 à 8 éléments courts); liste vide si aucun.
+- "exam_tips": 3 à 5 conseils "ce qui tombe à l'examen" (max 100 car. chacun).
+- "mnemonic": moyen mnémotechnique court si pertinent, sinon chaîne vide.
+- N'utilise jamais de guillemets doubles à l'intérieur des textes. Pas de Markdown.
+Réponds UNIQUEMENT avec un objet JSON:
+{"title":"...","definition":"...","summary":"une ligne, max 120 car.","branches":[{"name":"...","items":["..."],"key":"...","warning":""}],"numbers":["..."],"exam_tips":["..."],"mnemonic":""}
+
+COURS:
+${text}`;
+}
+
+function schemaHtml(j, rtl, o) {
+  const T = THEMES[o.theme];
+  const L = rtl
+    ? { key: "الأهم للامتحان", warn: "تنبيه", nums: "أرقام ومعايير", tips: "نصائح قبل الامتحان", mn: "حيلة حفظ" }
+    : { key: "À retenir", warn: "Piège", nums: "Chiffres et critères", tips: "Conseils pour l'examen", mn: "Moyen mnémotechnique" };
+  const W = o.layout === "tri" ? 1280 : 1000;
+  const R = o.radius;
+
+  const nodes = (Array.isArray(j.branches) ? j.branches : []).slice(0, 9).map((b, i) => {
+    const col = T.acc[i % T.acc.length];
+    const items = asArr(b.items).slice(0, 7).map((x) => `<li>${escHtml(x)}</li>`).join("");
+    const key = b.key ? `<div class="key">★ ${L.key}: ${escHtml(b.key)}</div>` : "";
+    const warn = b.warning ? `<div class="warn">▲ ${L.warn}: ${escHtml(b.warning)}</div>` : "";
+    return `<div class="card" style="--c:${col}"><div class="head"><span class="n">${i + 1}</span><h2>${escHtml(b.name)}</h2></div><div class="body"><ul>${items}</ul>${key}${warn}</div></div>`;
+  });
+  const cards = nodes.join(o.layout === "flow" ? `<div class="arrow">▼</div>` : "");
+
+  const nums = asArr(j.numbers).slice(0, 8);
+  const tips = asArr(j.exam_tips).slice(0, 5);
+  const mn = String(j.mnemonic || "").trim();
+  const extra =
+    nums.length || tips.length || mn
+      ? `<div class="extra">${
+          nums.length ? `<div class="box"><h3>📐 ${L.nums}</h3><div class="chips">${nums.map((x) => `<span class="chip">${escHtml(x)}</span>`).join("")}</div></div>` : ""
+        }${
+          tips.length ? `<div class="box"><h3>🎯 ${L.tips}</h3><ul>${tips.map((x) => `<li>${escHtml(x)}</li>`).join("")}</ul></div>` : ""
+        }${mn ? `<div class="box mn"><h3>💡 ${L.mn}</h3><div>${escHtml(mn)}</div></div>` : ""}</div>`
+      : "";
+
+  const layoutCss = {
+    grid: `.cards{display:grid;grid-template-columns:1fr 1fr;gap:16px}`,
+    tri: `.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}`,
+    masonry: `.cards{column-count:2;column-gap:16px}.card{break-inside:avoid;margin-bottom:16px}`,
+    flow: `.cards{display:flex;flex-direction:column}.card{width:100%}`,
+    rows: `.cards{display:flex;flex-direction:column;gap:12px}.card{display:grid;grid-template-columns:240px 1fr;border:none!important}.head{background:var(--c);color:${T.on};align-items:flex-start;padding:16px 18px}.head h2{color:${T.on}}.n{background:${T.on};color:var(--c)}.body{padding:14px 20px}`,
+  }[o.layout];
+  const styleCss = {
+    top: `.card{border-top:6px solid var(--c)}`,
+    side: `.card{border-inline-start:7px solid var(--c)}`,
+    soft: `.card{border:2px solid var(--c)}`,
+  }[o.style];
+
+  return `<!doctype html><html dir="${rtl ? "rtl" : "ltr"}" lang="${rtl ? "ar" : "fr"}"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=${o.font.q}&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:${W + 60}px;padding:30px;background:${T.bg};color:${T.ink};font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:16px;line-height:1.6}
+.hero{background:${T.hero};color:${T.heroInk};border-radius:${R}px;padding:28px 34px;margin-bottom:22px}
+.hero h1{margin:0;font-size:32px;line-height:1.3}
+.hero .def{margin:10px 0 0;font-size:17px;opacity:.92}
+.hero .sum{display:inline-block;margin-top:14px;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.16);font-size:14px}
+.card{background:${T.card};border-radius:${R}px;box-shadow:0 2px 10px rgba(0,0,0,.08);overflow:hidden}
+.head{display:flex;align-items:center;gap:10px;padding:14px 18px 6px}
+.n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--c);color:${T.on};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.head h2{margin:0;font-size:20px;color:var(--c);line-height:1.3}
+.body{padding:4px 18px 16px}
+ul{margin:6px 0 0;padding-inline-start:22px}
+li{margin-bottom:5px}
+li::marker{color:var(--c)}
+.key{margin-top:10px;padding:8px 12px;border-radius:9px;background:${T.bg};border-inline-start:4px solid var(--c);font-size:15px;font-weight:700}
+.warn{margin-top:8px;padding:8px 12px;border-radius:9px;background:${T.wb};color:${T.wi};font-size:14.5px}
+.arrow{text-align:center;font-size:18px;color:${T.mut};line-height:1;margin:6px 0}
+.extra{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.box{background:${T.card};border-radius:${R}px;padding:16px 20px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.box h3{margin:0 0 8px;font-size:18px;color:${T.acc[0]}}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:${T.bg};border:1px solid ${T.line};border-radius:8px;padding:5px 10px;font-size:14.5px}
+.mn{grid-column:1/-1}
+${layoutCss}
+${styleCss}
+${o.layout === "rows" ? ".card{border:none!important}" : ""}
+</style></head><body>
+<div class="hero"><h1>${escHtml(j.title)}</h1>${j.definition ? `<p class="def">${escHtml(j.definition)}</p>` : ""}${j.summary ? `<span class="sum">${escHtml(j.summary)}</span>` : ""}</div>
+<div class="cards">${cards}</div>
+${extra}
+</body></html>`;
+}
+
+// يُنتج صورة PNG وملف PDF (صفحة واحدة بطول المخطط كاملاً) من نفس الصفحة
+async function renderHtmlPng(env, html, width = 1060) {
+  const browser = await puppeteer.launch(env.BROWSER);
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width, height: 800, deviceScaleFactor: 1.5 });
+    // ننتظر تحميل الخطوط من Google Fonts، وإن تأخرت نكمل بالخط الاحتياطي
+    await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready).catch(() => {});
+    await new Promise((r) => setTimeout(r, 300));
+
+    const png = await page.screenshot({ type: "png", fullPage: true });
+
+    let pdf = null;
+    try {
+      const h = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+      await page.emulateMediaType("screen");
+      pdf = await page.pdf({
+        width: `${width}px`,
+        height: `${h + 2}px`,
+        printBackground: true,
+        pageRanges: "1",
+        margin: { top: "0", right: "0", bottom: "0", left: "0" },
+      });
+    } catch {}
+    return { png, pdf };
+  } finally {
+    await browser.close();
+  }
+}
+
+async function doSchema(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  if (!rt?.document && !(rt?.text || rt?.caption)) {
+    return void (await reply(
+      "↩️ رد على ملف PDF أو نص بـ:\n/schema ← خريطة للدرس كله (تصميم عشوائي)\n/schema pneumothorax ← على موضوع محدد\n" +
+        "أضف ar للعربية، dark للداكن\nالألوان: " + Object.keys(THEMES).join(" ") + "\nالتخطيطات: " + LAYOUTS.join(" ")
+    ));
+  }
+  const ar = AR_FLAG.test(args);
+  const o = schemaOpts(args);
+  const focus = o.focus;
+  const wait = await reply("🗺 جاري رسم الخريطة...");
+  const waitId = wait.result?.message_id;
+  try {
+    const full = await getSource(env, rt);
+    if (!full) throw new Error("لا يوجد نص");
+    let text;
+    if (focus) {
+      const chunks = chunkText(full);
+      const { idx } = pickChunks(chunks, tokensOf(focus), 6);
+      text = idx.length ? idx.map((i) => chunks[i]).join("\n---\n") : spreadSample(full, SCHEMA_CHARS);
+    } else {
+      text = spreadSample(full, SCHEMA_CHARS);
+    }
+    const out = await askGroq(env, SYSTEM, schemaPrompt(focus, text, ar), 4000, true, 30000, {
+      temperature: 0.3,
+      effort: "low",
+    });
+    const j = parseJson(out);
+    if (!j?.title || !Array.isArray(j.branches) || !j.branches.length) throw new Error("فشل بناء الخريطة، أعد المحاولة");
+
+    const rtl = ar || isArabicText(JSON.stringify(j));
+    const width = (o.layout === "tri" ? 1280 : 1000) + 60;
+    const { png, pdf } = await Promise.race([
+      renderHtmlPng(env, schemaHtml(j, rtl, o), width),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة الرسم")), 28000)),
+    ]);
+    const blob = new Blob([png], { type: "image/png" });
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+    const rp = { reply_parameters: { message_id: msg.message_id } };
+
+    // 1) الصورة
+    try {
+      await sendMedia(env, "sendPhoto", "photo", chatId, blob, trunc(`🗺 ${j.title}\n🎨 ${o.theme} • ${o.layout}`, 200), rp);
+    } catch {}
+
+    // 2) ملف PDF تحتها (واضح وكامل)
+    if (pdf) {
+      await sendPdf(env, chatId, pdf, `${slugOf(j.title)}-schema.pdf`, "📄 PDF", msg.message_id);
+    } else {
+      // احتياط إن فشل توليد الـ PDF
+      await sendMedia(env, "sendDocument", "document", chatId, blob, "🔍 نسخة عالية الدقة", rp);
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+// ================== /browse : تصفح صفحة ويب وشرحها ==================
+async function readPage(env, url) {
+  const browser = await puppeteer.launch(env.BROWSER);
+  try {
+    const page = await browser.newPage();
+
+    // تسريع: لا تحمّل الصور والخطوط والفيديو والـ CSS
+    await page.setRequestInterception(true);
+    page.on("request", (r) => {
+      if (["image", "media", "font", "stylesheet"].includes(r.resourceType())) r.abort();
+      else r.continue();
+    });
+
+    // إن انتهت المهلة نكمل بما وصل من الصفحة بدل الفشل
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
+    } catch (e) {
+      if (!/timeout/i.test(e.message)) throw e;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+
+    const text = await page.evaluate(() => (document.body ? document.body.innerText : ""));
+    let shot = null;
+    try {
+      shot = await page.screenshot({ type: "jpeg", quality: 60 });
+    } catch {}
+    return { text: String(text).replace(/\n{3,}/g, "\n\n").trim(), shot };
+  } finally {
+    await browser.close();
+  }
+}
+
+async function doBrowse(env, msg, args, reply) {
+  const url = args.trim().split(/\s+/)[0];
+  if (!/^https?:\/\//i.test(url)) return void (await reply("اكتب رابطاً صحيحاً:\n/browse https://example.com"));
+  const wait = await reply("🌐 جاري فتح الصفحة...");
+  const waitId = wait.result?.message_id;
+  try {
+    const { text, shot } = await Promise.race([
+      readPage(env, url),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت المهلة: الموقع بطيء أو يحجب البوت")), 32000)),
+    ]);
+    if (text.length < 50) throw new Error("لم أجد نصاً: الموقع بطيء أو يحجب خوادم كلودفلار");
+    const ans = await askGroq(env, SYSTEM, explainPrompt("short", "auto", text.slice(0, MAX_CHARS)), 1800, false, 15000);
+    if (waitId) await tg(env, "deleteMessage", { chat_id: msg.chat.id, message_id: waitId });
+    if (shot) {
+      await sendImage(env, msg.chat.id, new Blob([shot], { type: "image/jpeg" }), trunc(url, 200), {
+        reply_parameters: { message_id: msg.message_id },
+      }).catch(() => {});
+    }
+    for (const part of splitMessage(ans)) await reply(part);
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: msg.chat.id, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+// ================== /qbank : بنك الأسئلة (Supabase) ==================
+// الأفضل وضع المفتاح في أسرار Cloudflare: wrangler secret put SUPABASE_KEY (و SUPABASE_URL)
+const SB_URL_DEFAULT = "https://rnuwvxwvmzcvwprpjuxo.supabase.co";
+const SB_KEY_DEFAULT =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJudXd2eHd2bXpjdndwcnBqdXhvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzU4ODUsImV4cCI6MjA2OTA1MTg4NX0.vclbS_HnHEXfqqMhhzvd-9iHTacEUx-zIOyqjTL1KJk";
+const QB_DEPTS = ["first", "second", "third", "fourth", "fifth", "sixth"];
+const QB_YEAR_AR = ["السنة الأولى", "السنة الثانية", "السنة الثالثة", "السنة الرابعة", "السنة الخامسة", "السنة السادسة"];
+const QB_LETTERS = "ABCDEFGHIJKLMNOP";
+const QB_TTL = 60 * 60 * 24;
+const QB_PER = 8;
+const QB_MAX_IDS = 1000;
+
+async function sb(env, path) {
+  const base = env.SUPABASE_URL || SB_URL_DEFAULT;
+  const key = env.SUPABASE_KEY || SB_KEY_DEFAULT;
+  const res = await fetchT(`${base}/rest/v1/${path}`, { headers: { apikey: key, authorization: `Bearer ${key}` } }, 10000);
+  if (!res.ok) throw new Error(`Supabase ${res.status} ${trunc(await res.text().catch(() => ""), 120)}`);
+  return res.json();
+}
+
+const qbSave = (env, sid, s) => env.CASES.put(`qb:${sid}`, JSON.stringify(s), { expirationTtl: QB_TTL });
+async function qbLoad(env, sid) {
+  const r = await env.CASES.get(`qb:${sid}`);
+  return r ? JSON.parse(r) : null;
+}
+const qbNewSid = () => (Math.random().toString(36) + "000000").slice(2, 8);
+
+// ---------- قراءة بيانات السؤال بمرونة ----------
+function qbOptText(o) {
+  if (o == null) return "";
+  if (typeof o === "string") return o;
+  if (typeof o === "object") return String(o.text ?? o.label ?? o.option ?? o.value ?? o.name ?? JSON.stringify(o));
+  return String(o);
+}
+
+function qbOptions(q) {
+  let o = q.options;
+  if (typeof o === "string") {
+    try {
+      o = JSON.parse(o);
+    } catch {
+      o = [o];
+    }
+  }
+  if (!Array.isArray(o) && o && typeof o === "object") o = Object.values(o);
+  return (Array.isArray(o) ? o : []).map(qbOptText).filter((x) => x !== "");
+}
+
+// answer_indices: نفترض أنها من 0، وإن وُجد رقم أكبر من عدد الخيارات نعتبرها من 1
+function qbAnswers(q, n) {
+  let a = Array.isArray(q.answer_indices) ? q.answer_indices.map(Number).filter(Number.isInteger) : [];
+  if (a.length && a.some((x) => x >= n)) a = a.map((x) => x - 1);
+  return [...new Set(a.filter((x) => x >= 0 && x < n))].sort((x, y) => x - y);
+}
+
+// ---------- قوائم التصفية ----------
+async function qbItems(env, s) {
+  if (s.step === "faculty") {
+    const r = await sb(env, "faculties?select=id,name_ar,name_fr,years_count&order=sort_order.asc");
+    return r.map((f) => {
+      const name = f.name_ar || f.name_fr;
+      return { label: name, val: { id: f.id, name, years: f.years_count } };
+    });
+  }
+  if (s.step === "year") {
+    const n = Math.min(Math.max(s.fac?.years || 6, 1), 6);
+    return Array.from({ length: n }, (_, i) => ({ label: QB_YEAR_AR[i], val: { dept: QB_DEPTS[i], name: QB_YEAR_AR[i] } }));
+  }
+  if (s.step === "subject") {
+    const r = await sb(env, `subjects?select=id,name&faculty_id=eq.${s.fac.id}&department=eq.${s.dept.dept}&order=name.asc`);
+    return r.map((x) => ({ label: x.name, val: { id: x.id, name: x.name } }));
+  }
+  const r = await sb(env, `lessons?select=id,name&subject_id=eq.${s.subj.id}&order=sort_order.asc,name.asc`);
+  return [{ label: "📚 كل دروس المادة", val: null, all: true }, ...r.map((x) => ({ label: x.name, val: { id: x.id, name: x.name } }))];
+}
+
+const QB_TITLES = {
+  faculty: "🏫 اختر الكلية",
+  year: "📅 اختر السنة",
+  subject: "📘 اختر المادة",
+  lesson: "📖 اختر الدرس",
+};
+
+function qbMenuView(sid, s) {
+  const pages = Math.max(1, Math.ceil(s.items.length / QB_PER));
+  const pg = Math.min(Math.max(s.page || 0, 0), pages - 1);
+  const rows = s.items
+    .slice(pg * QB_PER, pg * QB_PER + QB_PER)
+    .map((it, i) => [{ text: trunc(it.label, 60), callback_data: `qb:${sid}:i${pg * QB_PER + i}` }]);
+  if (pages > 1) {
+    const nav = [];
+    if (pg > 0) nav.push({ text: "◀️", callback_data: `qb:${sid}:g${pg - 1}` });
+    nav.push({ text: `${pg + 1}/${pages}`, callback_data: `qb:${sid}:g${pg}` });
+    if (pg < pages - 1) nav.push({ text: "▶️", callback_data: `qb:${sid}:g${pg + 1}` });
+    rows.push(nav);
+  }
+  if (s.step !== "faculty") rows.push([{ text: "⬅️ رجوع", callback_data: `qb:${sid}:b` }]);
+  const path = [s.fac?.name, s.dept?.name, s.subj?.name].filter(Boolean).join(" › ");
+  const text = `${QB_TITLES[s.step]}${path ? `\n${path}` : ""}${s.items.length ? "" : "\n\n😕 لا يوجد شيء هنا"}`;
+  return { text, reply_markup: { inline_keyboard: rows } };
+}
+
+async function qbRender(env, chatId, msgId, sid, s) {
+  const v = qbMenuView(sid, s);
+  await tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, text: v.text, reply_markup: v.reply_markup });
+}
+
+// ---------- جلب أرقام الأسئلة حسب الاختيار ----------
+const qbClean = (x) => String(x || "").replace(/[,()"'*\\%]/g, " ").replace(/\s+/g, " ").trim();
+
+async function qbQuestionIds(env, s) {
+  const base = `all_questions?select=id&order=question_order.asc.nullslast,created_at.asc&limit=${QB_MAX_IDS}`;
+  let path;
+  if (s.lesson) {
+    path = `${base}&lesson_id=eq.${s.lesson.id}`;
+  } else {
+    const ls = await sb(env, `lessons?select=id&subject_id=eq.${s.subj.id}`);
+    const ids = ls.map((x) => x.id);
+    const parts = [];
+    if (ids.length) parts.push(`lesson_id.in.(${ids.join(",")})`);
+    parts.push(`subject.eq."${qbClean(s.subj.name)}"`);
+    path = `${base}&or=${encodeURIComponent(`(${parts.join(",")})`)}`;
+  }
+  return (await sb(env, path)).map((r) => r.id);
+}
+
+async function qbSearchIds(env, kw) {
+  const f = `or=${encodeURIComponent(`(question_text.ilike.*${kw}*,subject.ilike.*${kw}*,chapter.ilike.*${kw}*)`)}`;
+  const r = await sb(env, `all_questions?select=id&${f}&order=created_at.asc&limit=${QB_MAX_IDS}`);
+  return r.map((x) => x.id);
+}
+
+// ---------- عرض سؤال ----------
+function qbQuestionKb(sid, pos, n, multi) {
+  const rows = [];
+  const letters = Array.from({ length: n }, (_, i) => ({ text: QB_LETTERS[i] || String(i + 1), callback_data: `qq:${sid}:${pos}:a${i}` }));
+  for (let i = 0; i < letters.length; i += 5) rows.push(letters.slice(i, i + 5));
+  if (multi) rows.push([{ text: "✔ تأكيد الاختيار", callback_data: `qq:${sid}:${pos}:ok` }]);
+  rows.push([{ text: "👁 الجواب والشرح", callback_data: `qq:${sid}:${pos}:an` }]);
+  rows.push([
+    { text: "⏮", callback_data: `qq:${sid}:${pos}:p` },
+    { text: "🔀 عشوائي", callback_data: `qq:${sid}:${pos}:r` },
+    { text: "⏭", callback_data: `qq:${sid}:${pos}:n` },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+async function qbSendQuestion(env, chatId, sid, s, pos) {
+  const rows = await sb(env, `all_questions?select=*&id=eq.${s.ids[pos]}`);
+  const q = rows[0];
+  if (!q) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "😕 تعذر العثور على هذا السؤال." });
+    return;
+  }
+  const opts = qbOptions(q);
+  const ans = qbAnswers(q, opts.length);
+  const multi = ans.length > 1 || Number(q.max_selections) > 1;
+  const head = [q.subject, q.chapter, q.year].filter(Boolean).join(" • ");
+  let text =
+    `📚 ${head}\nسؤال ${pos + 1}/${s.ids.length}\n\n${q.question_text}\n\n` +
+    opts.map((o, i) => `${QB_LETTERS[i] || i + 1}) ${o}`).join("\n");
+  if (multi) text += `\n\n☑️ اختر${ans.length ? ` ${ans.length}` : ""} إجابات ثم اضغط تأكيد الاختيار`;
+  text = trunc(text, 3800);
+  const kb = qbQuestionKb(sid, pos, opts.length, multi);
+
+  if (q.image_url) {
+    const short = text.length <= 1000;
+    const extra = short ? { reply_markup: kb } : {};
+    let sent = false;
+    // 1) تلجرام يجلب الصورة من الرابط
+    const r = await tg(env, "sendPhoto", { chat_id: chatId, photo: q.image_url, caption: short ? text : `📚 ${trunc(head, 200)}`, ...extra });
+    if (r?.ok) sent = true;
+    // 2) إن فشل: نحمّلها نحن ونرفعها
+    if (!sent) {
+      try {
+        const ir = await fetchT(q.image_url, { headers: { "user-agent": UA } }, 10000);
+        if (!ir.ok) throw new Error("img");
+        const blob = await ir.blob();
+        await sendImage(env, chatId, blob, short ? text : `📚 ${trunc(head, 200)}`, extra);
+        sent = true;
+      } catch {}
+    }
+    if (sent) {
+      if (!short) await tg(env, "sendMessage", { chat_id: chatId, text, reply_markup: kb });
+      return;
+    }
+    text = trunc(`${text}\n\n🖼 ${q.image_url}`, 4000);
+  }
+  await tg(env, "sendMessage", { chat_id: chatId, text, reply_markup: kb });
+}
+
+// ---------- كشف الجواب والشرح ----------
+async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who) {
+  let t = "";
+  if (chosen) {
+    const ok = ans.length > 0 && chosen.length === ans.length && chosen.every((x, i) => x === ans[i]);
+    t += `${who ? `👤 ${who}\n` : ""}${ok ? "✅ إجابة صحيحة" : "❌ إجابة خاطئة"}`;
+    t += `\nاخترت: ${chosen.map((i) => QB_LETTERS[i] || i + 1).join(", ")}\n\n`;
+  }
+  t += ans.length
+    ? `🎯 الجواب الصحيح:\n${ans.map((i) => `${QB_LETTERS[i] || i + 1}) ${opts[i]}`).join("\n")}`
+    : "⚠️ لا توجد إجابة مسجلة لهذا السؤال";
+  t += q.explanation && String(q.explanation).trim() ? `\n\n💡 الشرح:\n${String(q.explanation).trim()}` : "\n\n💡 لا يوجد شرح لهذا السؤال.";
+  for (const part of splitMessage(t)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: part, reply_parameters: { message_id: replyTo } });
+  }
+}
+
+// ---------- أزرار السؤال ----------
+async function qbQuestionAction(env, cb, sid, s, pos, act) {
+  const chatId = cb.message.chat.id;
+  const msgId = cb.message.message_id;
+  const ack = (text) => tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text } : {}) });
+  const total = s.ids.length;
+
+  if (act === "n" || act === "p" || act === "r") {
+    await ack();
+    let np = act === "n" ? pos + 1 : act === "p" ? pos - 1 : Math.floor(Math.random() * total);
+    if (np >= total) np = 0;
+    if (np < 0) np = total - 1;
+    return void (await qbSendQuestion(env, chatId, sid, s, np));
+  }
+
+  const qid = s.ids[pos];
+  if (!qid) return void (await ack("خطأ في السؤال"));
+  const rows = await sb(env, `all_questions?select=*&id=eq.${qid}`);
+  const q = rows[0];
+  if (!q) return void (await ack("السؤال غير موجود"));
+  const opts = qbOptions(q);
+  const ans = qbAnswers(q, opts.length);
+  const multi = ans.length > 1 || Number(q.max_selections) > 1;
+  const who = cb.from?.first_name || "";
+
+  if (act === "an") {
+    await ack();
+    return void (await qbReveal(env, chatId, msgId, q, opts, ans, null, ""));
+  }
+
+  const uid = String(cb.from?.id || "0");
+
+  if (/^a\d+$/.test(act)) {
+    const idx = Number(act.slice(1));
+    if (idx >= opts.length) return void (await ack());
+    if (!multi) {
+      await ack();
+      return void (await qbReveal(env, chatId, msgId, q, opts, ans, [idx], who));
+    }
+    // اختيار متعدد: تبديل الاختيار
+    s.sel = s.sel || {};
+    let cur = s.sel[uid];
+    if (!cur || cur.pos !== pos) cur = { pos, set: [] };
+    cur.set = cur.set.includes(idx) ? cur.set.filter((x) => x !== idx) : [...cur.set, idx];
+    s.sel[uid] = cur;
+    await qbSave(env, sid, s);
+    const shown = [...cur.set].sort((a, b) => a - b).map((i) => QB_LETTERS[i] || i + 1).join(", ");
+    return void (await ack(shown ? `المختار: ${shown}` : "لا اختيار بعد"));
+  }
+
+  if (act === "ok") {
+    const cur = s.sel?.[uid];
+    if (!cur || cur.pos !== pos || !cur.set.length) return void (await ack("اختر الإجابات أولاً"));
+    await ack();
+    const chosen = [...cur.set].sort((a, b) => a - b);
+    delete s.sel[uid];
+    await qbSave(env, sid, s);
+    return void (await qbReveal(env, chatId, msgId, q, opts, ans, chosen, who));
+  }
+  await ack();
+}
+
+// ---------- أزرار القوائم ----------
+async function qbMenuAction(env, cb, sid, s, act) {
+  const chatId = cb.message.chat.id;
+  const msgId = cb.message.message_id;
+  const ack = (text) => tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text } : {}) });
+
+  if (act[0] === "g") {
+    await ack();
+    s.page = Number(act.slice(1)) || 0;
+    await qbSave(env, sid, s);
+    return void (await qbRender(env, chatId, msgId, sid, s));
+  }
+
+  if (act === "b") {
+    await ack();
+    const prev = { lesson: "subject", subject: "year", year: "faculty" }[s.step];
+    if (!prev) return;
+    s.step = prev;
+    s.page = 0;
+    s.items = await qbItems(env, s);
+    await qbSave(env, sid, s);
+    return void (await qbRender(env, chatId, msgId, sid, s));
+  }
+
+  if (act[0] === "i") {
+    const it = s.items[Number(act.slice(1))];
+    if (!it) return void (await ack("انتهت القائمة، اكتب /qbank من جديد"));
+
+    if (s.step === "lesson") {
+      await ack("⏳ جاري تحميل الأسئلة...");
+      s.lesson = it.all ? null : it.val;
+      const ids = await qbQuestionIds(env, s);
+      if (!ids.length) {
+        return void (await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لا توجد أسئلة في هذا الاختيار." }));
+      }
+      s.ids = ids;
+      s.pos = 0;
+      s.sel = {};
+      await qbSave(env, sid, s);
+      return void (await qbSendQuestion(env, chatId, sid, s, 0));
+    }
+
+    await ack();
+    if (s.step === "faculty") {
+      s.fac = it.val;
+      s.step = "year";
+    } else if (s.step === "year") {
+      s.dept = it.val;
+      s.step = "subject";
+    } else if (s.step === "subject") {
+      s.subj = it.val;
+      s.step = "lesson";
+    }
+    s.page = 0;
+    s.items = await qbItems(env, s);
+    await qbSave(env, sid, s);
+    return void (await qbRender(env, chatId, msgId, sid, s));
+  }
+  await ack();
+}
+
+async function qbCallback(env, cb) {
+  const parts = String(cb.data || "").split(":");
+  const kind = parts[0];
+  const sid = parts[1];
+  const s = await qbLoad(env, sid);
+  if (!s) {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "انتهت الجلسة، اكتب /qbank من جديد", show_alert: true });
+    return;
+  }
+  try {
+    if (kind === "qb") await qbMenuAction(env, cb, sid, s, parts[2] || "");
+    else await qbQuestionAction(env, cb, sid, s, Number(parts[2]), parts[3] || "");
+  } catch (e) {
+    await tg(env, "sendMessage", { chat_id: cb.message.chat.id, text: `❌ خطأ: ${trunc(e.message, 250)}` }).catch(() => {});
+  }
+}
+
+// ---------- الأمر /qbank ----------
+async function doQbank(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const kw = qbClean(args);
+  const sid = qbNewSid();
+  const s = { step: "faculty", items: [], page: 0, ids: [], pos: 0, sel: {} };
+  try {
+    if (kw) {
+      const ids = await qbSearchIds(env, kw);
+      if (!ids.length) return void (await reply(`😕 لا توجد أسئلة تحتوي على: ${kw}`));
+      s.ids = ids;
+      await qbSave(env, sid, s);
+      await reply(`🔎 وجدت ${ids.length} سؤال`);
+      return void (await qbSendQuestion(env, chatId, sid, s, 0));
+    }
+    s.items = await qbItems(env, s);
+    await qbSave(env, sid, s);
+    const v = qbMenuView(sid, s);
+    await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text: v.text,
+      reply_markup: v.reply_markup,
+      reply_parameters: { message_id: msg.message_id },
+    });
+  } catch (e) {
+    await reply(`❌ خطأ: ${trunc(e.message, 300)}`);
+  }
+}
+
+const AGENT_DEPS = { tg, askGroq, parseJson, splitMessage, fetchT, getPdfFull, buildExplainPdf, readPage };
+
+// ---------- /song: بحث وإرسال أغنية كاملة ----------
+const SONG_SETUP = `⚙️ لتشغيل الأغاني من يوتيوب (كتالوج كامل، أصلية 100%):
+1. انشر cobalt مجاناً بنقرة واحدة: https://railway.com/deploy/cobalt-self-hosted-fix-youtube-downloads-on-railway--cobalt-youtube-downloader
+2. انسخ رابط مشروعك من Railway (مثل https://xxx.up.railway.app)
+3. أضفه كبمتغير بيئة للبوت:
+   npx wrangler secret put SONG_API_URL
+ثم ألصق الرابط. (اختياري: SONG_API_KEY إن فعّلت الحماية)
+بعدها /song ستجلب أي أغنية من يوتيوب مباشرة.`;
+
+function htmlUnescape(s) {
+  return String(s || "")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+
+function songCover(img) {
+  return String(img || "").replace(/150x150/, "500x500");
+}
+
+// فك تشفير رابط الصوت من JioSaavn (DES-ECB بمفتاح ثابت معروف)
+function saavnUrl(enc, k320) {
+  const key = CryptoJS.enc.Utf8.parse("38346591");
+  let u = CryptoJS.DES.decrypt(
+    { ciphertext: CryptoJS.enc.Base64.parse(enc) },
+    key,
+    { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 }
+  ).toString(CryptoJS.enc.Utf8);
+  if (k320 === "true") u = u.replace("_96.mp4", "_320.mp4");
+  return u.replace(/^http:/, "https:");
+}
+
+async function saavnSearch(query) {
+  const res = await fetchT(
+    "https://www.jiosaavn.com/api.php?__call=search.getResults&q=" + encodeURIComponent(query) +
+      "&_format=json&_marker=0&api_version=4&ctx=web6dot0",
+    { headers: { "user-agent": UA } },
+    15000
+  );
+  if (!res.ok) throw new Error(`فشل البحث (${res.status})`);
+  const data = await res.json();
+  return (data.results || []).filter((s) => s?.more_info?.encrypted_media_url);
+}
+
+const COVERISH = /karaoke|cover|tribute|instrumental|originally performed|made popular|made famous/i;
+
+function rankSong(s, words) {
+  const mi = s.more_info || {};
+  const artists = (mi.artistMap?.primary_artists || []).map((a) => a.name).join(" ");
+  const hay = `${htmlUnescape(s.title || "")} ${htmlUnescape(s.subtitle || "")} ${htmlUnescape(artists)}`.toLowerCase();
+  let score = 0;
+  for (const w of words) if (w.length > 1 && hay.includes(w)) score++;
+  if (COVERISH.test(hay)) score -= 8;
+  if (mi["320kbps"] === "true") score++;
+  score += Math.min(Math.log10((Number(s.play_count) || 0) + 1), 3);
+  return score;
+}
+
+async function findSaavnSong(query) {
+  let words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!words.length) return null;
+  while (words.length) {
+    const songs = await saavnSearch(words.join(" "));
+    if (songs.length) {
+      const ranked = songs.sort((a, b) => rankSong(b, words) - rankSong(a, words));
+      for (const s of ranked.slice(0, 5)) {
+        const url = saavnUrl(s.more_info.encrypted_media_url, s.more_info["320kbps"]);
+        if (url.startsWith("https://")) return { s, url };
+      }
+    }
+    if (words.length === 1) break;
+    words = words.slice(0, -1); // لا نتائج: جرّب بصيغة أقصر
+  }
+  return null;
+}
+
+// تنظيف اسم الفنان من صيغة يوتيوب: "أغنية • Amr Diab" أو "X • 118 مليون مشاهدة • 3:47"
+function cleanArtist(s) {
+  const segs = String(s || "").split("•").map((x) => x.trim()).filter(Boolean);
+  let out = segs[0] || "";
+  if (/^(أغنية|فيديو|Song|Video|Music video|Video musical)$/i.test(out) && segs[1]) out = segs[1];
+  if (/مشاهدة|views/.test(out) || /^\d+(:\d+)+$/.test(out)) out = "";
+  return out;
+}
+
+// بحث يوتيوب ميوزك (بدون مفتاح API، عبر واجهة الموقع نفسها)
+// يفضّل بطاقة "النتيجة الأولى" (الأغنية الأصلية) ثم أي عنصر يحمل videoId
+async function ytSearchSong(query) {
+  const res = await fetchT("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", {
+    method: "POST",
+    headers: { "content-type": "application/json", "user-agent": UA },
+    body: JSON.stringify({
+      context: { client: { clientName: "WEB_REMIX", clientVersion: "1.20240401.01.00", hl: "ar", gl: "US" } },
+      query,
+    }),
+  }, 15000);
+  if (!res.ok) return null;
+  const d = await res.json().catch(() => null);
+  if (!d) return null;
+
+  let card = null;
+  const items = [];
+  const walk = (o) => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (o.musicCardShelfRenderer && !card) card = o.musicCardShelfRenderer;
+    if (o.musicResponsiveListItemRenderer) items.push(o.musicResponsiveListItemRenderer);
+    Object.values(o).forEach(walk);
+  };
+  walk(d);
+
+  if (card) {
+    const vid = card.thumbnailOverlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
+      ?.playNavigationEndpoint?.watchEndpoint?.videoId;
+    if (vid) {
+      return {
+        videoId: vid,
+        title: htmlUnescape(card.title?.runs?.[0]?.text || ""),
+        artist: cleanArtist((card.subtitle?.runs || []).map((r) => r.text).join("")),
+      };
+    }
+  }
+  for (const it of items) {
+    const vid =
+      it.playlistItemData?.videoId ||
+      it.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.[0]?.navigationEndpoint
+        ?.watchEndpoint?.videoId;
+    if (!vid) continue;
+    const t = (it.flexColumns || []).map((c) =>
+      (c.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []).map((r) => r.text).join("")
+    );
+    return { videoId: vid, title: htmlUnescape(t[0] || ""), artist: cleanArtist(t[1] || "") };
+  }
+  return null;
+}
+
+// تحويل فيديو يوتيوب إلى صوت عبر سيرفر cobalt/yt-dlp الخاص بك
+async function ytResolveAudio(env, videoId) {
+  if (!env.SONG_API_URL) throw new Error("مصدر يوتيوب غير مفعّل بعد.\n\n" + SONG_SETUP);
+  const headers = { accept: "application/json", "content-type": "application/json" };
+  if (env.SONG_API_KEY) headers.authorization = `Api-Key ${env.SONG_API_KEY}`;
+  const res = await fetchT(String(env.SONG_API_URL).replace(/\/+$/, "") + "/", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      url: `https://www.youtube.com/watch?v=${videoId}`,
+      downloadMode: "audio",
+      audioFormat: "m4a",
+      audioBitrate: "320",
+      filenameStyle: "basic",
+    }),
+  }, 25000);
+  const j = await res.json().catch(() => null);
+  if (j?.url && ["tunnel", "redirect", "stream"].includes(j.status)) return j.url;
+  const code = j?.error?.code || `HTTP ${res.status}`;
+  throw new Error(`سيرفر SONG_API_URL رفض الطلب: ${code}`);
+}
+
+async function sendAudioFile(env, chatId, url, filename, title, performer, seconds, coverUrl, replyTo) {
+  const res = await fetchT(url, { headers: { "user-agent": UA } }, 90000);
+  if (!res.ok) throw new Error(`فشل تحميل الصوت (${res.status})`);
+  const blob = await res.blob();
+  if (blob.size > 49 * 1024 * 1024) throw new Error("الملف أكبر من حد تلجرام (49MB)");
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
+  if (replyTo) fd.append("reply_parameters", JSON.stringify({ message_id: replyTo }));
+  fd.append("audio", blob, filename);
+  if (title) fd.append("title", trunc(title, 120));
+  if (performer) fd.append("performer", trunc(performer, 120));
+  if (seconds > 0) fd.append("duration", String(seconds));
+  if (coverUrl) {
+    try {
+      const c = await fetchT(coverUrl, { headers: { "user-agent": UA } }, 10000);
+      if (c.ok) {
+        const cb = await c.blob();
+        if (cb.size <= 90000) fd.append("thumbnail", cb, "cover.jpg");
+      }
+    } catch {}
+  }
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendAudio`, { method: "POST", body: fd });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.description || "sendAudio failed");
+  return j;
+}
+
+async function doSong(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  if (!args) {
+    return void (await reply(
+      "🎵 اكتب اسم الأغنية:\n/song amr diab nour ein\n\nأو ألصق رابط يوتيوب مباشرة:\n/song https://youtu.be/xxxx\n\n" +
+        (env.SONG_API_URL ? "" : "ℹ️ المصدر الحالي: JioSaavn (كتالوج محدود).\n" + SONG_SETUP)
+    ));
+  }
+  if (/^setup|شرح/i.test(args)) return void (await reply(SONG_SETUP));
+
+  const wait = await reply("🎧 جاري البحث…");
+  const waitId = wait.result?.message_id;
+  try {
+    let audio = null;
+
+    // 1) يوتيوب (إن كان سيرفر cobalt مضبوطاً أو أُرسل رابط يوتيوب مباشرة)
+    const ytm = args.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([\w-]{11})/);
+    if (env.SONG_API_URL || ytm) {
+      let videoId = ytm ? ytm[1] : null;
+      let title = "", artist = "";
+      if (!videoId) {
+        const yt = await ytSearchSong(args);
+        if (yt) ({ videoId, title, artist } = yt);
+      }
+      if (videoId) {
+        const streamUrl = await ytResolveAudio(env, videoId);
+        audio = {
+          url: streamUrl,
+          title: title || "song",
+          artist,
+          cover: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+          ext: "m4a",
+        };
+      }
+    }
+
+    // 2) بديل: JioSaavn (بدون أي إعداد)
+    if (!audio) {
+      const f = await findSaavnSong(args);
+      if (f) {
+        const mi = f.s.more_info || {};
+        const artists =
+          htmlUnescape(mi.singers || (mi.artistMap?.primary_artists || []).map((a) => a.name).join(", ")) || "";
+        audio = {
+          url: f.url,
+          title: htmlUnescape(f.s.title || args),
+          artist: artists,
+          album: htmlUnescape(mi.album || ""),
+          cover: String(mi.image || ""),
+          seconds: Number(mi.duration) || 0,
+          ext: f.url.includes(".mp3") ? "mp3" : "m4a",
+        };
+      }
+    }
+
+    if (!audio) throw new Error("لم أجد الأغنية، جرّب اسماً آخر." + (env.SONG_API_URL ? "" : "\n\n" + SONG_SETUP));
+    const fname = `${slugOf(audio.title)}-${slugOf(audio.artist) || "song"}.${audio.ext}`;
+    await sendAudioFile(
+      env, chatId, audio.url, fname,
+      audio.title + (audio.album ? ` — ${audio.album}` : ""),
+      audio.artist, audio.seconds || 0, audio.cover, msg.message_id
+    );
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+  } catch (e) {
+    const err = `❌ ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+// ---------- معالجة الرسائل ----------
+async function handle(env, msg) {
+  const chatId = msg.chat.id;
+  const raw = (msg.text || "").trim();
+  if (!raw.startsWith("/")) {
+    const rtt = msg.reply_to_message;
+    if (raw && rtt?.from?.is_bot && String(rtt.text || "").startsWith(PT_MARK)) {
+      const reply0 = (text) =>
+        tg(env, "sendMessage", {
+          chat_id: chatId,
+          text,
+          reply_parameters: { message_id: msg.message_id },
+        });
+      try {
+        await patientTurn(env, msg, raw, reply0);
+      } catch (e) {
+        await reply0(`❌ خطأ: ${trunc(e.message, 200)}`);
+      }
+    }
+    return;
+  }
+
+  const [cmdFull, ...rest] = raw.split(/\s+/);
+  const cmd = cmdFull.split("@")[0].toLowerCase();
+  const args = rest.join(" ");
+  const argsLow = args.toLowerCase();
+
+  const reply = (text) =>
+    tg(env, "sendMessage", {
+      chat_id: chatId,
+      text,
+      reply_parameters: { message_id: msg.message_id },
+    });
+
+  if (cmd === "/start") {
+    await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text:
+        "رد على ملف PDF أو على أي رسالة نصية بـ:\n\n" +
+        "/explain short ← PDF شرح قصير\n" +
+        "/explain long ← PDF شرح مفصل\n" +
+        "/explain pdf ← PDF شرح مفصل\n" +
+        "أضف text للحصول عليه كرسالة نصية\n" +
+        "(لفرض لغة الشرح أضف fr أو ar، والعربية تُرسل نصاً)\n\n" +
+        "/quiz ← سؤال متوسط (5 خيارات)\n" +
+        "/quiz easy ← سهل 🟢\n" +
+        "/quiz medium ← متوسط 🟡\n" +
+        "/quiz hard ← صعب 🔴\n" +
+        "/quiz hard 3 ← 3 أسئلة (الحد 5)\n" +
+        "الأسئلة دائماً بلغة الملف، وبسؤال جديد في كل مرة.\n\n" +
+        "/ask <سؤالك> ← اسأل الدرس (رداً على الملف)\n" +
+        "/patient ← مريض افتراضي تسأله (رداً على الملف أو مع اسم المرض)\n" +
+        "/diag <تشخيصكم وخطتكم> ← تقييم جلسة المريض\n\n" +
+        "/ecos <الدرس> ← حالة سريرية كاملة مبنية على صورة محقَّق منها\n" +
+        "مثال: /ecos pneumonie nosocomiale\n" +
+        "/ecos <الدرس> sans image ← حالة بدون صورة، بفكرة جديدة كل مرة\n" +
+        "/ecos وحده ← حالة عشوائية\n" +
+        "رداً على PDF: /ecos ← حالة من الدرس نفسه\n\n" +
+        "/thorax ← صورة télé-thorax مع وصف تفصيلي وتفسير وتشخيص\n" +
+        "/thorax pneumothorax ← حسب الموضوع\n" +
+        "/thorax pneumothorax ar ← الشرح بالعربية\n\n" +
+        "/qbank ← بنك الأسئلة: كلية ثم سنة ثم مادة ثم درس، مع الصورة والجواب والشرح\n" +
+        "/qbank <كلمة> ← بحث في الأسئلة\n\n" +
+        "/agent <أي مهمة> ← وكيل عام: يبحث، يقرأ، يحسب، ويصنع ملفات ثم يدقق نتيجته",
+    });
+    return;
+  }
+
+  if (cmd === "/agent") return void (await agentCommand(env, AGENT_DEPS, msg, args, reply));
+  if (cmd === "/qbank" || cmd === "/qb") return void (await doQbank(env, msg, args, reply));
+  if (cmd === "/sos") return void (await doSos(env, msg, args, reply));
+  if (cmd === "/vs") return void (await doVs(env, msg, args, reply));
+  if (cmd === "/schema") return void (await doSchema(env, msg, args, reply));
+  if (cmd === "/ecos") return void (await sendEcos(env, msg, args, reply));
+  if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
+  if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
+  if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
+  if (cmd === "/patient") return void (await startPatient(env, msg, args, reply));
+  if (cmd === "/diag") return void (await endPatient(env, msg, args, reply));
+  if (cmd === "/song") return void (await doSong(env, msg, args, reply));
+
+  if (cmd !== "/explain" && cmd !== "/quiz") return;
+
+  const rt = msg.reply_to_message;
+  const doc = rt?.document;
+  const msgText = rt?.text || rt?.caption || "";
+
+  if (!doc && !msgText) return void (await reply("↩️ رد على ملف PDF أو على رسالة نصية بهذا الأمر."));
+
+  if (doc) {
+    const isPdf = doc.mime_type === "application/pdf" || doc.file_name?.toLowerCase().endsWith(".pdf");
+    if (!isPdf) return void (await reply("⚠️ الملف ليس PDF."));
+    if ((doc.file_size ?? 0) > MAX_PDF_BYTES) return void (await reply("⚠️ الملف أكبر من 20MB."));
+  }
+
+  const wait = await reply(doc ? "⏳ جاري قراءة الملف..." : "⏳ جاري التحضير...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    if (cmd === "/explain") {
+      const lang = /\bfr\b|français|فرنسي/.test(argsLow)
+        ? "fr"
+        : /\bar\b|عربي|بالعربية/.test(argsLow)
+        ? "ar"
+        : "auto";
+      const text = doc ? await getPdfText(env, doc) : msgText.slice(0, MAX_CHARS);
+      const len = /short|قصير|موجز/.test(argsLow)
+        ? "short"
+        : /long|pdf|طويل|مفصل/.test(argsLow)
+        ? "long"
+        : "short";
+      const asText = /\btxt\b|\btext\b|نص/.test(argsLow);
+      const answer = await askGroq(
+        env,
+        SYSTEM,
+        (asText ? explainPrompt : explainPdfPrompt)(len, lang, text),
+        len === "short" ? 1800 : 4500
+      );
+      const arabic = (answer.match(/[\u0600-\u06ff]/g) || []).length > 40;
+
+      if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
+
+      if (asText || arabic) {
+        // العربية لا يدعمها خط الـ PDF القياسي، فتُرسل نصاً
+        const plain = answer.replace(/^#{1,6}\s+/gm, "").replace(/\*\*/g, "");
+        for (const part of splitMessage(plain)) await reply(part);
+        if (arabic && !asText) await reply("ℹ️ العربية غير مدعومة داخل الـ PDF، أُرسل الشرح كنص.");
+      } else {
+        const base = doc?.file_name?.replace(/\.pdf$/i, "") || "";
+        const bytes = await buildExplainPdf(answer, base, len === "short" ? "Résumé" : "Explication détaillée");
+        await sendPdf(
+          env,
+          chatId,
+          bytes,
+          `${slugOf(base || "explication")}-${len}.pdf`,
+          len === "short" ? "📄 Résumé" : "📄 Explication détaillée",
+          msg.message_id
+        );
+      }
+    } else {
+      await doQuiz(env, msg, argsLow, doc, msgText, reply, waitId);
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err });
+    else await reply(err);
+  }
+}
+
+export default {
+  async fetch(req, env0, ctx) {
+    if (req.method !== "POST") return new Response("OK");
+
+    let update;
+    try {
+      update = await req.json();
+    } catch {
+      return new Response("OK");
+    }
+
+    const chatId = update.message?.chat?.id || update.callback_query?.message?.chat?.id;
+
+    // رقم التوبيك (للمجموعات ذات Topics): نسخة env خاصة بهذا الطلب فقط، فلا يختلط مع طلبات أخرى
+    const srcMsg = update.message || update.callback_query?.message;
+    const threadId = srcMsg?.is_topic_message ? srcMsg.message_thread_id : null;
+    const env = { ...env0, THREAD: threadId };
+
+    const job = (async () => {
+      try {
+        if (update.message) await handle(env, update.message);
+        else if (update.callback_query) await handleCallback(env, update.callback_query);
+      } catch (e) {
+        // أظهر الخطأ للمستخدم بدل ابتلاعه
+        if (chatId) {
+          await tg(env, "sendMessage", {
+            chat_id: chatId,
+            text: `❌ خطأ داخلي: ${trunc(e?.message || e, 300)}`,
+          }).catch(() => {});
+        }
+      }
+    })();
+
+    ctx.waitUntil(job);
+    await Promise.race([job, new Promise((r) => setTimeout(r, 50000))]);
+    return new Response("OK");
+  },
+};
