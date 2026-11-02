@@ -1,3 +1,4 @@
+
 {
   "name": "med-bot",
   "private": true,
@@ -5,6 +6,7 @@
   "dependencies": {
     "@cloudflare/puppeteer": "^1.4.0",
     "crypto-js": "^4.2.0",
+    "fflate": "^0.8.2",
     "pdf-lib": "^1.17.1",
     "unpdf": "^0.12.1"
   },
