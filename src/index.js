@@ -2418,6 +2418,7 @@ function schemaOpts(args) {
     focus: rest.join(" "),
   };
 }
+
 function schemaPrompt(focus, text, ar) {
   const lang = ar
     ? "اكتب كل شيء بالعربية البسيطة وأبقِ المصطلحات الطبية بالفرنسية بين قوسين."
