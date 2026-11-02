@@ -1,6 +1,7 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import puppeteer from "@cloudflare/puppeteer";
+import { unzipSync, strFromU8 } from "fflate";
 import { agentCommand, agentCallback } from "./agent.js";
 import CryptoJS from "crypto-js";
 
@@ -10,7 +11,7 @@ const VISION_MODELS = [
   "qwen/qwen3.8-27b",
 ];
 const MAX_CHARS = 12000;
-const PDF_STORE_CHARS = 120000; // أقصى نص يُخزَّن من الـ PDF لاختيار أجزاء عشوائية منه
+const PDF_STORE_CHARS = 120000; // أقصى نص يُخزَّن من الملف لاختيار أجزاء عشوائية منه
 const QUIZ_WINDOW = 7000; // حجم الجزء العشوائي المرسل لصناعة الأسئلة
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const UA = "MedStudyBot/1.0 (telegram study bot)";
@@ -22,6 +23,7 @@ const PASS2_DEADLINE_MS = 27000;
 // حد الطلبات الخارجية لكل معالجة: 50 في الخطة المجانية. إن كان حسابك مدفوعاً ارفع الرقم إلى 150
 const IMAGE_CALL_BUDGET = 36;
 const VISION_MAX_BYTES = 3 * 1024 * 1024;
+const OCR_MEDIA_MAX = 3; // أقصى عدد صور تُقرأ من داخل pptx/docx عندما يكون النص قليلاً
 
 const TOPICS = [
   "pneumonie nosocomiale", "embolie pulmonaire", "pneumothorax", "œdème aigu du poumon",
@@ -116,23 +118,311 @@ function hashStr(s) {
   return (h >>> 0).toString(36);
 }
 
-// نص الـ PDF كاملاً (مع تخزينه في KV حتى لا يُقرأ الملف في كل مرة)
+// ================== قراءة الملفات بكل الصيغ ==================
+// المدعوم: PDF, Word (docx), PowerPoint (pptx), Excel (xlsx), نصوص (txt/md/csv/json/html), وصور (قراءة نصها ووصفها بالرؤية)
+const IMG_EXT = /\.(jpe?g|png|webp|bmp|gif)$/i;
+
+function detectKind(name, mime) {
+  const n = String(name || "").toLowerCase();
+  const m = String(mime || "").toLowerCase();
+  if (m === "application/pdf" || n.endsWith(".pdf")) return "pdf";
+  if (n.endsWith(".docx") || m.includes("wordprocessingml")) return "docx";
+  if (n.endsWith(".pptx") || m.includes("presentationml.presentation")) return "pptx";
+  if (n.endsWith(".xlsx") || m.includes("spreadsheetml.sheet")) return "xlsx";
+  if (m.startsWith("image/") || IMG_EXT.test(n)) return "image";
+  if (m.startsWith("text/") || /\.(txt|md|csv|tsv|json|log|html?)$/.test(n)) return "text";
+  if (/\.(doc|ppt|xls|odt|odp|ods|rtf)$/.test(n)) return "legacy";
+  return "unknown";
+}
+
+// يحوّل document أو photo من تلجرام إلى وصف موحّد
+function normDoc(d) {
+  const name = d.file_name || "";
+  const mime = d.mime_type || "";
+  return {
+    file_id: d.file_id,
+    file_unique_id: d.file_unique_id,
+    name,
+    mime,
+    size: d.file_size || 0,
+    kind: detectKind(name, mime),
+  };
+}
+
+// الملف المرفق برسالة (مستند أو صورة عادية)، أو null
+function fileOf(m) {
+  if (!m) return null;
+  if (m.document) return normDoc(m.document);
+  if (Array.isArray(m.photo) && m.photo.length) {
+    const p = m.photo[m.photo.length - 1]; // أكبر حجم
+    return {
+      file_id: p.file_id,
+      file_unique_id: p.file_unique_id,
+      name: "photo.jpg",
+      mime: "image/jpeg",
+      size: p.file_size || 0,
+      kind: "image",
+    };
+  }
+  return null;
+}
+
+// رسالة خطأ إن كان الملف غير مدعوم أو كبيراً، وإلا null
+function fileProblem(f) {
+  if (!f) return null;
+  if (f.kind === "legacy") return "⚠️ هذه صيغة قديمة (doc/ppt/xls...). احفظها بصيغة docx أو pptx أو xlsx أو PDF ثم أعد إرسالها.";
+  if (f.kind === "unknown") {
+    return "⚠️ صيغة غير مدعومة. المدعوم: PDF، Word (docx)، PowerPoint (pptx)، Excel (xlsx)، نص (txt/md/csv)، والصور.";
+  }
+  if (f.size > MAX_PDF_BYTES) return "⚠️ الملف أكبر من 20MB.";
+  return null;
+}
+
+function decodeXml(s) {
+  return String(s)
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&amp;/g, "&");
+}
+
+// يفك الضغط ويُبقي فقط الملفات المطلوبة (وحماية من الملفات المنفوخة)
+function unzipSel(buf, re) {
+  return unzipSync(buf, { filter: (e) => re.test(e.name) && (e.originalSize || 0) < 40 * 1024 * 1024 });
+}
+
+const numOf = (n) => Number(String(n).match(/(\d+)\.xml$/)?.[1] || 0);
+const byNum = (a, b) => numOf(a) - numOf(b);
+
+// فقرات PowerPoint
+function pptxXml(xml) {
+  const out = [];
+  for (const p of xml.match(/<a:p[ >][\s\S]*?<\/a:p>/g) || []) {
+    const t = [...p.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map((m) => m[1]).join("");
+    if (t.trim()) out.push(decodeXml(t).trim());
+  }
+  return out.join("\n");
+}
+
+// فقرات Word
+function docxXml(xml) {
+  const out = [];
+  for (const p of xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []) {
+    const t = p
+      .replace(/<w:tab\s*\/>/g, "\t")
+      .replace(/<w:br[^>]*\/>/g, "\n")
+      .replace(/<w:cr\s*\/>/g, "\n");
+    const s = [...t.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|(\t)|(\n)/g)]
+      .map((m) => (m[1] !== undefined ? m[1] : m[2] || m[3] || ""))
+      .join("");
+    if (s.trim()) out.push(decodeXml(s).trim());
+  }
+  return out.join("\n");
+}
+
+// صور مضمّنة داخل pptx/docx (تُقرأ بالرؤية عندما يكون النص قليلاً، مثل شرائح كلها صور)
+async function ocrMedia(env, files, max = OCR_MEDIA_MAX) {
+  const imgs = Object.entries(files)
+    .filter(([n, u8]) => /\/media\/[^/]+\.(jpe?g|png|webp)$/i.test(n) && u8.length >= 8000 && u8.length <= VISION_MAX_BYTES)
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .slice(0, max);
+  const outs = await Promise.all(
+    imgs.map(async ([n, u8], i) => {
+      try {
+        return `[Image ${i + 1}]\n${await ocrImage(env, imgBlob(u8, n, ""))}`;
+      } catch {
+        return "";
+      }
+    })
+  );
+  return outs.filter(Boolean).join("\n\n");
+}
+
+async function pptxText(env, buf) {
+  const files = unzipSel(buf, /^ppt\/(slides\/slide\d+\.xml|notesSlides\/notesSlide\d+\.xml|media\/[^/]+)$/);
+  const names = Object.keys(files);
+  const slides = names.filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort(byNum);
+  const notes = names.filter((n) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(n)).sort(byNum);
+
+  let out = slides.map((n) => `[Slide ${numOf(n)}]\n${pptxXml(strFromU8(files[n]))}`).join("\n\n");
+  const nt = notes
+    .map((n) => pptxXml(strFromU8(files[n])).replace(/^\d+$/gm, "").replace(/\n{2,}/g, "\n").trim())
+    .filter(Boolean);
+  if (nt.length) out += `\n\n[Notes]\n${nt.map((x) => "- " + x).join("\n")}`;
+
+  const plain = out.replace(/\[Slide \d+\]/g, "").trim();
+  if (plain.length < 300) {
+    const ocr = await ocrMedia(env, files);
+    if (ocr) out += `\n\n${ocr}`;
+  }
+  return out;
+}
+
+async function docxText(env, buf) {
+  const files = unzipSel(buf, /^word\/(document\.xml|media\/[^/]+)$/);
+  const doc = files["word/document.xml"];
+  let out = doc ? docxXml(strFromU8(doc)) : "";
+  if (out.length < 300) {
+    const ocr = await ocrMedia(env, files);
+    if (ocr) out += `\n\n${ocr}`;
+  }
+  return out;
+}
+
+function xlsxText(buf) {
+  const files = unzipSel(buf, /^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/);
+  const shared = [];
+  const ss = files["xl/sharedStrings.xml"];
+  if (ss) {
+    for (const si of strFromU8(ss).match(/<si>[\s\S]*?<\/si>|<si\s[^>]*>[\s\S]*?<\/si>/g) || []) {
+      shared.push(
+        decodeXml([...si.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => m[1]).join(""))
+      );
+    }
+  }
+  const sheets = Object.keys(files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort(byNum);
+  const out = [];
+  for (const n of sheets) {
+    const rows = [];
+    for (const row of strFromU8(files[n]).match(/<row[ >][\s\S]*?<\/row>/g) || []) {
+      const cells = [];
+      for (const c of row.match(/<c\s[^>]*\/>|<c\s[^>]*>[\s\S]*?<\/c>/g) || []) {
+        const t = c.match(/\bt="(\w+)"/)?.[1] || "";
+        const v = c.match(/<v>([\s\S]*?)<\/v>/)?.[1];
+        let val = "";
+        if (t === "s" && v !== undefined) val = shared[Number(v)] ?? "";
+        else if (t === "inlineStr") {
+          val = decodeXml([...c.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => m[1]).join(""));
+        } else if (v !== undefined) val = decodeXml(v);
+        if (String(val).trim()) cells.push(String(val).trim());
+      }
+      if (cells.length) rows.push(cells.join(" | "));
+    }
+    if (rows.length) out.push(`[Feuille ${numOf(n)}]\n${rows.join("\n")}`);
+  }
+  return out.join("\n\n");
+}
+
+// ---------- قراءة الصور (OCR + وصف) بالرؤية ----------
+const OCR_PROMPT = `Transcribe ALL the text visible in this image exactly as written, in its original language (French, English or Arabic), keeping its structure: titles, bullet lists, numbered items, and tables (one row per line, cells separated by " | ").
+If the image also contains a medical image, schema, graph, ECG or diagram, then after the text add a section starting with "[Image description]" that describes objectively what it shows, including any labels and arrows.
+If the image has no text, give only the "[Image description]" section.
+Never add anything that is not visible. Reply with plain text only, no commentary.`;
+
+function imgBlob(u8, name, mime) {
+  const n = String(name || "").toLowerCase();
+  const t = String(mime || "").startsWith("image/")
+    ? mime
+    : /png$/.test(n)
+    ? "image/png"
+    : /webp$/.test(n)
+    ? "image/webp"
+    : /gif$/.test(n)
+    ? "image/gif"
+    : "image/jpeg";
+  return new Blob([u8], { type: t });
+}
+
+async function ocrImage(env, blob) {
+  if (blob.size > VISION_MAX_BYTES) {
+    throw new Error("الصورة كبيرة (أكثر من 3MB). أرسلها كصورة عادية (مضغوطة) وليس كملف");
+  }
+  const dataUrl = await blobToDataUrl(blob);
+  let lastErr = new Error("لا يوجد موديل رؤية");
+  for (const model of VISION_MODELS) {
+    try {
+      return await groqChat(env, {
+        model,
+        maxTokens: 3000,
+        temperature: 0.1,
+        timeoutMs: 25000,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: OCR_PROMPT },
+              { type: "image_url", image_url: { url: dataUrl } },
+            ],
+          },
+        ],
+      });
+    } catch (e) {
+      lastErr = e;
+      if (!/Groq (404|403|401)/.test(e.message)) break;
+    }
+  }
+  throw lastErr;
+}
+
+// يستخرج النص حسب نوع الملف
+async function readByKind(env, f, buf) {
+  switch (f.kind) {
+    case "pdf": {
+      const pdf = await getDocumentProxy(buf);
+      const { text } = await extractText(pdf, { mergePages: true });
+      return String(text);
+    }
+    case "docx":
+      return await docxText(env, buf);
+    case "pptx":
+      return await pptxText(env, buf);
+    case "xlsx":
+      return xlsxText(buf);
+    case "image":
+      return await ocrImage(env, imgBlob(buf, f.name, f.mime));
+    case "text": {
+      const t = new TextDecoder("utf-8").decode(buf);
+      return /\.html?$/i.test(f.name) || /html/i.test(f.mime) ? stripHtml(t) : t;
+    }
+    default:
+      throw new Error("صيغة الملف غير مدعومة");
+  }
+}
+
+// نص الملف كاملاً (مع تخزينه في KV حتى لا يُقرأ الملف في كل مرة)
+// يقبل مستند تلجرام الخام أو الوصف الموحّد من fileOf (مهم لأن agent.js يستدعيه أيضاً)
 async function getPdfFull(env, doc) {
-  const key = `pdf:${doc.file_unique_id}`;
+  const f = doc.kind ? doc : normDoc(doc);
+  const key = `pdf:${f.file_unique_id}`;
   try {
     const cached = await env.CASES.get(key);
     if (cached) return cached;
   } catch {}
 
-  const info = await tg(env, "getFile", { file_id: doc.file_id });
+  const problem = fileProblem(f);
+  if (problem) throw new Error(problem.replace("⚠️ ", ""));
+
+  const info = await tg(env, "getFile", { file_id: f.file_id });
   if (!info.ok) throw new Error("تعذر الحصول على الملف");
   const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
   if (!res.ok) throw new Error("فشل تحميل الملف");
   const buf = new Uint8Array(await res.arrayBuffer());
-  const pdf = await getDocumentProxy(buf);
-  const { text } = await extractText(pdf, { mergePages: true });
-  const clean = String(text).replace(/\s+\n/g, "\n").trim();
-  if (clean.length < 50) throw new Error("الملف عبارة عن صور ممسوحة ولا يحتوي نصاً");
+
+  let text;
+  try {
+    text = await readByKind(env, f, buf);
+  } catch (e) {
+    if (f.kind === "pdf" || f.kind === "docx" || f.kind === "pptx" || f.kind === "xlsx") {
+      if (/Groq|مهلة|الصورة كبيرة|رد فارغ/.test(e.message)) throw e;
+      throw new Error("تعذر قراءة الملف، قد يكون تالفاً أو محمياً بكلمة مرور");
+    }
+    throw e;
+  }
+
+  const clean = String(text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const minLen = f.kind === "image" ? 10 : 50;
+  if (clean.length < minLen) {
+    throw new Error(
+      f.kind === "pdf"
+        ? "الملف عبارة عن صور ممسوحة ولا يحتوي نصاً (أرسل صفحاته كصور)"
+        : f.kind === "image"
+        ? "لم أستطع قراءة أي شيء من الصورة"
+        : "لم أجد نصاً في الملف"
+    );
+  }
   const full = clean.slice(0, PDF_STORE_CHARS);
   try {
     await env.CASES.put(key, full, { expirationTtl: 60 * 60 * 24 * 7 });
@@ -1235,11 +1525,11 @@ async function sendEcos(env, msg, args, reply) {
   };
 
   try {
-    if (rt?.document) {
-      const d = rt.document;
-      const ok = d.mime_type === "application/pdf" || d.file_name?.toLowerCase().endsWith(".pdf");
-      if (!ok) throw new Error("الملف ليس PDF");
-      source = await getPdfText(env, d);
+    const f = fileOf(rt);
+    if (f) {
+      const pr = fileProblem(f);
+      if (pr) throw new Error(pr.replace("⚠️ ", ""));
+      source = await getPdfText(env, f);
       if (!topic) topic = "cas clinique basé sur ce cours";
     } else if (rt?.text || rt?.caption) {
       source = (rt.text || rt.caption).slice(0, MAX_CHARS);
@@ -1381,17 +1671,18 @@ async function handleCallback(env, cb) {
 }
 
 // ---------- /quiz ----------
-async function doQuiz(env, msg, argsLow, doc, msgText, reply, waitId) {
+// f: وصف الملف من fileOf (أو null إن كان المصدر نصاً)
+async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
   const chatId = msg.chat.id;
   const diff = parseDiff(argsLow);
   const num = Math.min(Math.max(parseInt(argsLow.match(/\d+/)?.[0] ?? "1", 10), 1), 5);
 
-  // نص المصدر كاملاً (PDF أو رسالة) ثم جزء عشوائي منه
-  const full = doc ? await getPdfFull(env, doc) : msgText.slice(0, PDF_STORE_CHARS);
+  // نص المصدر كاملاً (ملف أو رسالة) ثم جزء عشوائي منه
+  const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
   const part = pickWindow(full);
 
   // آخر الأسئلة المطروحة على نفس الملف (لمنع التكرار)
-  const key = `qz:${doc ? doc.file_unique_id : hashStr(msgText)}`;
+  const key = `qz:${f ? f.file_unique_id : hashStr(msgText)}`;
   let avoid = [];
   try {
     const r = await env.CASES.get(key);
@@ -1519,23 +1810,22 @@ ${excerpts}`;
 async function doAsk(env, msg, args, reply) {
   const chatId = msg.chat.id;
   const rt = msg.reply_to_message;
-  const doc = rt?.document;
+  const f = fileOf(rt);
   const msgText = rt?.text || rt?.caption || "";
   const question = trunc(args, 500);
 
   if (!question) return void (await reply("اكتب سؤالك بعد الأمر، رداً على الملف:\n/ask لماذا يحدث كذا؟"));
-  if (!doc && !msgText) return void (await reply("↩️ رد على ملف PDF أو على رسالة نصية ثم اكتب:\n/ask سؤالك"));
-  if (doc) {
-    const isPdf = doc.mime_type === "application/pdf" || doc.file_name?.toLowerCase().endsWith(".pdf");
-    if (!isPdf) return void (await reply("⚠️ الملف ليس PDF."));
-    if ((doc.file_size ?? 0) > MAX_PDF_BYTES) return void (await reply("⚠️ الملف أكبر من 20MB."));
+  if (!f && !msgText) return void (await reply("↩️ رد على ملف (PDF, Word, PowerPoint, Excel, نص) أو صورة أو رسالة نصية ثم اكتب:\n/ask سؤالك"));
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
   }
 
-  const wait = await reply("🔎 جاري البحث في الدرس...");
+  const wait = await reply(f?.kind === "image" ? "🔎 جاري قراءة الصورة والبحث..." : "🔎 جاري البحث في الدرس...");
   const waitId = wait.result?.message_id;
 
   try {
-    const full = doc ? await getPdfFull(env, doc) : msgText.slice(0, PDF_STORE_CHARS);
+    const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
     const chunks = chunkText(full);
     let kws = tokensOf(question);
     let { idx } = pickChunks(chunks, kws);
@@ -1625,11 +1915,11 @@ async function startPatient(env, msg, args, reply) {
   const waitId = wait.result?.message_id;
 
   try {
-    if (rt?.document) {
-      const d = rt.document;
-      const ok = d.mime_type === "application/pdf" || d.file_name?.toLowerCase().endsWith(".pdf");
-      if (!ok) throw new Error("الملف ليس PDF");
-      source = await getPdfText(env, d);
+    const f = fileOf(rt);
+    if (f) {
+      const pr = fileProblem(f);
+      if (pr) throw new Error(pr.replace("⚠️ ", ""));
+      source = await getPdfText(env, f);
       if (!topic) topic = "cas basé sur ce cours";
     } else if (rt?.text || rt?.caption) {
       source = (rt.text || rt.caption).slice(0, MAX_CHARS);
@@ -1936,13 +2226,13 @@ function spreadSample(full, total = 14000) {
   return out.join("\n");
 }
 
+// نص المصدر من الرسالة المردود عليها: أي ملف مدعوم، أو صورة، أو نص
 async function getSource(env, rt) {
-  const doc = rt?.document;
-  if (doc) {
-    const ok = doc.mime_type === "application/pdf" || doc.file_name?.toLowerCase().endsWith(".pdf");
-    if (!ok) throw new Error("الملف ليس PDF");
-    if ((doc.file_size ?? 0) > MAX_PDF_BYTES) throw new Error("الملف أكبر من 20MB");
-    return await getPdfFull(env, doc);
+  const f = fileOf(rt);
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) throw new Error(pr.replace("⚠️ ", ""));
+    return await getPdfFull(env, f);
   }
   const t = rt?.text || rt?.caption || "";
   return t ? t.slice(0, PDF_STORE_CHARS) : "";
@@ -1990,8 +2280,9 @@ ${text}`;
 async function doSos(env, msg, args, reply) {
   const chatId = msg.chat.id;
   const rt = msg.reply_to_message;
-  if (!rt?.document && !(rt?.text || rt?.caption)) {
-    return void (await reply("↩️ رد على ملف PDF أو نص بـ:\n/sos ← ساعتان (افتراضي)\n/sos 90 ← 90 دقيقة\n/sos 3h ← 3 ساعات\nأضف fr أو ar لفرض اللغة"));
+  const f = fileOf(rt);
+  if (!f && !(rt?.text || rt?.caption)) {
+    return void (await reply("↩️ رد على ملف أو صورة أو نص بـ:\n/sos ← ساعتان (افتراضي)\n/sos 90 ← 90 دقيقة\n/sos 3h ← 3 ساعات\nأضف fr أو ar لفرض اللغة"));
   }
   const wait = await reply("🆘 جاري استخراج الأهم فقط...");
   const waitId = wait.result?.message_id;
@@ -2010,7 +2301,7 @@ async function doSos(env, msg, args, reply) {
       const plain = answer.replace(/^#{1,6}\s+/gm, "").replace(/\*\*/g, "");
       for (const part of splitMessage(`${note}\n\n${plain}`)) await reply(part);
     } else {
-      const base = rt.document?.file_name?.replace(/\.pdf$/i, "") || "";
+      const base = f?.name?.replace(/\.[a-z0-9]+$/i, "") || "";
       const bytes = await buildExplainPdf(answer, base, `SOS ${min} min`);
       await sendPdf(env, chatId, bytes, `${slugOf(base || "sos")}-sos.pdf`, note, msg.message_id);
     }
@@ -2127,7 +2418,6 @@ function schemaOpts(args) {
     focus: rest.join(" "),
   };
 }
-
 function schemaPrompt(focus, text, ar) {
   const lang = ar
     ? "اكتب كل شيء بالعربية البسيطة وأبقِ المصطلحات الطبية بالفرنسية بين قوسين."
@@ -2262,9 +2552,9 @@ async function renderHtmlPng(env, html, width = 1060) {
 async function doSchema(env, msg, args, reply) {
   const chatId = msg.chat.id;
   const rt = msg.reply_to_message;
-  if (!rt?.document && !(rt?.text || rt?.caption)) {
+  if (!fileOf(rt) && !(rt?.text || rt?.caption)) {
     return void (await reply(
-      "↩️ رد على ملف PDF أو نص بـ:\n/schema ← خريطة للدرس كله (تصميم عشوائي)\n/schema pneumothorax ← على موضوع محدد\n" +
+      "↩️ رد على ملف أو صورة أو نص بـ:\n/schema ← خريطة للدرس كله (تصميم عشوائي)\n/schema pneumothorax ← على موضوع محدد\n" +
         "أضف ar للعربية، dark للداكن\nالألوان: " + Object.keys(THEMES).join(" ") + "\nالتخطيطات: " + LAYOUTS.join(" ")
     ));
   }
@@ -2755,7 +3045,7 @@ async function doQbank(env, msg, args, reply) {
   }
 }
 
-const AGENT_DEPS = { tg, askGroq, parseJson, splitMessage, fetchT, getPdfFull, buildExplainPdf, readPage };
+const AGENT_DEPS = { tg, askGroq, parseJson, splitMessage, fetchT, getPdfFull, buildExplainPdf, readPage, fileOf, fileProblem };
 
 // ---------- /song: بحث وإرسال أغنية كاملة ----------
 const SONG_SETUP = `⚙️ لتشغيل الأغاني من يوتيوب (كتالوج كامل، أصلية 100%):
@@ -3050,7 +3340,7 @@ async function handle(env, msg) {
     await tg(env, "sendMessage", {
       chat_id: chatId,
       text:
-        "رد على ملف PDF أو على أي رسالة نصية بـ:\n\n" +
+        "رد على ملف (PDF، Word، PowerPoint، Excel، نص) أو على صورة أو على أي رسالة نصية بـ:\n\n" +
         "/explain short ← PDF شرح قصير\n" +
         "/explain long ← PDF شرح مفصل\n" +
         "/explain pdf ← PDF شرح مفصل\n" +
@@ -3069,13 +3359,17 @@ async function handle(env, msg) {
         "مثال: /ecos pneumonie nosocomiale\n" +
         "/ecos <الدرس> sans image ← حالة بدون صورة، بفكرة جديدة كل مرة\n" +
         "/ecos وحده ← حالة عشوائية\n" +
-        "رداً على PDF: /ecos ← حالة من الدرس نفسه\n\n" +
+        "رداً على ملف أو صورة: /ecos ← حالة من الدرس نفسه\n\n" +
         "/thorax ← صورة télé-thorax مع وصف تفصيلي وتفسير وتشخيص\n" +
         "/thorax pneumothorax ← حسب الموضوع\n" +
         "/thorax pneumothorax ar ← الشرح بالعربية\n\n" +
-        "/qbank ← بنك الأسئلة: كلية ثم سنة ثم مادة ثم درس، مع الصورة و.الجواب والشرح\n" +
+        "/sos ← خطة مراجعة طوارئ من الدرس\n" +
+        "/vs مرض1 vs مرض2 ← جدول فروق\n" +
+        "/schema ← خريطة ذهنية للدرس (صورة + PDF)\n\n" +
+        "/qbank ← بنك الأسئلة: كلية ثم سنة ثم مادة ثم درس، مع الصورة والجواب والشرح\n" +
         "/qbank <كلمة> ← بحث في الأسئلة\n\n" +
-        "/agent <أي مهمة> ← وكيل عام: يبحث، يقرأ، يحسب، ويصنع ملفات ثم يدقق نتيجته",
+        "/agent <أي مهمة> ← وكيل عام: يبحث، يقرأ، يحسب، ويصنع ملفات ثم يدقق نتيجته\n\n" +
+        "📎 الصيغ المدعومة: PDF، docx، pptx، xlsx، txt/md/csv، والصور (يُقرأ نصها ويُوصف ما فيها). الصيغ القديمة (doc/ppt/xls) احفظها بالصيغة الحديثة أولاً.",
     });
     return;
   }
@@ -3096,18 +3390,19 @@ async function handle(env, msg) {
   if (cmd !== "/explain" && cmd !== "/quiz") return;
 
   const rt = msg.reply_to_message;
-  const doc = rt?.document;
+  const f = fileOf(rt);
   const msgText = rt?.text || rt?.caption || "";
 
-  if (!doc && !msgText) return void (await reply("↩️ رد على ملف PDF أو على رسالة نصية بهذا الأمر."));
-
-  if (doc) {
-    const isPdf = doc.mime_type === "application/pdf" || doc.file_name?.toLowerCase().endsWith(".pdf");
-    if (!isPdf) return void (await reply("⚠️ الملف ليس PDF."));
-    if ((doc.file_size ?? 0) > MAX_PDF_BYTES) return void (await reply("⚠️ الملف أكبر من 20MB."));
+  if (!f && !msgText) {
+    return void (await reply("↩️ رد على ملف (PDF, Word, PowerPoint, Excel, نص) أو صورة أو رسالة نصية بهذا الأمر."));
   }
 
-  const wait = await reply(doc ? "⏳ جاري قراءة الملف..." : "⏳ جاري التحضير...");
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  const wait = await reply(f ? (f.kind === "image" ? "⏳ جاري قراءة الصورة..." : "⏳ جاري قراءة الملف...") : "⏳ جاري التحضير...");
   const waitId = wait.result?.message_id;
 
   try {
@@ -3117,7 +3412,7 @@ async function handle(env, msg) {
         : /\bar\b|عربي|بالعربية/.test(argsLow)
         ? "ar"
         : "auto";
-      const text = doc ? await getPdfText(env, doc) : msgText.slice(0, MAX_CHARS);
+      const text = f ? await getPdfText(env, f) : msgText.slice(0, MAX_CHARS);
       const len = /short|قصير|موجز/.test(argsLow)
         ? "short"
         : /long|pdf|طويل|مفصل/.test(argsLow)
@@ -3140,7 +3435,7 @@ async function handle(env, msg) {
         for (const part of splitMessage(plain)) await reply(part);
         if (arabic && !asText) await reply("ℹ️ العربية غير مدعومة داخل الـ PDF، أُرسل الشرح كنص.");
       } else {
-        const base = doc?.file_name?.replace(/\.pdf$/i, "") || "";
+        const base = f?.name?.replace(/\.[a-z0-9]+$/i, "") || "";
         const bytes = await buildExplainPdf(answer, base, len === "short" ? "Résumé" : "Explication détaillée");
         await sendPdf(
           env,
@@ -3152,7 +3447,7 @@ async function handle(env, msg) {
         );
       }
     } else {
-      await doQuiz(env, msg, argsLow, doc, msgText, reply, waitId);
+      await doQuiz(env, msg, argsLow, f, msgText, reply, waitId);
     }
   } catch (e) {
     const err = `❌ خطأ: ${trunc(e.message, 300)}`;
