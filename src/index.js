@@ -3345,22 +3345,22 @@ async function lessonLoad(env, id) {
   return c;
 }
 
-function lessonKb(id, i, n) {
+function lessonKb(id, i, n, uid) {
   return {
     inline_keyboard: [
       [
-        { text: "⏮", callback_data: `lsn:${id}:${(i - 1 + n) % n}` },
-        { text: `${i + 1}/${n}`, callback_data: `lsn:${id}:x` },
-        { text: "⏭", callback_data: `lsn:${id}:${(i + 1) % n}` },
+        { text: "⏮", callback_data: `lsn:${id}:${uid}:${(i - 1 + n) % n}` },
+        { text: `${i + 1}/${n}`, callback_data: `lsn:${id}:${uid}:x` },
+        { text: "⏭", callback_data: `lsn:${id}:${uid}:${(i + 1) % n}` },
       ],
-      [{ text: "🔀 عشوائي", callback_data: `lsn:${id}:r` }],
+      [{ text: "🔀 عشوائي", callback_data: `lsn:${id}:${uid}:r` }],
     ],
   };
 }
 
 const lessonCap = (title, i, n) => `📖 ${trunc(title, 200)}\n${i + 1}/${n}`;
 
-async function lessonOpen(env, chatId, id) {
+async function lessonOpen(env, chatId, id, uid) {
   const c = await lessonLoad(env, id);
   if (!c.ids.length) {
     return void (await tg(env, "sendMessage", { chat_id: chatId, text: `😕 الدرس «${c.title}» لا يحتوي صوراً بعد.` }));
@@ -3369,20 +3369,20 @@ async function lessonOpen(env, chatId, id) {
     chat_id: chatId,
     photo: c.ids[0],
     caption: lessonCap(c.title, 0, c.ids.length),
-    reply_markup: lessonKb(id, 0, c.ids.length),
+    reply_markup: lessonKb(id, 0, c.ids.length, uid),
   });
 }
 
-function lessonMenuView(all, pg, filtered) {
+function lessonMenuView(all, pg, filtered, uid) {
   const pages = filtered ? 1 : Math.max(1, Math.ceil(all.length / LS_PER));
   pg = Math.min(Math.max(pg, 0), pages - 1);
   const items = filtered ? all.slice(0, 20) : all.slice(pg * LS_PER, pg * LS_PER + LS_PER);
-  const rows = items.map((l) => [{ text: trunc(l.title, 60), callback_data: `lso:${l.id}` }]);
+  const rows = items.map((l) => [{ text: trunc(l.title, 60), callback_data: `lso:${l.id}:${uid}` }]);
   if (pages > 1) {
     const nav = [];
-    if (pg > 0) nav.push({ text: "◀️", callback_data: `lsm:${pg - 1}` });
-    nav.push({ text: `${pg + 1}/${pages}`, callback_data: `lsm:${pg}` });
-    if (pg < pages - 1) nav.push({ text: "▶️", callback_data: `lsm:${pg + 1}` });
+    if (pg > 0) nav.push({ text: "◀️", callback_data: `lsm:${pg - 1}:${uid}` });
+    nav.push({ text: `${pg + 1}/${pages}`, callback_data: `lsm:${pg}:${uid}` });
+    if (pg < pages - 1) nav.push({ text: "▶️", callback_data: `lsm:${pg + 1}:${uid}` });
     rows.push(nav);
   }
   return { text: "📚 اختر الدرس", reply_markup: { inline_keyboard: rows } };
@@ -3445,9 +3445,9 @@ async function doLessons(env, msg, args, reply) {
   if (filtered) {
     all = all.filter((l) => normTitle(l.title).includes(q));
     if (!all.length) return void (await reply(`😕 لا يوجد درس يحتوي: ${args}`));
-    if (all.length === 1) return void (await lessonOpen(env, msg.chat.id, all[0].id));
+    if (all.length === 1) return void (await lessonOpen(env, msg.chat.id, all[0].id, msg.from.id));
   }
-  const v = lessonMenuView(all, 0, filtered);
+  const v = lessonMenuView(all, 0, filtered, msg.from.id);
   await tg(env, "sendMessage", {
     chat_id: msg.chat.id,
     text: v.text,
@@ -3477,9 +3477,19 @@ async function lessonCallback(env, cb) {
   const parts = String(cb.data || "").split(":");
   const ack = (text) => tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text } : {}) });
 
+  // رقم صاحب الجلسة داخل الزر (parts[2] في كل الأزرار). غيره لا يستطيع التحريك
+  const owner = parts[2];
+  if (String(cb.from?.id) !== String(owner)) {
+    return void (await tg(env, "answerCallbackQuery", {
+      callback_query_id: cb.id,
+      text: "🔒 هذه ليست جلستك. اكتب /lessons لتفتح جلستك الخاصة",
+      show_alert: true,
+    }));
+  }
+
   if (parts[0] === "lsm") {
     await ack();
-    const v = lessonMenuView(await lessonAll(env), Number(parts[1]) || 0, false);
+    const v = lessonMenuView(await lessonAll(env), Number(parts[1]) || 0, false, owner);
     return void (await tg(env, "editMessageText", {
       chat_id: chatId,
       message_id: cb.message.message_id,
@@ -3490,12 +3500,12 @@ async function lessonCallback(env, cb) {
 
   if (parts[0] === "lso") {
     await ack("⏳");
-    return void (await lessonOpen(env, chatId, parts[1]));
+    return void (await lessonOpen(env, chatId, parts[1], owner));
   }
 
-  // lsn:<id>:<index | r | x>
+  // lsn:<id>:<uid>:<index | r | x>
   const id = parts[1];
-  const act = parts[2];
+  const act = parts[3];
   if (act === "x") return void (await ack());
   let c = null;
   try {
@@ -3511,7 +3521,7 @@ async function lessonCallback(env, cb) {
     chat_id: chatId,
     message_id: cb.message.message_id,
     media: { type: "photo", media: c.ids[i], caption: lessonCap(c.title, i, n) },
-    reply_markup: lessonKb(id, i, n),
+    reply_markup: lessonKb(id, i, n, owner),
   });
 }
 
