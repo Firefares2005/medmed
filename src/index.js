@@ -1574,6 +1574,9 @@ async function handleCallback(env, cb) {
 
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
+  if (data.startsWith("lsm:") || data.startsWith("lso:") || data.startsWith("lsn:")) {
+    return void (await lessonCallback(env, cb));
+  }
 
   if (data.startsWith("ans:")) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
@@ -3303,11 +3306,225 @@ async function doSong(env, msg, args, reply) {
   }
 }
 
+// ================== دروس الصور: /addlesson /done /lessons /dellesson ==================
+const LS_PER = 10;
+const LS_ADD_TTL = 60 * 60 * 3;
+const padMsg = (n) => String(n).padStart(12, "0");
+const normTitle = (s) => normTxt(s).replace(/\s+/g, " ").trim();
+
+async function kvListAll(env, prefix) {
+  const out = [];
+  let cursor;
+  do {
+    const r = await env.CASES.list({ prefix, cursor });
+    out.push(...r.keys);
+    cursor = r.list_complete ? undefined : r.cursor;
+  } while (cursor);
+  return out;
+}
+
+async function lessonAll(env) {
+  const keys = await kvListAll(env, "ls:");
+  return keys
+    .map((k) => ({ id: k.name.slice(3), title: k.metadata?.t || "" }))
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+}
+
+async function lessonFind(env, title) {
+  const n = normTitle(title);
+  return (await lessonAll(env)).find((l) => normTitle(l.title) === n) || null;
+}
+
+// يجمع صور الدرس (مرتبة بترتيب الرفع) ويخزنها مؤقتاً لسرعة التنقل
+async function lessonLoad(env, id) {
+  const title = (await env.CASES.get(`ls:${id}`)) || "";
+  const keys = await kvListAll(env, `lp:${id}:`);
+  const ids = keys.map((k) => k.metadata?.f).filter(Boolean);
+  const c = { title, ids };
+  if (ids.length) await env.CASES.put(`lsc:${id}`, JSON.stringify(c), { expirationTtl: 86400 });
+  return c;
+}
+
+function lessonKb(id, i, n) {
+  return {
+    inline_keyboard: [
+      [
+        { text: "⏮", callback_data: `lsn:${id}:${(i - 1 + n) % n}` },
+        { text: `${i + 1}/${n}`, callback_data: `lsn:${id}:x` },
+        { text: "⏭", callback_data: `lsn:${id}:${(i + 1) % n}` },
+      ],
+      [{ text: "🔀 عشوائي", callback_data: `lsn:${id}:r` }],
+    ],
+  };
+}
+
+const lessonCap = (title, i, n) => `📖 ${trunc(title, 200)}\n${i + 1}/${n}`;
+
+async function lessonOpen(env, chatId, id) {
+  const c = await lessonLoad(env, id);
+  if (!c.ids.length) {
+    return void (await tg(env, "sendMessage", { chat_id: chatId, text: `😕 الدرس «${c.title}» لا يحتوي صوراً بعد.` }));
+  }
+  await tg(env, "sendPhoto", {
+    chat_id: chatId,
+    photo: c.ids[0],
+    caption: lessonCap(c.title, 0, c.ids.length),
+    reply_markup: lessonKb(id, 0, c.ids.length),
+  });
+}
+
+function lessonMenuView(all, pg, filtered) {
+  const pages = filtered ? 1 : Math.max(1, Math.ceil(all.length / LS_PER));
+  pg = Math.min(Math.max(pg, 0), pages - 1);
+  const items = filtered ? all.slice(0, 20) : all.slice(pg * LS_PER, pg * LS_PER + LS_PER);
+  const rows = items.map((l) => [{ text: trunc(l.title, 60), callback_data: `lso:${l.id}` }]);
+  if (pages > 1) {
+    const nav = [];
+    if (pg > 0) nav.push({ text: "◀️", callback_data: `lsm:${pg - 1}` });
+    nav.push({ text: `${pg + 1}/${pages}`, callback_data: `lsm:${pg}` });
+    if (pg < pages - 1) nav.push({ text: "▶️", callback_data: `lsm:${pg + 1}` });
+    rows.push(nav);
+  }
+  return { text: "📚 اختر الدرس", reply_markup: { inline_keyboard: rows } };
+}
+
+// /addlesson اسم الدرس  ← يبدأ جلسة رفع الصور
+async function doAddLesson(env, msg, args, reply) {
+  const uid = msg.from?.id;
+  const title = trunc(args.trim(), 100);
+  if (!uid) return;
+  if (!title) return void (await reply("اكتب اسم الدرس:\n/addlesson اسم الدرس\nثم أرسل الصور، وعند الانتهاء اكتب /done"));
+
+  let l = await lessonFind(env, title);
+  if (!l) {
+    const id = Date.now().toString(36) + rnd(10, 99).toString(36);
+    await env.CASES.put(`ls:${id}`, title, { metadata: { t: title } });
+    l = { id, title };
+  }
+  await env.CASES.put(`lsadd:${msg.chat.id}:${uid}`, JSON.stringify({ id: l.id, title: l.title }), {
+    expirationTtl: LS_ADD_TTL,
+  });
+  await reply(`📚 الدرس: ${l.title}\n\n📸 أرسل الصور الآن (كصور عادية وليس كملفات)، وعند الانتهاء اكتب /done\nكل صورة تُحفظ تظهر عليها 👍`);
+}
+
+// تُستدعى لكل صورة؛ ترجع true إن حُفظت ضمن جلسة رفع
+async function lessonCapture(env, msg) {
+  const uid = msg.from?.id;
+  if (!uid) return false;
+  const sess = await env.CASES.get(`lsadd:${msg.chat.id}:${uid}`);
+  if (!sess) return false;
+  const { id } = JSON.parse(sess);
+  const p = msg.photo[msg.photo.length - 1];
+  await env.CASES.put(`lp:${id}:${padMsg(msg.message_id)}`, "1", { metadata: { f: p.file_id } });
+  await tg(env, "setMessageReaction", {
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+    reaction: [{ type: "emoji", emoji: "👍" }],
+  }).catch(() => {});
+  return true;
+}
+
+async function doDoneLesson(env, msg, reply) {
+  const uid = msg.from?.id;
+  const key = `lsadd:${msg.chat.id}:${uid}`;
+  const sess = await env.CASES.get(key);
+  if (!sess) return void (await reply("لا توجد جلسة رفع نشطة. ابدأ بـ /addlesson اسم الدرس"));
+  const { id, title } = JSON.parse(sess);
+  await env.CASES.delete(key);
+  await env.CASES.delete(`lsc:${id}`);
+  const c = await lessonLoad(env, id);
+  await reply(`✅ تم حفظ الدرس «${title}»\n🖼 عدد الصور الآن: ${c.ids.length}\n\nلاستدعائه في أي محادثة: /lessons`);
+}
+
+// /lessons  أو  /lessons كلمة
+async function doLessons(env, msg, args, reply) {
+  let all = await lessonAll(env);
+  if (!all.length) return void (await reply("😕 لا توجد دروس بعد. أضف درساً بـ:\n/addlesson اسم الدرس"));
+  const q = normTitle(args);
+  const filtered = !!q;
+  if (filtered) {
+    all = all.filter((l) => normTitle(l.title).includes(q));
+    if (!all.length) return void (await reply(`😕 لا يوجد درس يحتوي: ${args}`));
+    if (all.length === 1) return void (await lessonOpen(env, msg.chat.id, all[0].id));
+  }
+  const v = lessonMenuView(all, 0, filtered);
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text: v.text,
+    reply_markup: v.reply_markup,
+    reply_parameters: { message_id: msg.message_id },
+  });
+}
+
+async function doDelLesson(env, msg, args, reply) {
+  if (!args.trim()) return void (await reply("اكتب اسم الدرس بالضبط:\n/dellesson اسم الدرس"));
+  const l = await lessonFind(env, args);
+  if (!l) return void (await reply("😕 لم أجد درساً بهذا الاسم."));
+  const r = await env.CASES.list({ prefix: `lp:${l.id}:`, limit: 40 });
+  await Promise.all(r.keys.map((k) => env.CASES.delete(k.name)));
+  if (r.list_complete) {
+    await env.CASES.delete(`ls:${l.id}`);
+    await env.CASES.delete(`lsc:${l.id}`);
+    await reply(`🗑 حُذف الدرس «${l.title}»`);
+  } else {
+    await reply("🗑 حُذفت 40 صورة والدرس فيه المزيد. كرر الأمر نفسه لإكمال الحذف.");
+  }
+}
+
+async function lessonCallback(env, cb) {
+  const chatId = cb.message?.chat?.id;
+  if (!chatId) return;
+  const parts = String(cb.data || "").split(":");
+  const ack = (text) => tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text } : {}) });
+
+  if (parts[0] === "lsm") {
+    await ack();
+    const v = lessonMenuView(await lessonAll(env), Number(parts[1]) || 0, false);
+    return void (await tg(env, "editMessageText", {
+      chat_id: chatId,
+      message_id: cb.message.message_id,
+      text: v.text,
+      reply_markup: v.reply_markup,
+    }));
+  }
+
+  if (parts[0] === "lso") {
+    await ack("⏳");
+    return void (await lessonOpen(env, chatId, parts[1]));
+  }
+
+  // lsn:<id>:<index | r | x>
+  const id = parts[1];
+  const act = parts[2];
+  if (act === "x") return void (await ack());
+  let c = null;
+  try {
+    c = JSON.parse((await env.CASES.get(`lsc:${id}`)) || "null");
+  } catch {}
+  if (!c) c = await lessonLoad(env, id);
+  const n = c.ids.length;
+  if (!n) return void (await ack("الدرس فارغ"));
+  let i = act === "r" ? Math.floor(Math.random() * n) : Number(act);
+  if (!Number.isInteger(i) || i < 0 || i >= n) i = 0;
+  await ack();
+  await tg(env, "editMessageMedia", {
+    chat_id: chatId,
+    message_id: cb.message.message_id,
+    media: { type: "photo", media: c.ids[i], caption: lessonCap(c.title, i, n) },
+    reply_markup: lessonKb(id, i, n),
+  });
+}
+
 // ---------- معالجة الرسائل ----------
 async function handle(env, msg) {
   const chatId = msg.chat.id;
   const raw = (msg.text || "").trim();
   if (!raw.startsWith("/")) {
+    if (Array.isArray(msg.photo) && msg.photo.length) {
+      try {
+        if (await lessonCapture(env, msg)) return;
+      } catch {}
+    }
     const rtt = msg.reply_to_message;
     if (raw && rtt?.from?.is_bot && String(rtt.text || "").startsWith(PT_MARK)) {
       const reply0 = (text) =>
@@ -3387,6 +3604,10 @@ async function handle(env, msg) {
   if (cmd === "/patient") return void (await startPatient(env, msg, args, reply));
   if (cmd === "/diag") return void (await endPatient(env, msg, args, reply));
   if (cmd === "/song") return void (await doSong(env, msg, args, reply));
+  if (cmd === "/addlesson") return void (await doAddLesson(env, msg, args, reply));
+  if (cmd === "/done") return void (await doDoneLesson(env, msg, reply));
+  if (cmd === "/lessons" || cmd === "/lesson") return void (await doLessons(env, msg, args, reply));
+  if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
 
   if (cmd !== "/explain" && cmd !== "/quiz") return;
 
