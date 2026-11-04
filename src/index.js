@@ -4,6 +4,7 @@ import puppeteer from "@cloudflare/puppeteer";
 import { unzipSync, strFromU8 } from "fflate";
 import { agentCommand, agentCallback } from "./agent.js";
 import CryptoJS from "crypto-js";
+import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.js";
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -1714,7 +1715,7 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
     const finalOpts = shuffle([right, ...others]);
     const correct = finalOpts.indexOf(right);
 
-    await tg(env, "sendPoll", {
+    const pr = await tg(env, "sendPoll", {
       chat_id: chatId,
       question: trunc(`${DIFF[diff].icon} ${q.question}`, 300),
       options: finalOpts,
@@ -1724,6 +1725,7 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
       is_anonymous: false,
       reply_parameters: { message_id: msg.message_id },
     });
+    if (pr?.ok) await pollRegister(env, pr.result.poll.id, chatId, correct);
     asked.push(trunc(String(q.question), 110));
   }
 
@@ -2864,7 +2866,7 @@ async function qbSendQuestion(env, chatId, sid, s, pos) {
 }
 
 // ---------- كشف الجواب والشرح ----------
-async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who) {
+async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who, user) {
   let t = "";
   if (chosen) {
     const ok = ans.length > 0 && chosen.length === ans.length && chosen.every((x, i) => x === ans[i]);
@@ -2877,6 +2879,16 @@ async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who) {
   t += q.explanation && String(q.explanation).trim() ? `\n\n💡 الشرح:\n${String(q.explanation).trim()}` : "\n\n💡 لا يوجد شرح لهذا السؤال.";
   for (const part of splitMessage(t)) {
     await tg(env, "sendMessage", { chat_id: chatId, text: part, reply_parameters: { message_id: replyTo } });
+  }
+
+  // Record stats (once per user per question)
+  if (chosen && user?.id) {
+    const dk = `qd:${chatId}:${user.id}:${q.id}`;
+    if (!(await env.CASES.get(dk))) {
+      await env.CASES.put(dk, "1", { expirationTtl: 60 * 60 * 24 * 30 });
+      const ok = ans.length > 0 && chosen.length === ans.length && chosen.every((x, i) => x === ans[i]);
+      await recordAnswer(env, tg, chatId, user, ok);
+    }
   }
 }
 
@@ -2917,7 +2929,7 @@ async function qbQuestionAction(env, cb, sid, s, pos, act) {
     if (idx >= opts.length) return void (await ack());
     if (!multi) {
       await ack();
-      return void (await qbReveal(env, chatId, msgId, q, opts, ans, [idx], who));
+      return void (await qbReveal(env, chatId, msgId, q, opts, ans, [idx], who, cb.from));
     }
     // اختيار متعدد: تبديل الاختيار
     s.sel = s.sel || {};
@@ -2937,7 +2949,7 @@ async function qbQuestionAction(env, cb, sid, s, pos, act) {
     const chosen = [...cur.set].sort((a, b) => a - b);
     delete s.sel[uid];
     await qbSave(env, sid, s);
-    return void (await qbReveal(env, chatId, msgId, q, opts, ans, chosen, who));
+    return void (await qbReveal(env, chatId, msgId, q, opts, ans, chosen, who, cb.from));
   }
   await ack();
 }
@@ -3618,6 +3630,8 @@ async function handle(env, msg) {
   if (cmd === "/done") return void (await doDoneLesson(env, msg, reply));
   if (cmd === "/lessons" || cmd === "/lesson") return void (await doLessons(env, msg, args, reply));
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
+  if (cmd === "/top" || cmd === "/leaderboard" || cmd === "/lb") return void (await doTop(env, tg, msg));
+  if (cmd === "/me" || cmd === "/rank") return void (await doMe(env, tg, msg));
 
   if (cmd !== "/explain" && cmd !== "/quiz") return;
 
@@ -3708,7 +3722,8 @@ export default {
 
     const job = (async () => {
       try {
-        if (update.message) await handle(env, update.message);
+        if (update.poll_answer) await onPollAnswer(env, tg, update.poll_answer);
+        else if (update.message) await handle(env, update.message);
         else if (update.callback_query) await handleCallback(env, update.callback_query);
       } catch (e) {
         // أظهر الخطأ للمستخدم بدل ابتلاعه
