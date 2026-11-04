@@ -31,12 +31,22 @@ const nameOf = (u) => u.first_name || u.username || "Unknown";
 const mention = (u) => `<a href="tg://user?id=${u.id}">${esc(nameOf(u))}</a>`;
 
 // ---------- Hype messages ----------
+// {m} = mention, {s} = streak (use each only once per line)
 const LIGHT = [
   "{m} 🔥 two in a row, keep going!",
   "{m} is warming up 👀",
   "{m} two in a row… the reiatsu is rising ⚡",
   "{m} don't stop now 😏",
+  "{m} two straight, the Soul Society is watching 👁",
+  "{m} getting serious now 😤",
+  "{m} double kill! 🗡🗡",
+  "{m} the spiritual pressure is building… 🌫",
+  "{m} two down, who's next? 😎",
+  "{m} not bad, not bad at all 👌",
+  "{m} I sense a rising talent 🔍",
+  "{m} the zanpakuto is awakening ⚔️",
 ];
+
 const BIG = [
   "{m} what a genius shinigami 🗡✨",
   "{m} bro is worldwide 🌍🔥",
@@ -46,11 +56,48 @@ const BIG = [
   "{m} Bankai!!! 🌸💥",
   "{m} certified genius 🧠🔥",
   "{m} somebody stop him 😭",
+  "{m} triple threat! 3 in a row 🔱",
+  "{m} Getsuga Tenshou!!! 🌙💥",
+  "{m} Aizen planned this too perfectly 😏🦋",
+  "{m} Kurosaki Ichigo would be proud 🍊",
+  "{m} this guy is built different 💪",
+  "{m} the exam doesn't stand a chance 📚💀",
+  "{m} absolute cinema 🎬🔥",
+  "{m} straight from the Seireitei top ranks 🏯",
+  "{m} bro woke up and chose domination 😈",
+  "{m} Gotei 13 needs you right now 🗡",
+  "{m} they will write songs about this streak 🎶",
+  "{m} is that even legal? 🤯",
+  "{m} your reiatsu just crashed my server ⚡💀",
+  "{m} bro really said 'I know this one' 🧠",
+  "{m} sensei is calling you a monster 👹",
+  "{m} Shunpo to the next question 💨",
+  "{m} Hollow level knowledge 👺🔥",
+  "{m} too easy for you, huh? 😮‍💨",
+  "{m} Soul Reaper of the day 💀🗡",
+  "{m} bro is on another planet 🪐",
+  "{m} that was clean 🧼✨",
+  "{m} Urahara would be impressed 🎩",
+  "{m} you don't study, you just remember 🧠💥",
+  "{m} unstoppable 🚀",
 ];
+
 const HUGE = [
   "{m} 🔥🔥 {s} in a row! The Soul Society is at your feet 👑",
   "{m} {s} straight!! Captain-Commander level 💀",
   "{m} {s} in a row, bro is worldwide for real 🌍👑",
+  "{m} {s} STREAK?! Yamamoto is shaking 🔥👴",
+  "{m} {s} correct in a row, this is Soul King energy 👑⚡",
+  "{m} {s} straight, call the Central 46 🚨",
+  "{m} {s} in a row! Someone check if he's cheating 🕵️😭",
+  "{m} {s} streak!!! Bankai is not enough anymore 🌸💀",
+  "{m} {s} in a row, even Aizen didn't plan this 🦋🔥",
+  "{m} {s} consecutive wins, the Hogyoku wants your autograph ✍️💎",
+  "{m} {s} straight. Legend status unlocked 🏆",
+  "{m} {s} in a row!! Absolute monster, no cap 👹🔥",
+  "{m} {s} without a single mistake, are you even human? 🤖",
+  "{m} {s} streak, the whole Gotei 13 bows down 🙇‍♂️⚔️",
+  "{m} {s} in a row!!! Ichigo's final form is jealous 🍊💥",
 ];
 
 // ---------- Storage ----------
