@@ -4,14 +4,14 @@ const TITLES = [
   [0, "Plus 👻"],
   [10, "Academy Student 🎓"],
   [25, "Unseated Shinigami 🗡"],
-  [50, "Seated Officer 🔰"],
-  [100, "Lieutenant 🎖"],
-  [175, "Captain ⚔️"],
-  [275, "Bankai Master 🌸"],
-  [400, "Visored 🎭"],
-  [600, "Espada 💀"],
-  [800, "Captain-Commander 🔥"],
-  [1000, "Soul King 👑"],
+  [40, "Seated Officer 🔰"],
+  [60, "Lieutenant 🎖"],
+  [130, "Captain ⚔️"],
+  [200, "Bankai Master 🌸"],
+  [300, "Visored 🎭"],
+  [400, "Espada 💀"],
+  [500, "Captain-Commander 🔥"],
+  [600, "Soul King 👑"],
 ];
 
 export function titleOf(c) {
