@@ -420,7 +420,7 @@ async function getPdfFull(env, doc) {
       f.kind === "pdf"
         ? "الملف عبارة عن صور ممسوحة ولا يحتوي نصاً (أرسل صفحاته كصور)"
         : f.kind === "image"
-        ? "لم أستطع قراءة أي شيء من الصورة"
+        ? "لم أستطع قراءة أي  شيء من الصورة"
         : "لم أجد نصاً في الملف"
     );
   }
@@ -842,14 +842,7 @@ function norm(s) {
     .trim();
 }
 
-function shuffle(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
+
 
 // خلط مواضع الخيارات (النموذج يميل لوضع الصحيح في نفس المكان)
 function shuffleOptions(q) {
@@ -1882,11 +1875,10 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
   const diff = parseDiff(argsLow);
   const num = Math.min(Math.max(parseInt(argsLow.match(/\d+/)?.[0] ?? "1", 10), 1), 5);
 
-  // نص المصدر كاملاً (ملف أو رسالة) ثم جزء عشوائي منه
+  // نص المصدر كاملاً (ملف أو رسالة)
   const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
-  const part = pickWindow(full);
 
-  // آخر الأسئلة المطروحة على نفس الملف (لمنع التكرار)
+  // الأسئلة السابقة على نفس الملف (لمنع التكرار)
   const key = `qz:${f ? f.file_unique_id : hashStr(msgText)}`;
   let avoid = [];
   try {
@@ -1894,40 +1886,29 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
     if (r) avoid = JSON.parse(r);
   } catch {}
 
-  const angles = shuffle(Q_ANGLES).slice(0, num);
-  const out = await askGroq(env, SYSTEM, quizPrompt(num, diff, angles, avoid.slice(-15), part), 4500, true, 30000, {
-    temperature: 0.7,
-  });
-  const questions = (parseJson(out) || {}).questions || [];
-  if (!questions.length) throw new Error("فشل توليد الأسئلة، أعد المحاولة");
+  // الدالة التي تنادي Groq
+  const callLLM = (prompt, o = {}) =>
+    askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.4 });
+
+  const quiz = await buildQuiz(callLLM, { n: num, diff, avoid, text: full });
+  if (!quiz.length) throw new Error("لم أستطع توليد سؤال جيد من هذا الملف، أعد المحاولة");
 
   if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId });
 
   const asked = [];
-  for (const q of questions.slice(0, num)) {
-    const opts = (Array.isArray(q.options) ? q.options : [])
-      .map((o) => trunc(String(o), 100))
-      .filter(Boolean);
-    if (!q.question || opts.length < 2) continue;
-
-    const ci = Number.isInteger(q.correct) && q.correct >= 0 && q.correct < opts.length ? q.correct : 0;
-    const right = opts[ci];
-    const others = shuffle(opts.filter((_, i) => i !== ci)).slice(0, 4);
-    const finalOpts = shuffle([right, ...others]);
-    const correct = finalOpts.indexOf(right);
-
+  for (const q of quiz) {
     const pr = await tg(env, "sendPoll", {
       chat_id: chatId,
       question: trunc(`${DIFF[diff].icon} ${q.question}`, 300),
-      options: finalOpts,
+      options: q.options.map((o) => trunc(o, 100)),
       type: "quiz",
-      correct_option_id: correct,
+      correct_option_id: q.correct,
       explanation: trunc(q.explanation || "", 200),
       is_anonymous: false,
       reply_parameters: { message_id: msg.message_id },
     });
-    if (pr?.ok) await pollRegister(env, pr.result.poll.id, chatId, correct);
-    asked.push(trunc(String(q.question), 110));
+    if (pr?.ok) await pollRegister(env, pr.result.poll.id, chatId, q.correct);
+    asked.push(trunc(q.fact, 110));
   }
 
   if (asked.length) {
