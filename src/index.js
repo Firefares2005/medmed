@@ -1975,33 +1975,6 @@ async function doSession(env, msg, args, reply) {
               question: trunc(`${DIFF[diff].icon} [${sent + 1}/${total}] ${q.question}`, 300),
               options: q.options.map((o) => trunc(o, 100)),
               type: "quiz",
-              correct_option_id: q.correct,
-              explanation: trunc(q.explanation || "", 200),
-              is_anonymous: false,
-              reply_parameters: { message_id: msg.message_id },
-            });
-            if (pr?.ok) {
-              await pollRegister(env, pr.result.poll.id, chatId, q.correct);
-              sent++;
-              asked.push(trunc(q.fact, 110));
-            }
-            await new Promise((r) => setTimeout(r, 300));
-          }
-        })
-        .catch(() => {});
-      return chain;
-    };
-
-    const runBatch = async (n) => {
-      try {
-        const qs = await buildQuiz(callLLM, { n, diff, avoid: [...avoid, ...asked], text: full });
-        if (qs.length && !waitDeleted && waitId) {
-          waitDeleted = true;
-          await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
-        }
-        await sendBatch(qs);
-      } catch {}
-    };
 
 // ================== /session : جلسة أسئلة تغطي الملف كله بلا تكرار ==================
 // يقسم النص إلى مقاطع، كل سؤال من مقطع مختلف
