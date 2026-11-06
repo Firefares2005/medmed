@@ -3893,6 +3893,126 @@ async function lessonCallback(env, cb) {
   });
 }
 
+// ================== /quiz cc : حالة سريرية + أسئلة Poll ==================
+function ccPrompt(n, diff, avoid, text) {
+  return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE realistic clinical case (cas clinique) followed by ${n} multiple-choice questions about that same case.
+
+LANGUAGE (mandatory): write everything in EXACTLY the language of the DOCUMENT (French → French, English → English, Arabic → Arabic). Never translate.
+
+DIFFICULTY: ${DIFF[diff].rule}
+
+THE CASE ("case"):
+- 500 to 900 characters: age, sex, job or context, history, symptoms, vital signs and exam findings with units. Realistic and consistent with the DOCUMENT; never contradict it.
+- Do NOT state the diagnosis in the case.
+
+THE QUESTIONS (all about THIS case, progressive), in this order when possible: diagnosis or severity, investigations, treatment, complication or follow-up. Switch angle if the DOCUMENT does not cover one.
+${avoid.length ? `ALREADY ASKED (do not repeat):\n- ${avoid.join("\n- ")}\n` : ""}
+RULES:
+- Each answer must be explicitly supported by the DOCUMENT. Copy a short VERBATIM excerpt (8 to 40 words, same language) into "evidence".
+- Exactly 5 options, exactly 1 correct, the 4 others definitely wrong because of one precise detail. Similar length, same form. The correct option must not systematically be the longest.
+- No "all of the above", "none of the above", "A and B". Never mention "the text", "the document", "the course".
+- Do not use superlatives (most common, main) unless the DOCUMENT states that ranking.
+- question: max 260 characters, short, refers to the case (e.g. "Ce tableau clinique vous fait évoquer :"). Each option: max 90 characters. explanation: max 180 characters.
+
+Reply ONLY with JSON:
+{"case":"...","questions":[{"fact":"3 to 8 words","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
+("correct" is the index 0 to 4.)
+
+DOCUMENT:
+${text}`;
+}
+
+async function doQuizCC(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  const msgText = rt?.text || rt?.caption || "";
+
+  if (!f && !msgText) {
+    return void (await reply("↩️ رد على ملف أو نص ثم اكتب:\n/quiz cc ← حالة + 3 أسئلة\n/quiz cc 4 hard ← 4 أسئلة صعبة (الحد 5)"));
+  }
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  const low = args.toLowerCase();
+  const diff = parseDiff(low);
+  const num = Math.min(Math.max(parseInt(low.match(/\d+/)?.[0] ?? "3", 10), 1), 5);
+
+  const wait = await reply("⏳ جاري كتابة الحالة السريرية...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
+
+    const key = `qc:${f ? f.file_unique_id : hashStr(msgText)}`;
+    let avoid = [];
+    try {
+      const r = await env.CASES.get(key);
+      if (r) avoid = JSON.parse(r);
+    } catch {}
+
+    let caseText = "";
+    let qs = [];
+    for (let attempt = 0; attempt < 2 && !qs.length; attempt++) {
+      const chunk = pickChunk(full);
+      const raw = await askGroq(env, SYSTEM, ccPrompt(num, diff, avoid.slice(-10), chunk), 5000, true, 30000, {
+        temperature: 0.5,
+      });
+      const j = safeJSON(raw);
+      const c = String(j?.case || "").trim();
+      const good = sanitizeQuestions(j?.questions, chunk, avoid);
+      if (c.length >= 200 && good.length) {
+        caseText = c;
+        qs = good.slice(0, num).map(shuffleOptions);
+      }
+    }
+    if (!qs.length) throw new Error("لم أستطع توليد حالة جيدة من هذا الملف، أعد المحاولة");
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    const cm = await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text: trunc(`📋 Cas clinique\n\n${caseText}`, 4000),
+      reply_parameters: { message_id: msg.message_id },
+    });
+    const replyId = cm?.result?.message_id || msg.message_id;
+
+    const asked = [trunc(caseText, 110)];
+    let sent = 0;
+    for (const q of qs) {
+      const pr = await tg(env, "sendPoll", {
+        chat_id: chatId,
+        question: trunc(`${DIFF[diff].icon} [${sent + 1}/${qs.length}] ${q.question}`, 300),
+        options: q.options.map((o) => trunc(o, 100)),
+        type: "quiz",
+        correct_option_id: q.correct,
+        explanation: trunc(q.explanation || "", 200),
+        is_anonymous: false,
+        reply_parameters: { message_id: replyId },
+      });
+      if (pr?.ok) {
+        await pollRegister(env, pr.result.poll.id, chatId, q.correct);
+        sent++;
+        asked.push(trunc(q.fact, 110));
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+
+    try {
+      await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-20)), {
+        expirationTtl: 60 * 60 * 24 * 30,
+      });
+    } catch {}
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+
 // ---------- معالجة الرسائل ----------
 async function handle(env, msg) {
   const chatId = msg.chat.id;
@@ -3970,6 +4090,9 @@ async function handle(env, msg) {
     return;
   }
 
+  if (cmd === "/quiz" && /^cc\b/i.test(args)) {
+    return void (await doQuizCC(env, msg, args.replace(/^cc\s*/i, ""), reply));
+  }
   if (cmd === "/agent") return void (await agentCommand(env, AGENT_DEPS, msg, args, reply));
   if (cmd === "/qbank" || cmd === "/qb") return void (await doQbank(env, msg, args, reply));
   if (cmd === "/sos") return void (await doSos(env, msg, args, reply));
