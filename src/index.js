@@ -741,19 +741,25 @@ async function sendPdf(env, chatId, bytes, filename, caption, replyTo) {
   return j;
 }
 
-// ---------- الاختبار (QCM بخمسة خيارات + مستويات + تنويع + لغة الملف) ----------
+// ---------- الاختبار v2: توليد ← تصفية آلية ← تحقق بحلّ أعمى ← خلط الخيارات ----------
+const QUALITY = {
+  overGenerate: 2,   // نولّد أكثر من المطلوب ثم نحتفظ بالأجود
+  verify: true,      // مرحلة حلّ أعمى (استدعاء إضافي، تُحسّن الجودة كثيراً)
+  maxChars: 14000,   // حجم المقطع المأخوذ من الملف في كل مرة
+};
+
 const DIFF = {
   easy: {
     icon: "🟢",
-    rule: "EASY: direct recall of a definition, a key fact or a basic classification. One clearly correct option; the wrong options are clearly different from it but still on topic.",
+    rule: "EASY: direct recall of one definition, key fact or basic classification stated in the document. Wrong options are clearly different from the correct one but still on topic.",
   },
   medium: {
     icon: "🟡",
-    rule: "MEDIUM: understanding and application (mechanism, cause and effect, comparison, typical indication). The wrong options are plausible and belong to the same category as the correct one.",
+    rule: "MEDIUM: understanding and application (mechanism, cause and effect, comparison, typical indication). Wrong options are plausible and belong to the same category as the correct one, and each is wrong because of one precise detail.",
   },
   hard: {
     icon: "🔴",
-    rule: "HARD: short clinical vignette or multi-step reasoning, exceptions, subtle distinctions between close concepts. The wrong options are very plausible and differ from the correct one by one key detail. Use numbers or thresholds only if they appear in the document.",
+    rule: "HARD: short clinical vignette (age, context, 2-3 findings) or multi-step reasoning, exceptions, subtle distinctions between close concepts. Wrong options are very plausible and differ from the correct one by one key detail stated in the document. Use numbers or thresholds only if they appear in the document.",
   },
 };
 
@@ -776,32 +782,228 @@ function parseDiff(a) {
   return "medium";
 }
 
+// ---------- البرومبت ----------
 function quizPrompt(n, diff, angles, avoid, text) {
-  return `You write exam questions for medical students, based ONLY on the document below.
+  return `You are a senior medical-school examiner writing high-quality MCQs (QCM) from ONE source document.
 Generate ${n} DIFFERENT multiple-choice question(s).
 
-LANGUAGE (mandatory): detect the language of the DOCUMENT and write every question, every option and every explanation in EXACTLY that language (French document → French, English document → English, Arabic document → Arabic). Keep medical terms as they appear in the document. Never translate to another language.
+LANGUAGE (mandatory): detect the language of the DOCUMENT and write every question, option and explanation in EXACTLY that language (French → French, English → English, Arabic → Arabic). Keep medical terms as they appear in the document. Never translate.
 
 DIFFICULTY: ${DIFF[diff].rule}
 
-Each question must use a different angle, in this order:
+Use a different angle for each question, in this order:
 ${angles.map((a, i) => `${i + 1}. ${a}`).join("\n")}
-Pick a different part of the document for each question.
-${avoid.length ? `\nALREADY ASKED (never repeat the same fact or concept, choose something else):\n- ${avoid.join("\n- ")}\n` : ""}
-Rules:
-- Exactly 5 options per question, exactly ONE correct, the 4 others plausible but clearly wrong according to the document.
-- Do not use "all of the above" or "none of the above".
-- Questions must stand alone: never write "according to the text/document".
-- question: max 260 characters. Each option: max 90 characters, similar length to each other. explanation: max 180 characters, says why the answer is right.
+Use a different part of the document for each question. If the document is a poor source for an angle, switch to another angle instead of inventing.
+${avoid.length ? `\nALREADY ASKED (never repeat the same fact or concept):\n- ${avoid.join("\n- ")}\n` : ""}
+GROUNDING (most important):
+- The correct answer must be explicitly stated in the document. Copy a short VERBATIM excerpt (8 to 40 words, exact wording, same language) into "evidence".
+- Never ask about something the document does not say. Never ask what is "not mentioned", "absent" or "not described". Never make "no information / none" the answer.
+
+ONE UNAMBIGUOUS ANSWER:
+- Exactly 1 option is correct and the 4 others are definitely wrong. A strong student who knows the lesson must not be able to defend a second option.
+- LISTS: if the document gives a list (causes, mechanisms, signs, criteria, drugs, risk factors...), NEVER use one item of the list as the correct answer while other items of the same list appear as wrong options: they are all true. Instead either (a) ask which item does NOT belong, with 4 true items from the list and 1 plausible item that is false in this context, or (b) ask about a specific property, threshold or consequence tied to one item.
+- Wrong options must be wrong because of a precise detail (opposite, wrong organ, wrong threshold, feature of a neighbouring disease from the same chapter), not because they are vague or absurd.
+- Do not use superlatives ("le plus fréquent", "principal", "premier", "most common") unless the document explicitly states that ranking.
+- Exception questions (FALSE / NOT / EXCEPT): the 4 true options must each be stated in the document, the false one must contradict it. Write the negation word in CAPITALS in the question.
+- Numbers, thresholds, doses: only if present in the document, with identical wording and unit.
+
+STYLE:
+- Questions must stand alone: never mention "the text", "the document", "the course", "the passage" (no "selon le texte", "d'après le cours", "according to the document").
+- No "all of the above", "none of the above", "both A and B".
+- Options: similar length (±30%), same grammatical form. The correct option must NOT systematically be the longest or the most detailed. The question must not leak the answer.
+- question: max 260 characters. Each option: max 90 characters. explanation: max 180 characters, states the rule and why the best distractor is wrong.
+
+SELF-CHECK for each question before answering: (1) can I point to the evidence in the document? (2) is any wrong option also true? If so, rewrite the question.
 
 Reply ONLY with a JSON object of this form:
-{"questions":[{"question":"...","options":["...","...","...","...","..."],"correct":0,"explanation":"..."}]}
+{"questions":[{"fact":"3 to 8 words naming the fact tested","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
 ("correct" is the index 0 to 4 of the right option.)
 
 DOCUMENT:
 ${text}`;
 }
 
+// ---------- أدوات مساعدة ----------
+function safeJSON(raw) {
+  if (!raw) return null;
+  const s = String(raw).replace(/```json|```/g, "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }
+}
+
+function norm(s) {
+  return String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f\u064B-\u0652]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// خلط مواضع الخيارات (النموذج يميل لوضع الصحيح في نفس المكان)
+function shuffleOptions(q) {
+  const idx = shuffle([0, 1, 2, 3, 4]);
+  return { ...q, options: idx.map((i) => q.options[i]), correct: idx.indexOf(q.correct) };
+}
+
+// اختيار الزوايا عشوائياً (سؤال "الخاطئ" لا يظهر دائماً)
+function pickAngles(n) {
+  const exc = Q_ANGLES.find((a) => a.startsWith("exception"));
+  const out = shuffle(Q_ANGLES.filter((a) => a !== exc)).slice(0, n);
+  if (Math.random() < (n >= 3 ? 0.5 : 0.25)) out[Math.floor(Math.random() * out.length)] = exc;
+  return out;
+}
+
+// مقطع عشوائي من الملف الطويل → أسئلة مختلفة في كل مرة
+function pickChunk(text, max = QUALITY.maxChars) {
+  if (text.length <= max) return text;
+  const start = Math.floor(Math.random() * (text.length - max));
+  const nl = text.indexOf("\n", start);
+  const s = nl > -1 && nl - start < 800 ? nl + 1 : start;
+  return text.slice(s, s + max);
+}
+
+// ---------- التصفية الآلية ----------
+const BAD_META =
+  /(selon|d['’]apr[eè]s|according to|based on|en se basant sur)\s+(le|la|les|l['’]|the)?\s*(texte|document|cours|passage|extrait|text|lesson)|(dans|in)\s+(le|the)\s+(texte|document|cours|text)|\b(fourni|mentionn[ée]e?s?\s+dans|d[ée]crit[es]?\s+dans)\b|(حسب|وفق|بحسب|في)\s+(النص|الوثيقة|المستند|الدرس)/i;
+
+const BAD_ABSENCE =
+  /aucun(e)?\b.{0,60}(mentionn|d[ée]crit|cit[ée]|pr[ée]sent|fourni)|(not|no)\b.{0,40}(mentioned|described|stated)|لا\s+(يوجد|توجد).{0,40}(مذكور|موصوف)/i;
+
+const BAD_COMBO =
+  /(toutes les (r[ée]ponses|propositions)|aucune de ces|ni l['’]un ni|les deux|a et b|all of the above|none of the above|both a and b|كل ما سبق|لا شيء مما|كلاهما)/i;
+
+function evidenceOk(ev, ctx) {
+  const e = norm(ev);
+  if (e.split(" ").length < 4) return false;
+  if (ctx.docNorm.includes(e)) return true;
+  const toks = e.split(" ").filter((t) => t.length > 2);
+  if (!toks.length) return false;
+  let hit = 0;
+  for (const t of toks) if (ctx.docSet.has(t)) hit++;
+  return hit / toks.length >= 0.9;
+}
+
+function sanitizeQuestions(raw, text, avoid = []) {
+  if (!Array.isArray(raw)) return [];
+  const ctx = { docNorm: norm(text) };
+  ctx.docSet = new Set(ctx.docNorm.split(" "));
+  const seenFacts = new Set(avoid.map(norm));
+  const out = [];
+
+  for (const q of raw) {
+    try {
+      if (!q || typeof q.question !== "string" || !Array.isArray(q.options)) continue;
+      const question = q.question.trim();
+      const options = q.options.map((o) => String(o).trim());
+      const correct = Number.isInteger(q.correct) ? q.correct : -1;
+      if (options.length !== 5 || correct < 0 || correct > 4) continue;
+      if (question.length < 15 || question.length > 300) continue;
+      if (options.some((o) => !o || o.length > 100)) continue;
+
+      // لا تكرار ولا احتواء بين الخيارات (مثل "HTAP" و"HTAP chronique")
+      const ns = options.map(norm);
+      if (new Set(ns).size !== 5) continue;
+      let nested = false;
+      for (let i = 0; i < 5 && !nested; i++)
+        for (let j = 0; j < 5; j++)
+          if (i !== j && ns[i].length >= 4 && ns[j].includes(ns[i])) { nested = true; break; }
+      if (nested) continue;
+
+      const all = question + " " + options.join(" ");
+      if (BAD_META.test(question) || BAD_ABSENCE.test(all) || BAD_COMBO.test(all)) continue;
+
+      // الجواب يجب أن يستند إلى جملة موجودة فعلاً في الملف
+      if (!evidenceOk(q.evidence, ctx)) continue;
+
+      const fact = String(q.fact || question).trim().slice(0, 80);
+      const nf = norm(fact);
+      if (seenFacts.has(nf)) continue;
+      seenFacts.add(nf);
+
+      let explanation = String(q.explanation || "").trim();
+      if (explanation.length > 200) explanation = explanation.slice(0, 197) + "...";
+
+      out.push({ question, options, correct, explanation, fact, evidence: String(q.evidence).trim() });
+    } catch { /* تجاهل السؤال المعيب */ }
+  }
+  return out;
+}
+
+// ---------- التحقق بحلّ أعمى ----------
+function solverPrompt(questions, text) {
+  const L = ["A", "B", "C", "D", "E"];
+  const body = questions
+    .map((q, i) => `${i}. ${q.question}\n${q.options.map((o, k) => `${L[k]}) ${o}`).join("\n")}`)
+    .join("\n\n");
+  return `You are a strict medical examiner reviewing MCQs against a source document.
+For each question, decide independently which options are correct according to the document (use standard medical knowledge only when the document is silent). Several options may be correct if the question is flawed. Do not assume any option is intended.
+Set "flawed": true if the question is ambiguous, has no correct option, or cannot be answered from the document.
+Reply ONLY with JSON: {"results":[{"id":0,"correct_options":[2],"flawed":false}]}
+(correct_options are indices 0 to 4 for A to E.)
+
+QUESTIONS:
+${body}
+
+DOCUMENT:
+${text}`;
+}
+
+async function verifyQuestions(callLLM, questions, text) {
+  if (!questions.length) return [];
+  try {
+    const raw = await callLLM(solverPrompt(questions, text), { temperature: 0, json: true });
+    const res = safeJSON(raw)?.results;
+    if (!Array.isArray(res)) return questions; // إذا فشل التحقق لا نمنع الاختبار
+    return questions.filter((q, i) => {
+      const r = res.find((x) => x.id === i);
+      if (!r || r.flawed) return false;
+      const c = r.correct_options;
+      return Array.isArray(c) && c.length === 1 && c[0] === q.correct;
+    });
+  } catch {
+    return questions;
+  }
+}
+
+// ---------- الدالة الرئيسية ----------
+// callLLM(prompt, {temperature, json}) → نص الرد (دالة Groq عندك)
+// ترجع مصفوفة {question, options[5], correct, explanation, fact}
+async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text }) {
+  const want = Math.max(1, n);
+  const pool = [];
+  const seen = [...avoid];
+
+  for (let attempt = 0; attempt < 2 && pool.length < want; attempt++) {
+    const chunk = pickChunk(text);
+    const k = want - pool.length + QUALITY.overGenerate;
+    const raw = await callLLM(quizPrompt(k, diff, pickAngles(k), seen.slice(-15), chunk), {
+      temperature: 0.4,
+      json: true,
+    });
+    let qs = sanitizeQuestions(safeJSON(raw)?.questions, chunk, seen);
+    if (QUALITY.verify) qs = await verifyQuestions(callLLM, qs, chunk);
+    for (const q of qs) {
+      if (pool.length >= want) break;
+      pool.push(shuffleOptions(q));
+      seen.push(q.fact);
+    }
+  }
+  return pool;
+}
+
+// ---------- محطة ECOS (بدون تغيير) ----------
 function planPrompt(topic, source) {
   return `You are a medical educator preparing an imaging station (ECOS / QROC).
 TOPIC: ${topic}
@@ -841,7 +1043,6 @@ const SETTINGS = [
   "consultation post-opératoire",
   "consultation de pneumologie / spécialité concernée",
 ];
-
 function makeSeed(ageGroup = "any") {
   let age;
   if (ageGroup === "infant") age = `${rnd(1, 18)} mois`;
