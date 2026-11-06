@@ -1920,7 +1920,108 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
   }
 }
 
-// ================== /ask : اسأل الدرس ==================
+// ================== /session : جلسة أسئلة متتابعة ==================
+async function doSession(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+    const rt = msg.reply_to_message;
+      const f = fileOf(rt);
+        const msgText = rt?.text || rt?.caption || "";
+
+          if (!f && !msgText) {
+              return void (await reply("↩️ رد على ملف ثم اكتب:\n/session 10 ← 10 أسئلة متتابعة\n/session 10 hard ← بمستوى صعب\n(الحد الأقصى 20)"));
+                }
+                  if (f) {
+                      const pr = fileProblem(f);
+                          if (pr) return void (await reply(pr));
+                            }
+
+                              const low = args.toLowerCase();
+                                const diff = parseDiff(low);
+                                  const total = Math.min(Math.max(parseInt(low.match(/\d+/)?.[0] ?? "10", 10), 1), 20);
+
+                                    const wait = await reply(`⏳ جاري تجهيز جلسة من ${total} سؤال...`);
+                                      const waitId = wait.result?.message_id;
+                                        const t0 = Date.now();
+
+                                          try {
+                                              const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
+
+                                                  const key = `qz:${f ? f.file_unique_id : hashStr(msgText)}`;
+                                                      let avoid = [];
+                                                          try {
+                                                                const r = await env.CASES.get(key);
+                                                                      if (r) avoid = JSON.parse(r);
+                                                                          } catch {}
+
+                                                                              const callLLM = (prompt, o = {}) =>
+                                                                                    askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.4 });
+
+                                                                                        let sent = 0;
+                                                                                            let fails = 0;
+                                                                                                const asked = [];
+
+                                                                                                    while (sent < total && fails < 3 && Date.now() - t0 < 60000) {
+                                                                                                          const want = Math.min(2, total - sent);
+                                                                                                                let batch = [];
+                                                                                                                      try {
+                                                                                                                              batch = await buildQuiz(callLLM, { n: want, diff, avoid: [...avoid, ...asked], text: full });
+                                                                                                                                    } catch {}
+                                                                                                                                          if (!batch.length) {
+                                                                                                                                                  fails++;
+                                                                                                                                                          continue;
+                                                                                                                                                                }
+
+                                                                                                                                                                      if (waitId && sent === 0) {
+                                                                                                                                                                              await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+                                                                                                                                                                                    }
+
+                                                                                                                                                                                          for (const q of batch) {
+                                                                                                                                                                                                  if (sent >= total) break;
+                                                                                                                                                                                                          const pr = await tg(env, "sendPoll", {
+                                                                                                                                                                                                                    chat_id: chatId,
+                                                                                                                                                                                                                              question: trunc(`${DIFF[diff].icon} [${sent + 1}/${total}] ${q.question}`, 300),
+                                                                                                                                                                                                                                        options: q.options.map((o) => trunc(o, 100)),
+                                                                                                                                                                                                                                                  type: "quiz",
+                                                                                                                                                                                                                                                            correct_option_id: q.correct,
+                                                                                                                                                                                                                                                                      explanation: trunc(q.explanation || "", 200),
+                                                                                                                                                                                                                                                                                is_anonymous: false,
+                                                                                                                                                                                                                                                                                          reply_parameters: { message_id: msg.message_id },
+                                                                                                                                                                                                                                                                                                  });
+                                                                                                                                                                                                                                                                                                          if (pr?.ok) {
+                                                                                                                                                                                                                                                                                                                    await pollRegister(env, pr.result.poll.id, chatId, q.correct);
+                                                                                                                                                                                                                                                                                                                              sent++;
+                                                                                                                                                                                                                                                                                                                                        asked.push(trunc(q.fact, 110));
+                                                                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                                                                        await new Promise((r) => setTimeout(r, 400));
+                                                                                                                                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                                                                                                                                                  }
+
+                                                                                                                                                                                                                                                                                                                                                                      if (asked.length) {
+                                                                                                                                                                                                                                                                                                                                                                            try {
+                                                                                                                                                                                                                                                                                                                                                                                    await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-15)), {
+                                                                                                                                                                                                                                                                                                                                                                                              expirationTtl: 60 * 60 * 24 * 30,
+                                                                                                                                                                                                                                                                                                                                                                                                      });
+                                                                                                                                                                                                                                                                                                                                                                                                            } catch {}
+                                                                                                                                                                                                                                                                                                                                                                                                                }
+
+                                                                                                                                                                                                                                                                                                                                                                                                                    if (sent === 0) {
+                                                                                                                                                                                                                                                                                                                                                                                                                          const err = "❌ لم أستطع توليد أسئلة جيدة من هذا الملف، أعد المحاولة";
+                                                                                                                                                                                                                                                                                                                                                                                                                                if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+                                                                                                                                                                                                                                                                                                                                                                                                                                      else await reply(err);
+                                                                                                                                                                                                                                                                                                                                                                                                                                          } else if (sent < total) {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                await reply(`🏁 أُرسل ${sent} من ${total} سؤال (توقفت بسبب الوقت أو قلة الأسئلة الجيدة). اكتب /session ${total - sent} لإكمال الباقي.`);
+                                                                                                                                                                                                                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                          await reply(`🏁 انتهت الجلسة: ${sent} سؤال. بالتوفيق!`);
+                                                                                                                                                                                                                                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                } catch (e) {
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                        if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                            else await reply(err);
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                              }
+
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                              
+
 const STOP = new Set([
   "les", "des", "que", "qui", "est", "pour", "dans", "une", "avec", "sur", "par", "pas", "sont", "ces",
   "quel", "quelle", "quels", "quelles", "comment", "pourquoi", "quoi", "donc", "mais", "plus", "cette",
@@ -3803,6 +3904,8 @@ async function handle(env, msg) {
   if (cmd === "/schema") return void (await doSchema(env, msg, args, reply));
   if (cmd === "/ecos") return void (await sendEcos(env, msg, args, reply));
   if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
+  if (cmd === "/session") return void (await doSession(env, msg, args, reply));
+  if (cmd === "/session") return void (await doSession(env, msg, args, reply));
   if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
   if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
   if (cmd === "/patient") return void (await startPatient(env, msg, args, reply));
