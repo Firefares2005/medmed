@@ -2003,38 +2003,171 @@ async function doSession(env, msg, args, reply) {
       } catch {}
     };
 
-    const PER = 5;     // أسئلة لكل دفعة
-    const MAX_PAR = 3; // أقصى دفعات بالتوازي (قلّلها إلى 2 إن ظهر خطأ 429)
+// ================== /session : جلسة أسئلة تغطي الملف كله بلا تكرار ==================
+// يقسم النص إلى مقاطع، كل سؤال من مقطع مختلف
+function splitSegments(text, count, maxLen = 1800) {
+  const t = String(text || "").trim();
+  if (!t || count < 1) return [];
+  const size = t.length / count;
+  const len = Math.min(maxLen, Math.max(Math.ceil(size), 600));
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let s = Math.floor(i * size + Math.random() * Math.max(0, size - len));
+    const nl = t.indexOf("\n", s);
+    if (nl > -1 && nl - s < 300) s = nl + 1;
+    const seg = t.slice(s, s + len).trim();
+    if (seg.length >= 150) out.push(seg);
+  }
+  return out;
+}
 
-    // الجولة 1: دفعات متوازية
-    const round1 = Math.min(Math.ceil(total / PER), MAX_PAR);
-    await Promise.all(Array.from({ length: round1 }, () => runBatch(PER)));
-    await chain;
+function qTokens(q) {
+  return new Set(
+    norm(`${q.question} ${q.options[q.correct]}`)
+      .split(" ")
+      .filter((w) => w.length > 3)
+  );
+}
 
-    // الجولة 2: تكملة النقص (إن بقي وقت)
-    if (sent < total && Date.now() - t0 < 35000) {
-      const need = total - sent;
-      const round2 = Math.min(Math.ceil(need / PER), MAX_PAR);
-      await Promise.all(Array.from({ length: round2 }, () => runBatch(Math.min(PER, need))));
-      await chain;
+// تشابه المعنى: تداخل الكلمات المميزة
+function isDup(a, b) {
+  const A = qTokens(a), B = qTokens(b);
+  const m = Math.min(A.size, B.size);
+  if (!m) return false;
+  let inter = 0;
+  for (const w of A) if (B.has(w)) inter++;
+  return inter / m >= 0.6;
+}
+
+async function sessionBatch(callLLM, segs, diff, avoid) {
+  const body = segs.map((s, i) => `[EXCERPT ${i + 1}]\n${s}`).join("\n\n");
+  const text =
+    `The document is given as ${segs.length} numbered excerpts. Write exactly ONE question per excerpt, in the same order, ` +
+    `each question based ONLY on its own excerpt and testing a different fact. If an excerpt has nothing testable, skip it.\n\n${body}`;
+  const raw = await callLLM(quizPrompt(segs.length, diff, pickAngles(segs.length), avoid.slice(-15), text), {
+    temperature: 0.4,
+    json: true,
+  });
+  return sanitizeQuestions(safeJSON(raw)?.questions, text, avoid);
+}
+
+async function doSession(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  const msgText = rt?.text || rt?.caption || "";
+
+  if (!f && !msgText) {
+    return void (await reply("↩️ رد على ملف ثم اكتب:\n/session 10 ← 10 أسئلة تغطي الملف كله\n/session 10 hard ← بمستوى صعب\n(الحد الأقصى 20)"));
+  }
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  const low = args.toLowerCase();
+  const diff = parseDiff(low);
+  const total = Math.min(Math.max(parseInt(low.match(/\d+/)?.[0] ?? "10", 10), 1), 20);
+
+  const wait = await reply(`⏳ جاري تجهيز ${total} سؤال من كل أجزاء الملف...`);
+  const waitId = wait.result?.message_id;
+  const t0 = Date.now();
+
+  try {
+    const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
+
+    const key = `qz:${f ? f.file_unique_id : hashStr(msgText)}`;
+    let avoid = [];
+    try {
+      const r = await env.CASES.get(key);
+      if (r) avoid = JSON.parse(r);
+    } catch {}
+
+    const callLLM = (prompt, o = {}) =>
+      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.4 });
+
+    const seen = new Set(avoid.map(norm));
+    const pool = [];
+    const addUnique = (list) => {
+      for (const q of list) {
+        const nf = norm(q.fact);
+        if (seen.has(nf)) continue;
+        if (pool.some((p) => isDup(p, q))) continue;
+        seen.add(nf);
+        pool.push(q);
+      }
+    };
+
+    // جولة: تقسيم الملف إلى مقاطع وتوزيعها على دفعات متوازية (بلا تحقق لأجل السرعة)
+    const runRound = async (count) => {
+      const segs = splitSegments(full, count);
+      if (!segs.length) return [];
+      const nb = Math.min(6, Math.ceil(segs.length / 5)); // قلّل 6 إلى 4 إن ظهر خطأ 429
+      const groups = Array.from({ length: nb }, () => []);
+      segs.forEach((s, i) => groups[Math.floor((i * nb) / segs.length)].push(s));
+      const res = await Promise.all(
+        groups.map((g) => sessionBatch(callLLM, g, diff, [...avoid]).catch(() => []))
+      );
+      return res.flat();
+    };
+
+    // الجولة 1: 30% زيادة للتعويض عما يرفضه الفلتر
+    addUnique(await runRound(Math.ceil(total * 1.3)));
+
+    // الجولة 2: تعويض النقص إن بقي وقت
+    if (pool.length < total && Date.now() - t0 < 38000) {
+      addUnique(await runRound(Math.ceil((total - pool.length) * 2)));
+    }
+
+    // اختيار موزع بالتساوي على الملف
+    let picked = pool;
+    if (pool.length > total) {
+      picked = Array.from({ length: total }, (_, i) => pool[Math.floor((i * pool.length) / total)]);
+    }
+
+    if (!picked.length) {
+      const err = "❌ لم أستطع توليد أسئلة جيدة من هذا الملف، أعد المحاولة";
+      if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+      else await reply(err);
+      return;
+    }
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    const asked = [];
+    let sent = 0;
+    for (const q0 of picked) {
+      const q = shuffleOptions(q0);
+      const pr = await tg(env, "sendPoll", {
+        chat_id: chatId,
+        question: trunc(`${DIFF[diff].icon} [${sent + 1}/${total}] ${q.question}`, 300),
+        options: q.options.map((o) => trunc(o, 100)),
+        type: "quiz",
+        correct_option_id: q.correct,
+        explanation: trunc(q.explanation || "", 200),
+        is_anonymous: false,
+        reply_parameters: { message_id: msg.message_id },
+      });
+      if (pr?.ok) {
+        await pollRegister(env, pr.result.poll.id, chatId, q.correct);
+        sent++;
+        asked.push(trunc(q.fact, 110));
+      }
+      await new Promise((r) => setTimeout(r, 300));
     }
 
     if (asked.length) {
       try {
-        await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-15)), {
+        await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-30)), {
           expirationTtl: 60 * 60 * 24 * 30,
         });
       } catch {}
     }
 
-    if (sent === 0) {
-      const err = "❌ لم أستطع توليد أسئلة جيدة من هذا الملف، أعد المحاولة";
-      if (waitId && !waitDeleted) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
-      else await reply(err);
-    } else if (sent < total) {
-      await reply(`🏁 أُرسل ${sent} من ${total} سؤال. اكتب /session ${total - sent} لإكمال الباقي.`);
+    if (sent < total) {
+      await reply(`🏁 أُرسل ${sent} من ${total} سؤال (الباقي لم يجتز فلتر الجودة). اكتب /session ${total - sent} لإكمال الباقي.`);
     } else {
-      await reply(`🏁 انتهت الجلسة: ${sent} سؤال. بالتوفيق!`);
+      await reply(`🏁 انتهت الجلسة: ${sent} سؤال تغطي الملف كله. بالتوفيق!`);
     }
   } catch (e) {
     const err = `❌ خطأ: ${trunc(e.message, 300)}`;
@@ -2042,6 +2175,8 @@ async function doSession(env, msg, args, reply) {
     else await reply(err);
   }
 }
+
+// ================== /ask : اسأل الدرس ==================
 
 // ================== /ask : اسأل الدرس ==================
 const STOP = new Set([
