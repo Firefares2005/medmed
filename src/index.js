@@ -1917,67 +1917,10 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
         expirationTtl: 60 * 60 * 24 * 30,
       });
     } catch {}
-  }
+   }
 }
-// ================== /session : جلسة أسئلة متتابعة ==================
-async function doSession(env, msg, args, reply) {
-  const chatId = msg.chat.id;
-  const rt = msg.reply_to_message;
-  const f = fileOf(rt);
-  const msgText = rt?.text || rt?.caption || "";
-
-  if (!f && !msgText) {
-    return void (await reply("↩️ رد على ملف ثم اكتب:\n/session 10 ← 10 أسئلة متتابعة\n/session 10 hard ← بمستوى صعب\n(الحد الأقصى 20)"));
-  }
-  if (f) {
-    const pr = fileProblem(f);
-    if (pr) return void (await reply(pr));
-  }
-
-  const low = args.toLowerCase();
-  const diff = parseDiff(low);
-  const total = Math.min(Math.max(parseInt(low.match(/\d+/)?.[0] ?? "10", 10), 1), 20);
-
-  const wait = await reply(`⏳ جاري تجهيز جلسة من ${total} سؤال...`);
-  const waitId = wait.result?.message_id;
-  const t0 = Date.now();
-
-  try {
-    const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
-
-    const key = `qz:${f ? f.file_unique_id : hashStr(msgText)}`;
-    let avoid = [];
-    try {
-      const r = await env.CASES.get(key);
-      if (r) avoid = JSON.parse(r);
-    } catch {}
-
-    const callLLM = (prompt, o = {}) =>
-      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.4 });
-
-    const seen = new Set(avoid.map(norm));
-    const asked = [];
-    let sent = 0;
-    let chain = Promise.resolve();
-    let waitDeleted = false;
-
-    // الإرسال يتم بالترتيب، حتى لو انتهت الدفعات بالتوازي
-    const sendBatch = (qs) => {
-      chain = chain
-        .then(async () => {
-          for (const q of qs) {
-            if (sent >= total) break;
-            const nf = norm(q.fact);
-            if (seen.has(nf)) continue;
-            seen.add(nf);
-            const pr = await tg(env, "sendPoll", {
-              chat_id: chatId,
-              question: trunc(`${DIFF[diff].icon} [${sent + 1}/${total}] ${q.question}`, 300),
-              options: q.options.map((o) => trunc(o, 100)),
-              type: "quiz",
 
 // ================== /session : جلسة أسئلة تغطي الملف كله بلا تكرار ==================
-// يقسم النص إلى مقاطع، كل سؤال من مقطع مختلف
 function splitSegments(text, count, maxLen = 1800) {
   const t = String(text || "").trim();
   if (!t || count < 1) return [];
