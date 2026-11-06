@@ -3893,29 +3893,53 @@ async function lessonCallback(env, cb) {
   });
 }
 
-// ================== /quiz cc : حالة سريرية + أسئلة Poll ==================
-function ccPrompt(n, diff, avoid, text) {
+// ================== /quiz cc : حالة سريرية جديدة في كل مرة ==================
+const CC_SEG = 6000;
+
+// يختار مقطعاً لم يُستعمل بعد من الدرس؛ وعند استنفاد كل المقاطع تبدأ دورة جديدة
+function ccPickSegment(full, used) {
+  const count = Math.max(1, Math.ceil(full.length / CC_SEG));
+  let free = [];
+  for (let i = 0; i < count; i++) if (!used.includes(i)) free.push(i);
+  let reset = false;
+  if (!free.length) {
+    free = Array.from({ length: count }, (_, i) => i);
+    reset = true;
+  }
+  const idx = pickOne(free);
+  let chunk = full.slice(idx * CC_SEG, idx * CC_SEG + CC_SEG + 800);
+  if (chunk.length < 1500 && full.length > CC_SEG) chunk = full.slice(-CC_SEG);
+  return { chunk, idx, reset };
+}
+
+function ccPrompt(n, diff, avoidFacts, avoidDx, seed, angles, text) {
   return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE realistic clinical case (cas clinique) followed by ${n} multiple-choice questions about that same case.
 
 LANGUAGE (mandatory): write everything in EXACTLY the language of the DOCUMENT (French → French, English → English, Arabic → Arabic). Never translate.
 
 DIFFICULTY: ${DIFF[diff].rule}
 
-THE CASE ("case"):
-- 500 to 900 characters: age, sex, job or context, history, symptoms, vital signs and exam findings with units. Realistic and consistent with the DOCUMENT; never contradict it.
-- Do NOT state the diagnosis in the case.
+SCOPE: stay strictly inside the DOCUMENT. Every fact tested must come from it. Never contradict it and never add facts, doses or thresholds that are not in it.
 
-THE QUESTIONS (all about THIS case, progressive), in this order when possible: diagnosis or severity, investigations, treatment, complication or follow-up. Switch angle if the DOCUMENT does not cover one.
-${avoid.length ? `ALREADY ASKED (do not repeat):\n- ${avoid.join("\n- ")}\n` : ""}
+VARIETY (this case must differ from previous ones):
+- Suggested patient: ${seed.sex}, ${seed.age}; setting: ${seed.setting}; angle: ${seed.angle}. Adapt if incompatible with the DOCUMENT.
+- Choose a condition, form, stage or situation that the DOCUMENT covers and that is NOT in this list of previous main diagnoses: ${avoidDx.length ? avoidDx.join(" | ") : "(none)"}.
+${avoidFacts.length ? `- Facts already asked, never test them again:\n  - ${avoidFacts.join("\n  - ")}\n` : ""}
+THE CASE ("case"): 500 to 900 characters: age, sex, job or context, history, symptoms, vital signs and exam findings with units, consistent with the DOCUMENT. Do NOT state the diagnosis.
+"dx": the main diagnosis or entity of the case (3 to 8 words).
+
+THE QUESTIONS: all about THIS case, each testing a different fact, using these angles in order when the DOCUMENT allows it: ${angles.join(" | ")}. Switch angle if the DOCUMENT does not cover one.
+
 RULES:
-- Each answer must be explicitly supported by the DOCUMENT. Copy a short VERBATIM excerpt (8 to 40 words, same language) into "evidence".
-- Exactly 5 options, exactly 1 correct, the 4 others definitely wrong because of one precise detail. Similar length, same form. The correct option must not systematically be the longest.
+- Each correct answer must be explicitly stated in the DOCUMENT. Copy a short VERBATIM excerpt (8 to 40 words, same language) into "evidence".
+- Exactly 5 options, exactly 1 correct, the 4 others definitely wrong because of one precise detail. Similar length and form; the correct option must not systematically be the longest.
+- If the DOCUMENT gives a list, never use one item as correct while other items of that list appear as wrong options.
 - No "all of the above", "none of the above", "A and B". Never mention "the text", "the document", "the course".
-- Do not use superlatives (most common, main) unless the DOCUMENT states that ranking.
-- question: max 260 characters, short, refers to the case (e.g. "Ce tableau clinique vous fait évoquer :"). Each option: max 90 characters. explanation: max 180 characters.
+- No superlatives (most common, main) unless the DOCUMENT states that ranking.
+- question: max 260 characters, refers to the case. Each option: max 90 characters. explanation: max 180 characters.
 
 Reply ONLY with JSON:
-{"case":"...","questions":[{"fact":"3 to 8 words","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
+{"case":"...","dx":"...","questions":[{"fact":"3 to 8 words","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
 ("correct" is the index 0 to 4.)
 
 DOCUMENT:
@@ -3927,6 +3951,7 @@ async function doQuizCC(env, msg, args, reply) {
   const rt = msg.reply_to_message;
   const f = fileOf(rt);
   const msgText = rt?.text || rt?.caption || "";
+  const t0 = Date.now();
 
   if (!f && !msgText) {
     return void (await reply("↩️ رد على ملف أو نص ثم اكتب:\n/quiz cc ← حالة + 3 أسئلة\n/quiz cc 4 hard ← 4 أسئلة صعبة (الحد 5)"));
@@ -3940,46 +3965,84 @@ async function doQuizCC(env, msg, args, reply) {
   const diff = parseDiff(low);
   const num = Math.min(Math.max(parseInt(low.match(/\d+/)?.[0] ?? "3", 10), 1), 5);
 
-  const wait = await reply("⏳ جاري كتابة الحالة السريرية...");
+  const wait = await reply("⏳ جاري كتابة حالة سريرية جديدة...");
   const waitId = wait.result?.message_id;
 
   try {
     const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
 
+    // الذاكرة: الأسئلة السابقة، التشخيصات السابقة، المقاطع المستعملة
     const key = `qc:${f ? f.file_unique_id : hashStr(msgText)}`;
-    let avoid = [];
+    let st = { avoid: [], dx: [], seg: [] };
     try {
       const r = await env.CASES.get(key);
-      if (r) avoid = JSON.parse(r);
+      if (r) {
+        const p = JSON.parse(r);
+        if (Array.isArray(p)) st.avoid = p;
+        else st = { avoid: p.avoid || [], dx: p.dx || [], seg: p.seg || [] };
+      }
     } catch {}
 
-    let caseText = "";
-    let qs = [];
-    for (let attempt = 0; attempt < 2 && !qs.length; attempt++) {
-      const chunk = pickChunk(full);
-      const raw = await askGroq(env, SYSTEM, ccPrompt(num, diff, avoid.slice(-10), chunk), 5000, true, 30000, {
-        temperature: 0.5,
-      });
-      const j = safeJSON(raw);
-      const c = String(j?.case || "").trim();
-      const good = sanitizeQuestions(j?.questions, chunk, avoid);
-      if (c.length >= 200 && good.length) {
-        caseText = c;
-        qs = good.slice(0, num).map(shuffleOptions);
+    const callLLM = (prompt, o = {}) =>
+      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.2 });
+
+    let best = null;
+    let fallback = null;
+    const tried = [];
+
+    for (let attempt = 0; attempt < 3 && !best; attempt++) {
+      if (attempt > 0 && Date.now() - t0 > 40000) break;
+      const seg = ccPickSegment(full, [...st.seg, ...tried]);
+      tried.push(seg.idx);
+
+      let j = null;
+      try {
+        const raw = await askGroq(
+          env,
+          SYSTEM,
+          ccPrompt(num + 1, diff, st.avoid.slice(-20), st.dx.slice(-10), makeSeed("any"), pickAngles(num + 1), seg.chunk),
+          5500,
+          true,
+          30000,
+          { temperature: 0.6 }
+        );
+        j = safeJSON(raw);
+      } catch {
+        continue;
       }
+
+      const c = String(j?.case || "").trim();
+      const dx = String(j?.dx || "").trim();
+      const good = sanitizeQuestions(j?.questions, seg.chunk, st.avoid);
+      if (c.length < 200 || !good.length) continue;
+
+      // تحقق بحل أعمى مع الحالة السريرية
+      const ok = await verifyQuestions(callLLM, good, `CLINICAL CASE:\n${c}\n\nDOCUMENT:\n${seg.chunk}`);
+      if (!ok.length) continue;
+
+      const cand = { c, dx, qs: ok.slice(0, num), seg };
+      const dupDx = dx && st.dx.some((d) => norm(d) === norm(dx));
+      const enough = ok.length >= Math.min(num, 2);
+
+      if (!dupDx && enough) best = cand;
+      else if (!fallback || cand.qs.length > fallback.qs.length) fallback = cand;
     }
-    if (!qs.length) throw new Error("لم أستطع توليد حالة جيدة من هذا الملف، أعد المحاولة");
+
+    best = best || fallback;
+    if (!best) throw new Error("لم أستطع توليد حالة جيدة من هذا الملف، أعد المحاولة");
+
+    const qs = best.qs.map(shuffleOptions);
 
     if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
 
     const cm = await tg(env, "sendMessage", {
       chat_id: chatId,
-      text: trunc(`📋 Cas clinique\n\n${caseText}`, 4000),
+      text: trunc(`📋 Cas clinique\n\n${best.c}`, 4000),
       reply_parameters: { message_id: msg.message_id },
     });
     const replyId = cm?.result?.message_id || msg.message_id;
 
-    const asked = [trunc(caseText, 110)];
+    const askedFacts = [];
     let sent = 0;
     for (const q of qs) {
       const pr = await tg(env, "sendPoll", {
@@ -3995,22 +4058,28 @@ async function doQuizCC(env, msg, args, reply) {
       if (pr?.ok) {
         await pollRegister(env, pr.result.poll.id, chatId, q.correct);
         sent++;
-        asked.push(trunc(q.fact, 110));
+        askedFacts.push(trunc(q.fact, 110));
       }
       await new Promise((r) => setTimeout(r, 300));
     }
 
     try {
-      await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-20)), {
-        expirationTtl: 60 * 60 * 24 * 30,
-      });
+      await env.CASES.put(
+        key,
+        JSON.stringify({
+          avoid: [...st.avoid, ...askedFacts].slice(-40),
+          dx: best.dx ? [...st.dx, trunc(best.dx, 80)].slice(-15) : st.dx,
+          seg: best.seg.reset ? [best.seg.idx] : [...st.seg, best.seg.idx],
+        }),
+        { expirationTtl: 60 * 60 * 24 * 60 }
+      );
     } catch {}
   } catch (e) {
     const err = `❌ خطأ: ${trunc(e.message, 300)}`;
     if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
     else await reply(err);
   }
-}
+          }
 
 
 // ---------- معالجة الرسائل ----------
