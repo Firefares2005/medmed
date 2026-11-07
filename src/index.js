@@ -3177,6 +3177,19 @@ function qbQuestionKb(sid, pos, n, multi) {
   return { inline_keyboard: rows };
 }
 
+async function qbSendQuestionImage(env, chatId, url, caption) {
+  const r = await tg(env, "sendPhoto", { chat_id: chatId, photo: url, caption });
+  if (r?.ok) return true;
+  try {
+    const ir = await fetchT(url, { headers: { "user-agent": UA } }, 10000);
+    if (!ir.ok) throw new Error("img");
+    await sendImage(env, chatId, await ir.blob(), caption);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function qbSendQuestion(env, chatId, sid, s, pos) {
   const rows = await sb(env, `all_questions?select=*&id=eq.${s.ids[pos]}`);
   const q = rows[0];
@@ -3184,43 +3197,109 @@ async function qbSendQuestion(env, chatId, sid, s, pos) {
     await tg(env, "sendMessage", { chat_id: chatId, text: "😕 تعذر العثور على هذا السؤال." });
     return;
   }
-  const opts = qbOptions(q);
-  const ans = qbAnswers(q, opts.length);
+  const all = qbOptions(q);
+  const ansAll = qbAnswers(q, all.length);
+  const opts = all.slice(0, 10); // حد تلجرام: 10 خيارات
+  const ans = ansAll.filter((x) => x < opts.length);
   const multi = ans.length > 1 || Number(q.max_selections) > 1;
   const head = [q.subject, q.chapter, q.year].filter(Boolean).join(" • ");
-  let text =
-    `📚 ${head}\nسؤال ${pos + 1}/${s.ids.length}\n\n${q.question_text}\n\n` +
-    opts.map((o, i) => `${QB_LETTERS[i] || i + 1}) ${o}`).join("\n");
-  if (multi) text += `\n\n☑️ اختر${ans.length ? ` ${ans.length}` : ""} إجابات ثم اضغط تأكيد الاختيار`;
-  text = trunc(text, 3800);
-  const kb = qbQuestionKb(sid, pos, opts.length, multi);
+  const posTxt = `${pos + 1}/${s.ids.length}`;
+  const qText = String(q.question_text || "").trim();
 
-  if (q.image_url) {
-    const short = text.length <= 1000;
-    const extra = short ? { reply_markup: kb } : {};
-    let sent = false;
-    // 1) تلجرام يجلب الصورة من الرابط
-    const r = await tg(env, "sendPhoto", { chat_id: chatId, photo: q.image_url, caption: short ? text : `📚 ${trunc(head, 200)}`, ...extra });
-    if (r?.ok) sent = true;
-    // 2) إن فشل: نحمّلها نحن ونرفعها
-    if (!sent) {
-      try {
-        const ir = await fetchT(q.image_url, { headers: { "user-agent": UA } }, 10000);
-        if (!ir.ok) throw new Error("img");
-        const blob = await ir.blob();
-        await sendImage(env, chatId, blob, short ? text : `📚 ${trunc(head, 200)}`, extra);
-        sent = true;
-      } catch {}
-    }
-    if (sent) {
-      if (!short) await tg(env, "sendMessage", { chat_id: chatId, text, reply_markup: kb });
-      return;
-    }
-    text = trunc(`${text}\n\n🖼 ${q.image_url}`, 4000);
+  if (opts.length < 2) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: trunc(`📚 ${head}\n\n${qText}`, 3800) });
+    return;
   }
-  await tg(env, "sendMessage", { chat_id: chatId, text, reply_markup: kb });
+
+  // نص السؤال في الـ poll إن كان قصيراً وبلا صورة، وإلا في رسالة قبله
+  const inline = !q.image_url && `${posTxt} ${qText}`.length <= 300;
+  let pollQuestion = `${posTxt} ${qText}`;
+  if (!inline) {
+    const ctx = trunc(`📚 ${head}\nسؤال ${posTxt}\n\n${qText}`, 3800);
+    let sent = false;
+    if (q.image_url) {
+      sent = await qbSendQuestionImage(env, chatId, q.image_url, ctx.length <= 1000 ? ctx : trunc(`📚 ${head}\nسؤال ${posTxt}`, 200));
+      if (sent && ctx.length > 1000) await tg(env, "sendMessage", { chat_id: chatId, text: ctx });
+    }
+    if (!sent) await tg(env, "sendMessage", { chat_id: chatId, text: q.image_url ? trunc(`${ctx}\n\n🖼 ${q.image_url}`, 4000) : ctx });
+    pollQuestion = `سؤال ${posTxt} 👆`;
+  }
+
+  const exp = String(q.explanation || "").trim();
+  const kb = {
+    inline_keyboard: [[
+      { text: "⏮", callback_data: `qq:${sid}:${pos}:p` },
+      { text: "🔀 عشوائي", callback_data: `qq:${sid}:${pos}:r` },
+      { text: "⏭", callback_data: `qq:${sid}:${pos}:n` },
+    ]],
+  };
+  if (multi || exp.length > 200) {
+    kb.inline_keyboard.unshift([{ text: "👁 الجواب والشرح", callback_data: `qq:${sid}:${pos}:an` }]);
+  }
+
+  const poll = {
+    chat_id: chatId,
+    question: trunc(pollQuestion, 300),
+    options: opts.map((o) => trunc(o, 100)),
+    is_anonymous: false,
+    reply_markup: kb,
+  };
+  if (multi) {
+    poll.type = "regular";
+    poll.allows_multiple_answers = true;
+  } else if (ans.length === 1) {
+    poll.type = "quiz";
+    poll.correct_option_id = ans[0];
+    if (exp) poll.explanation = trunc(exp, 200);
+  } else {
+    poll.type = "regular"; // لا توجد إجابة مسجلة
+  }
+
+  const pr = await tg(env, "sendPoll", poll);
+  if (!pr?.ok) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: `😕 تعذر إرسال السؤال: ${trunc(pr?.description, 150)}` });
+    return;
+  }
+
+  const pid = pr.result.poll.id;
+  if (poll.type === "quiz") await pollRegister(env, pid, chatId, ans[0]);
+  await env.CASES.put(
+    `qbp:${pid}`,
+    JSON.stringify({
+      qid: q.id, chatId, thread: env.THREAD || null, msgId: pr.result.message_id,
+      multi, ans, opts, exp, quiz: poll.type === "quiz",
+    }),
+    { expirationTtl: QB_TTL }
+  );
 }
 
+// يُستدعى عند كل إجابة على poll. يرجع true إن عالجها بنفسه (متعدد الإجابات)
+async function qbPollAnswer(env0, pa) {
+  const raw = await env0.CASES.get(`qbp:${pa.poll_id}`);
+  if (!raw) return false;
+  const m = JSON.parse(raw);
+  const env = { ...env0, THREAD: m.thread };
+  const chosen = [...(pa.option_ids || [])].sort((a, b) => a - b);
+  const user = pa.user;
+  if (!user?.id) return m.multi;
+
+  // تذكّر أن هذا المستخدم صوّت (يحق له رؤية الجواب)
+  const vk = `qbv:${pa.poll_id}:${user.id}`;
+  if (chosen.length) await env.CASES.put(vk, "1", { expirationTtl: QB_TTL });
+  else await env.CASES.delete(vk).catch(() => {});
+
+  if (!m.multi) return false; // quiz عادي: الإحصائيات تتولاها onPollAnswer
+  if (!chosen.length) return true;
+
+  // تسجيل صامت (مرة لكل مستخدم) بدون أي رسالة في المجموعة
+  const dk = `qd:${m.chatId}:${user.id}:${m.qid}`;
+  if (!(await env.CASES.get(dk))) {
+    await env.CASES.put(dk, "1", { expirationTtl: 60 * 60 * 24 * 30 });
+    const ok = m.ans.length > 0 && chosen.length === m.ans.length && chosen.every((x, i) => x === m.ans[i]);
+    await recordAnswer(env, tg, m.chatId, user, ok);
+  }
+  return true;
+}
 // ---------- كشف الجواب والشرح ----------
 async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who, user) {
   let t = "";
