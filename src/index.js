@@ -3466,6 +3466,13 @@ async function qbMenuAction(env, cb, sid, s, act) {
   await ack();
 }
 
+async function isGroupAdmin(env, chat, userId) {
+  if (!chat || chat.type === "private") return true;
+  if (!userId) return false;
+  const r = await tg(env, "getChatMember", { chat_id: chat.id, user_id: userId });
+  return ["creator", "administrator"].includes(r?.result?.status);
+}
+
 async function qbCallback(env, cb) {
   const parts = String(cb.data || "").split(":");
   const kind = parts[0];
