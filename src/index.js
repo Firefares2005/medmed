@@ -3483,6 +3483,14 @@ async function qbCallback(env, cb) {
     return;
   }
   try {
+    const needAdmin = kind === "qb" || ["n", "p", "r"].includes(parts[3]);
+    if (needAdmin && !(await isGroupAdmin(env, cb.message.chat, cb.from?.id))) {
+      return void (await tg(env, "answerCallbackQuery", {
+        callback_query_id: cb.id,
+        text: "🔒 هذا الزر للمشرفين فقط",
+        show_alert: true,
+      }));
+    }
     if (kind === "qb") await qbMenuAction(env, cb, sid, s, parts[2] || "");
     else await qbQuestionAction(env, cb, sid, s, Number(parts[2]), parts[3] || "");
   } catch (e) {
