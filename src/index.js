@@ -3532,13 +3532,19 @@ async function doMute(env, msg, args, reply, on) {
   await reply(on ? `🔇 تم كتم ${t.name}${mins > 0 ? ` لمدة ${mins} دقيقة` : " (دائم)"}` : `🔊 تم فك الكتم عن ${t.name}`);
 }
 
+const npSet = (env, id) =>
+  env.DB.prepare("INSERT OR REPLACE INTO bot_blocks (user_id, no_poll) VALUES (?, 1)").bind(id).run();
+const npDel = (env, id) => env.DB.prepare("DELETE FROM bot_blocks WHERE user_id = ?").bind(id).run();
+const npHas = async (env, id) =>
+  !!(await env.DB.prepare("SELECT 1 FROM bot_blocks WHERE user_id = ?").bind(id).first());
+
 async function doNoPoll(env, msg, args, reply, on) {
   if (!(await ownerGate(env, msg, reply))) return;
   const t = targetOf(msg, args);
   if (!t) return void (await reply(MUTE_HELP));
   if (t.id === msg.from.id) return void (await reply("😅 لا يمكنك تطبيق هذا على نفسك."));
-  if (on) await env.CASES.put(`np:${t.id}`, "1");
-  else await env.CASES.delete(`np:${t.id}`);
+  if (on) await npSet(env, t.id);
+  else await npDel(env, t.id);
   await reply(on ? `🚫 ${t.name}: لن تُحتسب إجاباته على الاستفتاءات بعد الآن.` : `✅ ${t.name}: أُعيد له السماح بالاستفتاءات.`);
 }
 
@@ -4459,6 +4465,8 @@ export default {
     const job = (async () => {
       try {
         if (update.poll_answer) {
+          const pu = update.poll_answer.user?.id;
+          if (pu && (await npHas(env, pu).catch(() => false))) return; // ممنوع من الاستفتاءات
           const done = await qbPollAnswer(env, update.poll_answer);
           if (!done) await onPollAnswer(env, tg, update.poll_answer);
         } else if (update.message) await handle(env, update.message);
