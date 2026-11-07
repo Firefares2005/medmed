@@ -3501,6 +3501,9 @@ async function qbCallback(env, cb) {
 // ---------- الأمر /qbank ----------
 async function doQbank(env, msg, args, reply) {
   const chatId = msg.chat.id;
+  if (!(await isGroupAdmin(env, msg.chat, msg.from?.id))) {
+    return void (await reply("🔒 هذا الأمر للمشرفين فقط."));
+  }
   const kw = qbClean(args);
   const sid = qbNewSid();
   const s = { step: "faculty", items: [], page: 0, ids: [], pos: 0, sel: {} };
