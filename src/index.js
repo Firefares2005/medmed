@@ -26,6 +26,45 @@ const IMAGE_CALL_BUDGET = 36;
 const VISION_MAX_BYTES = 3 * 1024 * 1024;
 const OCR_MEDIA_MAX = 3; // أقصى عدد صور تُقرأ من داخل pptx/docx عندما يكون النص قليلاً
 
+// ================== مالك البوت + حدود الاستعمال ==================
+const BOT_OWNER_ID = 6360558930;
+const isOwnerId = (id) => Number(id) === BOT_OWNER_ID;
+
+// الحد الأقصى لعدد مرات استعمال كل أمر لكل شخص (مدى الحياة). null = بلا حد.
+// المالك لا تنطبق عليه هذه الحدود إطلاقاً. عدّل الأرقام كما تشاء.
+const LIMITS = {
+  cours: 1,
+  quiz: 7,
+  explain: 5,
+  session: 3,
+  ask: 10,
+  sos: 3,
+  schema: 3,
+  ecos: 5,
+  thorax: 5,
+  vs: 5,
+  patient: 3,
+  browse: 3,
+  song: 3,
+  agent: 3,
+};
+
+// ربط اسم الأمر بمفتاح الحد
+const CMD_KEY = {
+  "/cours": "cours", "/lecon": "cours",
+  "/quiz": "quiz", "/explain": "explain", "/session": "session", "/ask": "ask",
+  "/sos": "sos", "/schema": "schema", "/ecos": "ecos",
+  "/thorax": "thorax", "/telethorax": "thorax",
+  "/vs": "vs", "/patient": "patient", "/browse": "browse", "/song": "song", "/agent": "agent",
+};
+
+// متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
+// (حتى لا تضيع الحصة عندما يخطئ المستخدم في طريقة الاستعمال)
+const CMD_NEEDS = {
+  quiz: "src", cours: "src", explain: "src", session: "src", sos: "src", schema: "src",
+  ask: "src+args", vs: "args", browse: "args", song: "args", agent: "args",
+};
+
 const TOPICS = [
   "pneumonie nosocomiale", "embolie pulmonaire", "pneumothorax", "œdème aigu du poumon",
   "tuberculose pulmonaire", "fracture du col du fémur", "occlusion intestinale",
@@ -842,8 +881,6 @@ function norm(s) {
     .trim();
 }
 
-
-
 // خلط مواضع الخيارات (النموذج يميل لوضع الصحيح في نفس المكان)
 function shuffleOptions(q) {
   const idx = shuffle([0, 1, 2, 3, 4]);
@@ -971,7 +1008,7 @@ async function verifyQuestions(callLLM, questions, text) {
 }
 
 // ---------- الدالة الرئيسية ----------
-// callLLM(prompt, {temperature, json}) → نص الرد (دالة Groq عندك)
+// callLLM(prompt, {temperature, json}) → نص الرد
 // ترجع مصفوفة {question, options[5], correct, explanation, fact}
 async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text }) {
   const want = Math.max(1, n);
@@ -996,7 +1033,7 @@ async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text }) 
   return pool;
 }
 
-// ---------- محطة ECOS (بدون تغيير) ----------
+// ---------- محطة ECOS ----------
 function planPrompt(topic, source) {
   return `You are a medical educator preparing an imaging station (ECOS / QROC).
 TOPIC: ${topic}
@@ -1768,6 +1805,7 @@ async function handleCallback(env, cb) {
   if (!chatId) return;
 
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));
+  if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
   if (data.startsWith("lsm:") || data.startsWith("lso:") || data.startsWith("lsn:")) {
     return void (await lessonCallback(env, cb));
@@ -1917,7 +1955,7 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
         expirationTtl: 60 * 60 * 24 * 30,
       });
     } catch {}
-   }
+  }
 }
 
 // ================== /session : جلسة أسئلة تغطي الملف كله بلا تكرار ==================
@@ -2091,8 +2129,6 @@ async function doSession(env, msg, args, reply) {
     else await reply(err);
   }
 }
-
-// ================== /ask : اسأل الدرس ==================
 
 // ================== /ask : اسأل الدرس ==================
 const STOP = new Set([
@@ -2346,7 +2382,8 @@ ${hist || "(aucun)"}
 
 NOUVEAU MESSAGE DE L'ÉTUDIANT: ${q}
 
-Réponds UNIQUEMENT avec un objet JSON de cette forme: {"kind":"speech" ou "result","text":"..."} (text max 700 caractères)`;}
+Réponds UNIQUEMENT avec un objet JSON de cette forme: {"kind":"speech" ou "result","text":"..."} (text max 700 caractères)`;
+}
 
 async function patientTurn(env, msg, text, reply) {
   const chatId = msg.chat.id;
@@ -3030,6 +3067,7 @@ async function doBrowse(env, msg, args, reply) {
     else await reply(err);
   }
 }
+
 // ================== /qbank : بنك الأسئلة (Supabase) ==================
 // الأفضل وضع المفتاح في أسرار Cloudflare: wrangler secret put SUPABASE_KEY (و SUPABASE_URL)
 const SB_URL_DEFAULT = "https://rnuwvxwvmzcvwprpjuxo.supabase.co";
@@ -3300,6 +3338,7 @@ async function qbPollAnswer(env0, pa) {
   }
   return true;
 }
+
 // ---------- كشف الجواب والشرح ----------
 async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who, user) {
   let t = "";
@@ -3352,10 +3391,10 @@ async function qbQuestionAction(env, cb, sid, s, pos, act) {
   const multi = ans.length > 1 || Number(q.max_selections) > 1;
   const who = cb.from?.first_name || "";
 
-    if (act === "an") {
+  if (act === "an") {
     const pollId = cb.message?.poll?.id;
     const voted = pollId && cb.from?.id && (await env.CASES.get(`qbv:${pollId}:${cb.from.id}`));
-    if (!voted) {
+    if (!voted && !isOwnerId(cb.from?.id)) {
       return void (await tg(env, "answerCallbackQuery", {
         callback_query_id: cb.id,
         text: "🗳 صوّت أولاً ثم اضغط لترى الجواب",
@@ -3466,7 +3505,9 @@ async function qbMenuAction(env, cb, sid, s, act) {
   await ack();
 }
 
+// مشرف المجموعة (مالك البوت يُعامَل دائماً كمشرف)
 async function isGroupAdmin(env, chat, userId) {
+  if (isOwnerId(userId)) return true;
   if (!chat || chat.type === "private") return true;
   if (!userId) return false;
   const r = await tg(env, "getChatMember", { chat_id: chat.id, user_id: userId });
@@ -3474,7 +3515,9 @@ async function isGroupAdmin(env, chat, userId) {
 }
 
 // ================== أوامر المالك: /mute /unmute /nopoll /unpoll ==================
+// مالك المجموعة، أو مالك البوت (له صلاحية كاملة في كل مكان)
 async function isOwner(env, chat, userId) {
+  if (isOwnerId(userId)) return true;
   if (!chat || chat.type === "private" || !userId) return false;
   const r = await tg(env, "getChatMember", { chat_id: chat.id, user_id: userId });
   return r?.result?.status === "creator";
@@ -4267,7 +4310,7 @@ async function doQuizCC(env, msg, args, reply) {
     if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
     else await reply(err);
   }
-          }
+}
 
 // ================== /cours : شرح الدرس بالفرنسية والعربية مثل دروس الأستاذ ==================
 const COURS_CHUNK = 5500;   // حجم كل جزء يُشرح في طلب واحد
@@ -4479,16 +4522,223 @@ async function doCours(env, msg, args, reply) {
     else await reply(err);
   }
 }
+
+// ================== نظام الحصص (المالك بلا حدود) ==================
+// يُستدعى قبل تنفيذ كل أمر. يرجع true إن كان مسموحاً.
+async function quotaGate(env, msg, cmd, args, reply) {
+  const key = CMD_KEY[cmd];
+  if (!key) return true;
+  const uid = msg.from?.id;
+  if (!uid || isOwnerId(uid)) return true;
+  const limit = LIMITS[key];
+  if (limit == null) return true;
+
+  const need = CMD_NEEDS[key] || "";
+  const rt = msg.reply_to_message;
+  const hasSrc = !!(fileOf(rt) || rt?.text || rt?.caption);
+  // لا نحسب الاستعمال إذا أخطأ المستخدم في الطريقة (سيظهر له شرح الاستعمال فقط)
+  if (need.includes("src") && !hasSrc) return true;
+  if (need.includes("args") && !String(args).trim()) return true;
+  if (key === "patient" && /^(stop|end|fin|إنهاء|انهاء)$/i.test(String(args).trim())) return true;
+
+  try {
+    const k = `lim:${uid}:${key}`;
+    const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
+    if (used >= limit) {
+      await reply(
+        `🚫 استنفدت حصتك من الأمر ${cmd} (${limit}/${limit}).\n` +
+          `اكتب /quota لترى حصتك المتبقية، أو تواصل مع مالك البوت للمزيد.`
+      );
+      return false;
+    }
+    await env.CASES.put(k, String(used + 1));
+  } catch {
+    // إن تعطل التخزين لا نمنع المستخدم
+  }
+  return true;
+}
+
+// /quota : حصتي المتبقية
+async function doQuota(env, msg, reply) {
+  const uid = msg.from?.id;
+  if (isOwnerId(uid)) return void (await reply("👑 أنت مالك البوت: كل الأوامر بلا حدود."));
+  const entries = Object.entries(LIMITS).filter(([, v]) => v != null);
+  const used = await Promise.all(
+    entries.map(async ([k]) => parseInt((await env.CASES.get(`lim:${uid}:${k}`).catch(() => null)) || "0", 10) || 0)
+  );
+  const lines = entries.map(([k, limit], i) => `/${k} ← ${Math.max(limit - used[i], 0)} من ${limit}`);
+  await reply("📊 حصتك المتبقية:\n\n" + lines.join("\n") + "\n\nالأوامر الأخرى (qbank, lessons, top, me...) بلا حد.");
+}
+
+// /resetquota (للمالك): رد على رسالة شخص أو اكتب رقمه، لإعادة حصته
+async function doResetQuota(env, msg, args, reply) {
+  if (!isOwnerId(msg.from?.id)) return void (await reply("🔒 هذا الأمر لمالك البوت فقط."));
+  const t = targetOf(msg, args);
+  if (!t) return void (await reply("↩️ رد على رسالة الشخص ثم اكتب /resetquota\nأو اكتب رقمه: /resetquota 123456789"));
+  await Promise.all(Object.keys(LIMITS).map((k) => env.CASES.delete(`lim:${t.id}:${k}`).catch(() => {})));
+  await reply(`✅ أُعيدت حصة ${t.name} كاملة.`);
+}
+
+// ================== قائمة الأزرار في الخاص: ارفع ملفاً ثم اختر ==================
+// callback_data = fm:<key> (والملف نفسه نأخذه من الرسالة التي رُدّ عليها)
+const FM_ACTIONS = {
+  es: "/explain short",
+  el: "/explain long",
+  et: "/explain short text",
+  co: "/cours",
+  sc: "/schema",
+  sos: "/sos",
+  qe: "/quiz easy",
+  qm: "/quiz medium",
+  qh: "/quiz hard",
+  qc: "/quiz cc",
+  ss: "/session 10",
+  pt: "/patient",
+  ec: "/ecos",
+  en: "/ecos sans image",
+};
+
+const FM_ROWS = [
+  [["━━ 📚 شرح وتلخيص ━━", "noop"]],
+  [["📄 ملخص PDF", "es"], ["📘 شرح مفصل PDF", "el"]],
+  [["📝 ملخص نصي", "et"], ["📖 شرح الدرس فر/عر", "co"]],
+  [["🗺 خريطة ذهنية", "sc"], ["🆘 مراجعة طوارئ", "sos"]],
+  [["━━ ❓ اختبارات ━━", "noop"]],
+  [["🟢 سهل", "qe"], ["🟡 متوسط", "qm"], ["🔴 صعب", "qh"]],
+  [["🩺 حالة سريرية + QCM", "qc"], ["📚 جلسة 10 أسئلة", "ss"]],
+  [["━━ 🧑‍⚕️ تطبيق ━━", "noop"]],
+  [["💬 اسأل الدرس", "ask"], ["🧑‍⚕️ مريض افتراضي", "pt"]],
+  [["📋 ECOS", "ec"], ["📋 ECOS بدون صورة", "en"]],
+];
+
+function fileMenuKb() {
+  return {
+    inline_keyboard: FM_ROWS.map((row) => row.map(([text, key]) => ({ text, callback_data: `fm:${key}` }))),
+  };
+}
+
+// تُرسل قائمة الأزرار رداً على الملف/الصورة/النص الطويل
+async function sendFileMenu(env, msg) {
+  const f = fileOf(msg);
+  const pr = fileProblem(f);
+  if (pr) {
+    return void (await tg(env, "sendMessage", {
+      chat_id: msg.chat.id,
+      text: pr,
+      reply_parameters: { message_id: msg.message_id },
+    }));
+  }
+  const what = f ? (f.kind === "image" ? "🖼 الصورة" : `📎 ${trunc(f.name, 60)}`) : "📝 النص";
+  const foot = isOwnerId(msg.from?.id) ? "" : "\n\nℹ️ لكل أمر حصة محدودة، اكتب /quota لمعرفتها.";
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text: `${what} وصلني ✅\nاختر ما تريد أن أفعله به:${foot}`,
+    reply_markup: fileMenuKb(),
+    reply_parameters: { message_id: msg.message_id },
+  });
+}
+
+async function fileMenuCallback(env, cb) {
+  const key = String(cb.data || "").slice(3);
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  if (key === "noop") return void (await ack());
+
+  const src = cb.message?.reply_to_message;
+  if (!src || !cb.from?.id) return void (await ack("أعد إرسال الملف من جديد", true));
+  const chat = cb.message.chat;
+
+  // «اسأل الدرس»: ننتظر سؤالك في الرسالة التالية
+  if (key === "ask") {
+    await ack();
+    await env.CASES.put(`pend:${chat.id}:${cb.from.id}`, JSON.stringify(src), { expirationTtl: 900 });
+    return void (await tg(env, "sendMessage", {
+      chat_id: chat.id,
+      text: "💬 اكتب سؤالك الآن كرسالة عادية (لديك 15 دقيقة).",
+      reply_parameters: { message_id: cb.message.message_id },
+    }));
+  }
+
+  const line = FM_ACTIONS[key];
+  if (!line) return void (await ack());
+  await ack("⏳ جاري التنفيذ...");
+
+  // نحاكي رسالة أمر مردودة على الملف الأصلي
+  await handle(env, {
+    message_id: src.message_id,
+    chat,
+    from: cb.from,
+    text: line,
+    reply_to_message: src,
+  });
+}
+
+// ================== /start و /help ==================
+const START_TEXT =
+  "👋 أهلاً! أنا بوت مساعد دراسة الطب.\n\n" +
+  "📲 الأسهل: في المحادثة الخاصة معي أرسل أي ملف (PDF، Word، PowerPoint، Excel، نص) أو صورة، وستظهر لك أزرار تختار منها ما تريد مباشرة.\n" +
+  "وفي المجموعات: رد على الملف بالأمر المطلوب.\n\n" +
+  "📚 شرح وتلخيص (رداً على ملف/صورة/نص)\n" +
+  "/explain short ← ملخص PDF\n" +
+  "/explain long ← شرح مفصل PDF\n" +
+  "أضف text ليصلك نصاً، وfr أو ar لفرض اللغة\n" +
+  "/cours ← شرح كامل بالفرنسية والعربية في PDF (/cours text للنص)\n" +
+  "/schema ← خريطة ذهنية (صورة + PDF)، أضف dark أو ar\n" +
+  "/sos ← خطة مراجعة طوارئ (/sos 90 ← 90 دقيقة)\n" +
+  "/vs مرض1 vs مرض2 ← جدول فروق\n" +
+  "/ask سؤالك ← اسأل الدرس\n\n" +
+  "❓ اختبارات\n" +
+  "/quiz ← سؤال متوسط، وكذلك easy أو hard، و/quiz hard 3 ← 3 أسئلة (الحد 5)\n" +
+  "/quiz cc ← حالة سريرية + أسئلة عنها\n" +
+  "/session 10 ← 10 أسئلة تغطي الملف كله (الحد 20)\n" +
+  "/qbank ← بنك الأسئلة (كلية ← سنة ← مادة ← درس)، و/qbank كلمة للبحث\n\n" +
+  "🧑‍⚕️ تطبيق سريري\n" +
+  "/patient ← مريض افتراضي تسأله، ثم /diag تشخيصك وخطتك للتقييم\n" +
+  "/ecos موضوع ← حالة ECOS بصورة محقَّق منها (أضف sans image لبدون صورة)\n" +
+  "/thorax موضوع ← télé-thorax مع شرح (أضف ar للعربية)\n\n" +
+  "🖼 دروس الصور\n" +
+  "/addlesson اسم ← ابدأ رفع صور درس، ثم /done عند الانتهاء\n" +
+  "/lessons ← استعراض الدروس، و/dellesson اسم ← حذف درس\n\n" +
+  "🧰 أدوات أخرى\n" +
+  "/browse رابط ← فتح صفحة ويب وتلخيصها\n" +
+  "/song اسم الأغنية ← إرسال أغنية\n" +
+  "/agent مهمة ← وكيل عام يبحث ويحسب ويصنع ملفات\n\n" +
+  "🏆 الترتيب والحصة\n" +
+  "/top ← لوحة المتصدرين، /me ← ترتيبي\n" +
+  "/quota ← حصتي المتبقية من كل أمر\n\n" +
+  "📎 الصيغ المدعومة: PDF، docx، pptx، xlsx، txt/md/csv، والصور. الصيغ القديمة (doc/ppt/xls) احفظها بصيغة حديثة أولاً.";
+
+const START_ADMIN_TEXT =
+  "\n\n🛡 أوامر الإدارة (مالك المجموعة أو مالك البوت)\n" +
+  "/mute (أو /mute 60) ← كتم، و/unmute ← فك الكتم\n" +
+  "/nopoll ← منع شخص من احتساب إجاباته، و/unpoll ← إعادة السماح\n" +
+  "/resetquota ← إعادة حصة شخص (مالك البوت فقط)";
+
+async function sendStart(env, msg) {
+  const owner = isOwnerId(msg.from?.id);
+  let text = START_TEXT + (owner ? START_ADMIN_TEXT + "\n\n👑 أنت مالك البوت: كل الأوامر بلا حدود." : "");
+  const parts = splitMessage(text);
+  for (let i = 0; i < parts.length; i++) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: parts[i] });
+  }
+}
+
 // ---------- معالجة الرسائل ----------
 async function handle(env, msg) {
   const chatId = msg.chat.id;
   const raw = (msg.text || "").trim();
+  const isPrivate = msg.chat.type === "private";
+
   if (!raw.startsWith("/")) {
+    // 1) صور جلسة /addlesson
     if (Array.isArray(msg.photo) && msg.photo.length) {
       try {
         if (await lessonCapture(env, msg)) return;
       } catch {}
     }
+
+    // 2) الرد على المريض الافتراضي
     const rtt = msg.reply_to_message;
     if (raw && rtt?.from?.is_bot && String(rtt.text || "").startsWith(PT_MARK)) {
       const reply0 = (text) =>
@@ -4501,6 +4751,28 @@ async function handle(env, msg) {
         await patientTurn(env, msg, raw, reply0);
       } catch (e) {
         await reply0(`❌ خطأ: ${trunc(e.message, 200)}`);
+      }
+      return;
+    }
+
+    // 3) المحادثة الخاصة: سؤال معلّق من زر «اسأل الدرس»، أو ملف جديد ← قائمة الأزرار
+    if (isPrivate) {
+      if (raw && msg.from?.id) {
+        const pk = `pend:${chatId}:${msg.from.id}`;
+        let pend = null;
+        try {
+          pend = await env.CASES.get(pk);
+        } catch {}
+        if (pend) {
+          await env.CASES.delete(pk).catch(() => {});
+          return void (await handle(env, { ...msg, text: `/ask ${raw}`, reply_to_message: JSON.parse(pend) }));
+        }
+      }
+      const hasFile = !!msg.document || (Array.isArray(msg.photo) && msg.photo.length && !msg.media_group_id);
+      if (hasFile || raw.length >= 300) {
+        try {
+          await sendFileMenu(env, msg);
+        } catch {}
       }
     }
     return;
@@ -4518,43 +4790,12 @@ async function handle(env, msg) {
       reply_parameters: { message_id: msg.message_id },
     });
 
-  if (cmd === "/start") {
-    await tg(env, "sendMessage", {
-      chat_id: chatId,
-      text:
-        "رد على ملف (PDF، Word، PowerPoint، Excel، نص) أو على صورة أو على أي رسالة نصية بـ:\n\n" +
-        "/explain short ← PDF شرح قصير\n" +
-        "/explain long ← PDF شرح مفصل\n" +
-        "/explain pdf ← PDF شرح مفصل\n" +
-        "أضف text للحصول عليه كرسالة نصية\n" +
-        "(لفرض لغة الشرح أضف fr أو ar، والعربية تُرسل نصاً)\n\n" +
-        "/quiz ← سؤال متوسط (5 خيارات)\n" +
-        "/quiz easy ← سهل 🟢\n" +
-        "/quiz medium ← متوسط 🟡\n" +
-        "/quiz hard ← صعب 🔴\n" +
-        "/quiz hard 3 ← 3 أسئلة (الحد 5)\n" +
-        "الأسئلة دائماً بلغة الملف، وبسؤال جديد في كل مرة.\n\n" +
-        "/ask <سؤالك> ← اسأل الدرس (رداً على الملف)\n" +
-        "/patient ← مريض افتراضي تسأله (رداً على الملف أو مع اسم المرض)\n" +
-        "/diag <تشخيصكم وخطتكم> ← تقييم جلسة المريض\n\n" +
-        "/ecos <الدرس> ← حالة سريرية كاملة مبنية على صورة محقَّق منها\n" +
-        "مثال: /ecos pneumonie nosocomiale\n" +
-        "/ecos <الدرس> sans image ← حالة بدون صورة، بفكرة جديدة كل مرة\n" +
-        "/ecos وحده ← حالة عشوائية\n" +
-        "رداً على ملف أو صورة: /ecos ← حالة من الدرس نفسه\n\n" +
-        "/thorax ← صورة télé-thorax مع وصف تفصيلي وتفسير وتشخيص\n" +
-        "/thorax pneumothorax ← حسب الموضوع\n" +
-        "/thorax pneumothorax ar ← الشرح بالعربية\n\n" +
-        "/sos ← خطة مراجعة طوارئ من الدرس\n" +
-        "/vs مرض1 vs مرض2 ← جدول فروق\n" +
-        "/schema ← خريطة ذهنية للدرس (صورة + PDF)\n\n" +
-        "/qbank ← بنك الأسئلة: كلية ثم سنة ثم مادة ثم درس، مع الصورة والجواب والشرح\n" +
-        "/qbank <كلمة> ← بحث في الأسئلة\n\n" +
-        "/agent <أي مهمة> ← وكيل عام: يبحث، يقرأ، يحسب، ويصنع ملفات ثم يدقق نتيجته\n\n" +
-        "📎 الصيغ المدعومة: PDF، docx، pptx، xlsx، txt/md/csv، والصور (يُقرأ نصها ويُوصف ما فيها). الصيغ القديمة (doc/ppt/xls) احفظها بالصيغة الحديثة أولاً.",
-    });
-    return;
-  }
+  if (cmd === "/start" || cmd === "/help") return void (await sendStart(env, msg));
+  if (cmd === "/quota" || cmd === "/limits") return void (await doQuota(env, msg, reply));
+  if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
+
+  // الحصص: المالك بلا حدود، والباقي حسب جدول LIMITS
+  if (!(await quotaGate(env, msg, cmd, args, reply))) return;
 
   if (cmd === "/quiz" && /^cc\b/i.test(args)) {
     return void (await doQuizCC(env, msg, args.replace(/^cc\s*/i, ""), reply));
@@ -4566,7 +4807,6 @@ async function handle(env, msg) {
   if (cmd === "/schema") return void (await doSchema(env, msg, args, reply));
   if (cmd === "/ecos") return void (await sendEcos(env, msg, args, reply));
   if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
-  if (cmd === "/session") return void (await doSession(env, msg, args, reply));
   if (cmd === "/session") return void (await doSession(env, msg, args, reply));
   if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
   if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
@@ -4676,7 +4916,7 @@ export default {
       try {
         if (update.poll_answer) {
           const pu = update.poll_answer.user?.id;
-          if (pu && (await npHas(env, pu).catch(() => false))) return; // ممنوع من الاستفتاءات
+          if (pu && !isOwnerId(pu) && (await npHas(env, pu).catch(() => false))) return; // ممنوع من الاستفتاءات
           const done = await qbPollAnswer(env, update.poll_answer);
           if (!done) await onPollAnswer(env, tg, update.poll_answer);
         } else if (update.message) await handle(env, update.message);
