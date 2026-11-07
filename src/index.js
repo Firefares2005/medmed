@@ -3352,9 +3352,25 @@ async function qbQuestionAction(env, cb, sid, s, pos, act) {
   const multi = ans.length > 1 || Number(q.max_selections) > 1;
   const who = cb.from?.first_name || "";
 
-  if (act === "an") {
-    await ack();
-    return void (await qbReveal(env, chatId, msgId, q, opts, ans, null, ""));
+    if (act === "an") {
+    const pollId = cb.message?.poll?.id;
+    const voted = pollId && cb.from?.id && (await env.CASES.get(`qbv:${pollId}:${cb.from.id}`));
+    if (!voted) {
+      return void (await tg(env, "answerCallbackQuery", {
+        callback_query_id: cb.id,
+        text: "🗳 صوّت أولاً ثم اضغط لترى الجواب",
+        show_alert: true,
+      }));
+    }
+    const right = ans.length
+      ? "✅ " + ans.map((i) => `${QB_LETTERS[i] || i + 1}) ${opts[i]}`).join(" ، ")
+      : "⚠️ لا توجد إجابة مسجلة";
+    const ex = String(q.explanation || "").trim();
+    return void (await tg(env, "answerCallbackQuery", {
+      callback_query_id: cb.id,
+      text: trunc(ex ? `${right}\n💡 ${ex}` : right, 200),
+      show_alert: true,
+    }));
   }
 
   const uid = String(cb.from?.id || "0");
