@@ -3473,6 +3473,75 @@ async function isGroupAdmin(env, chat, userId) {
   return ["creator", "administrator"].includes(r?.result?.status);
 }
 
+// ================== أوامر المالك: /mute /unmute /nopoll /unpoll ==================
+async function isOwner(env, chat, userId) {
+  if (!chat || chat.type === "private" || !userId) return false;
+  const r = await tg(env, "getChatMember", { chat_id: chat.id, user_id: userId });
+  return r?.result?.status === "creator";
+}
+
+// الهدف: صاحب الرسالة المردود عليها، أو رقم (ID) مكتوب بعد الأمر
+function targetOf(msg, args) {
+  const rt = msg.reply_to_message;
+  if (rt?.from && !rt.from.is_bot) {
+    return { id: rt.from.id, name: rt.from.first_name || String(rt.from.id) };
+  }
+  const id = args.match(/\d{6,}/)?.[0];
+  return id ? { id: Number(id), name: id } : null;
+}
+
+const MUTE_HELP =
+  "↩️ رد على رسالة الشخص ثم اكتب:\n/mute ← كتم دائم\n/mute 60 ← كتم 60 دقيقة\n/unmute ← فك الكتم\n/nopoll ← منعه من الإجابة على الاستفتاءات\n/unpoll ← إعادة السماح";
+
+async function ownerGate(env, msg, reply) {
+  if (!(await isOwner(env, msg.chat, msg.from?.id))) {
+    await reply("🔒 هذا الأمر لمالك المجموعة فقط.");
+    return false;
+  }
+  return true;
+}
+
+async function doMute(env, msg, args, reply, on) {
+  if (!(await ownerGate(env, msg, reply))) return;
+  const t = targetOf(msg, args);
+  if (!t) return void (await reply(MUTE_HELP));
+  if (t.id === msg.from.id) return void (await reply("😅 لا يمكنك تطبيق هذا على نفسك."));
+
+  const m = await tg(env, "getChatMember", { chat_id: msg.chat.id, user_id: t.id });
+  if (["creator", "administrator"].includes(m?.result?.status)) {
+    return void (await reply("⚠️ لا أستطيع تطبيق ذلك على مشرف أو مالك."));
+  }
+
+  const mins = parseInt(args.replace(/\d{6,}/g, "").match(/\d+/)?.[0] ?? "0", 10);
+  const body = { chat_id: msg.chat.id, user_id: t.id, use_independent_chat_permissions: true };
+  if (on) {
+    body.permissions = { can_send_messages: false, can_send_polls: false, can_send_other_messages: false, can_add_web_page_previews: false };
+    // أقل من 30 ثانية أو أكثر من 366 يوماً يعني كتماً دائماً عند تلجرام
+    if (mins > 0) body.until_date = Math.floor(Date.now() / 1000) + mins * 60;
+  } else {
+    body.permissions = {
+      can_send_messages: true, can_send_audios: true, can_send_documents: true, can_send_photos: true,
+      can_send_videos: true, can_send_video_notes: true, can_send_voice_notes: true, can_send_polls: true,
+      can_send_other_messages: true, can_add_web_page_previews: true, can_invite_users: true,
+    };
+  }
+  const r = await tg(env, "restrictChatMember", body);
+  if (!r?.ok) {
+    return void (await reply(`❌ فشل: ${trunc(r?.description, 150)}\n(تأكد أن البوت مشرف ولديه صلاحية Restrict members، وأن المجموعة Supergroup)`));
+  }
+  await reply(on ? `🔇 تم كتم ${t.name}${mins > 0 ? ` لمدة ${mins} دقيقة` : " (دائم)"}` : `🔊 تم فك الكتم عن ${t.name}`);
+}
+
+async function doNoPoll(env, msg, args, reply, on) {
+  if (!(await ownerGate(env, msg, reply))) return;
+  const t = targetOf(msg, args);
+  if (!t) return void (await reply(MUTE_HELP));
+  if (t.id === msg.from.id) return void (await reply("😅 لا يمكنك تطبيق هذا على نفسك."));
+  if (on) await env.CASES.put(`np:${t.id}`, "1");
+  else await env.CASES.delete(`np:${t.id}`);
+  await reply(on ? `🚫 ${t.name}: لن تُحتسب إجاباته على الاستفتاءات بعد الآن.` : `✅ ${t.name}: أُعيد له السماح بالاستفتاءات.`);
+}
+
 async function qbCallback(env, cb) {
   const parts = String(cb.data || "").split(":");
   const kind = parts[0];
@@ -4293,6 +4362,10 @@ async function handle(env, msg) {
   if (cmd === "/done") return void (await doDoneLesson(env, msg, reply));
   if (cmd === "/lessons" || cmd === "/lesson") return void (await doLessons(env, msg, args, reply));
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
+  if (cmd === "/mute") return void (await doMute(env, msg, args, reply, true));
+  if (cmd === "/unmute") return void (await doMute(env, msg, args, reply, false));
+  if (cmd === "/nopoll") return void (await doNoPoll(env, msg, args, reply, true));
+  if (cmd === "/unpoll") return void (await doNoPoll(env, msg, args, reply, false));
   if (cmd === "/top" || cmd === "/leaderboard" || cmd === "/lb") return void (await doTop(env, tg, msg));
   if (cmd === "/me" || cmd === "/rank") return void (await doMe(env, tg, msg));
 
