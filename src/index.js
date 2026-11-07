@@ -4269,7 +4269,216 @@ async function doQuizCC(env, msg, args, reply) {
   }
           }
 
+// ================== /cours : شرح الدرس بالفرنسية والعربية مثل دروس الأستاذ ==================
+const COURS_CHUNK = 5500;   // حجم كل جزء يُشرح في طلب واحد
+const COURS_MAX_PARTS = 8;  // أقصى عدد أجزاء (حماية لحدود Groq وCloudflare)
 
+// تقسيم الدرس عند العناوين أولاً، ثم عند الحجم
+function coursSplit(text) {
+  const paras = String(text).split(/\n(?=\s*(?:#{1,3}\s|\d{1,2}[.)]\s+[A-ZÉÈÀ]|[IVX]+[.)]\s|[A-D][.)]\s))/);
+  const parts = [];
+  let cur = "";
+  for (const p of paras) {
+    if (cur && (cur + "\n" + p).length > COURS_CHUNK) {
+      parts.push(cur);
+      cur = p;
+    } else cur = cur ? cur + "\n" + p : p;
+  }
+  if (cur) parts.push(cur);
+  // أي جزء ما زال كبيراً يُقطع بالحجم
+  return parts.flatMap((p) => (p.length > COURS_CHUNK * 1.4 ? chunkText(p, COURS_CHUNK) : [p]));
+}
+
+function coursPrompt(chunk, idx, total, prevTitles) {
+  return `أنت أستاذ طب ذكي تشرح درساً لطلاب السنة الرابعة طب (منهاج فرنكوفوني، جامعة الجزائر). ستشرح الجزء ${idx} من ${total} من الدرس.
+
+الأسلوب المطلوب (مهم جداً، قلّد هذا الأسلوب بدقة):
+- اتبع ترتيب الدرس وعناوينه كما هي، ولا تحذف أي معلومة من الأستاذ ولا تضف معلومات طبية من خارج النص (لا جرعات ولا نسب غير موجودة في النص).
+- لكل عنوان أصلي: اكتب عنواناً ثنائي اللغة "Français – العربية"، ثم:
+  Français : (نص الأستاذ أو صياغته الدقيقة بالفرنسية)
+  العربية: (ترجمة وشرح واضح بالعربية، مع إبقاء المصطلحات الطبية بالفرنسية)
+- بعد النص الأصلي اشرح بطريقة ذكية: "لنفهم جزءاً بجزء"، تشبيه بسيط من الحياة اليومية (مثل البالونات أو الصمام)، وسلسلة سببية بأسهم (مثال: Déficit AAT → Excès d'élastase → Destruction de l'élastine → Emphysème).
+- أضف "طريقة الحفظ" بقاعدة لغوية أو ربط ذكي (مثل: Pan = كامل، Centro = المركز، Shunt = دم بلا هواء، Espace mort = هواء بلا دم).
+- حيث يوجد تشابه أو تقابل بين مفهومين (أنواع، أشكال سريرية، أدوية، مراحل) ابنِ جدول مقارنة بصيغة Markdown (| ... |).
+- أضف "معلومة امتحانية" أو "فخ شائع" في الأماكن التي يُسأل فيها الطلاب كثيراً.
+- فسّر كل مصطلح فرنسي صعب عند أول ظهور (مثل: Effet de clapet, Ventilation collatérale).
+- لا تستعمل الرموز LaTeX. اكتب النسب كنص (Tiffeneau = VEMS/CVF).
+- لا تضع روابط ولا صوراً.
+
+FORMAT صارم (سيُحوَّل إلى PDF):
+- العنوان الرئيسي: سطر يبدأ بـ "## "
+- العنوان الفرعي: سطر يبدأ بـ "### "
+- النقاط: أسطر تبدأ بـ "- "
+- الجداول: Markdown عادي بصف الفاصل |---|---|
+- التمييز: استعمل **نص** للعريض فقط عند الضرورة.
+- لا تكتب مقدمة ولا خاتمة عامة، ابدأ بالشرح مباشرة.
+${prevTitles.length ? `\nالعناوين التي شُرحت في الأجزاء السابقة (لا تكررها): ${prevTitles.join(" | ")}\n` : ""}
+نص الدرس (الجزء ${idx}/${total}):
+${chunk}`;
+}
+
+// تحويل Markdown البسيط الناتج إلى HTML (مع جداول وRTL تلقائي لكل سطر)
+function coursMd(md) {
+  const inline = (s) => escHtml(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const dirOf = (s) => ((s.match(/[\u0600-\u06ff]/g) || []).length > (s.match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr");
+  const lines = String(md).replace(/\r/g, "").split("\n");
+  const out = [];
+  let list = false;
+  const closeList = () => { if (list) { out.push("</ul>"); list = false; } };
+
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i].trimEnd();
+    if (!ln.trim()) { closeList(); continue; }
+
+    // جدول
+    if (ln.trim().startsWith("|") && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
+      closeList();
+      const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const head = cells(ln);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) { rows.push(cells(lines[i])); i++; }
+      i--;
+      out.push(
+        `<div class="tw"><table><thead><tr>${head.map((h) => `<th dir="${dirOf(h)}">${inline(h)}</th>`).join("")}</tr></thead><tbody>` +
+          rows.map((r) => `<tr>${r.map((c) => `<td dir="${dirOf(c)}">${inline(c)}</td>`).join("")}</tr>`).join("") +
+          `</tbody></table></div>`
+      );
+      continue;
+    }
+
+    let m;
+    if ((m = ln.match(/^#{1,2}\s+(.+)/))) { closeList(); out.push(`<h2 dir="${dirOf(m[1])}">${inline(m[1])}</h2>`); }
+    else if ((m = ln.match(/^#{3,6}\s+(.+)/))) { closeList(); out.push(`<h3 dir="${dirOf(m[1])}">${inline(m[1])}</h3>`); }
+    else if ((m = ln.match(/^\s*[-*•]\s+(.+)/))) {
+      if (!list) { out.push("<ul>"); list = true; }
+      out.push(`<li dir="${dirOf(m[1])}">${inline(m[1])}</li>`);
+    } else {
+      closeList();
+      const t = ln.trim();
+      let cls = "";
+      if (/^(Français|French)\s*:/i.test(t)) cls = "fr";
+      else if (/^العربية\s*:/.test(t)) cls = "ar";
+      else if (/^(معلومة امتحانية|فخ شائع|احفظ|طريقة الحفظ|تذكّر|تذكر)/.test(t)) cls = "tip";
+      out.push(`<p class="${cls}" dir="${dirOf(t)}">${inline(t)}</p>`);
+    }
+  }
+  closeList();
+  return out.join("\n");
+}
+
+function coursHtml(title, body) {
+  return `<!doctype html><html lang="ar"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:34px 40px;background:#fff;color:#1f2933;font-family:'Cairo','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.75}
+.hero{background:#0f566f;color:#fff;border-radius:14px;padding:22px 28px;margin-bottom:22px}
+.hero h1{margin:0;font-size:26px;line-height:1.35}
+.hero span{opacity:.85;font-size:13px}
+h2{font-size:20px;color:#0f566f;background:#eaf4f8;border-inline-start:6px solid #0f566f;border-radius:8px;padding:8px 14px;margin:26px 0 10px;page-break-after:avoid}
+h3{font-size:16.5px;color:#7a3e9d;margin:18px 0 6px;page-break-after:avoid}
+p{margin:6px 0}
+p.fr{background:#f6f8fa;border-inline-start:4px solid #2b6f8a;border-radius:6px;padding:7px 12px}
+p.ar{background:#fbf7ee;border-inline-start:4px solid #b0803a;border-radius:6px;padding:7px 12px}
+p.tip{background:#fff3e0;border:1px dashed #e08e1a;border-radius:8px;padding:8px 12px;font-weight:600}
+ul{margin:6px 0;padding-inline-start:24px}
+li{margin:3px 0}
+.tw{margin:12px 0;page-break-inside:avoid}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{background:#0f566f;color:#fff;padding:7px 10px;border:1px solid #0f566f}
+td{padding:6px 10px;border:1px solid #cfd8dc}
+tr:nth-child(even) td{background:#f5f9fb}
+b{color:#0b3d4f}
+</style></head><body>
+<div class="hero"><h1>${escHtml(title)}</h1><span>Cours expliqué – شرح الدرس بالفرنسية والعربية</span></div>
+${body}
+</body></html>`;
+}
+
+async function coursPdf(env, html) {
+  const browser = await puppeteer.launch(env.BROWSER);
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready).catch(() => {});
+    await new Promise((r) => setTimeout(r, 300));
+    return await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: { top: "12mm", right: "10mm", bottom: "14mm", left: "10mm" },
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function doCours(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  if (!f && !(rt?.text || rt?.caption)) {
+    return void (await reply("↩️ رد على ملف الدرس (PDF, Word, PowerPoint, نص أو صورة) ثم اكتب:\n/cours ← شرح كامل بالفرنسية والعربية في PDF\n/cours text ← إرسال الشرح كرسائل نصية بدل PDF"));
+  }
+  const asText = /\btext\b|\btxt\b|نص/i.test(args);
+  const wait = await reply("📖 جاري قراءة الدرس وتجهيز الشرح (قد يستغرق دقيقة أو أكثر)...");
+  const waitId = wait.result?.message_id;
+  const t0 = Date.now();
+  const step = (t) =>
+    waitId ? tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: t }).catch(() => {}) : null;
+
+  try {
+    const full = await getSource(env, rt);
+    if (!full) throw new Error("لا يوجد نص");
+
+    let parts = coursSplit(full);
+    let note = "";
+    if (parts.length > COURS_MAX_PARTS) {
+      parts = parts.slice(0, COURS_MAX_PARTS);
+      note = `\n⚠️ الدرس طويل جداً، شُرحت أول ${COURS_MAX_PARTS} أجزاء فقط. أرسل الباقي كملف منفصل.`;
+    }
+    const n = parts.length;
+
+    // نشرح الأجزاء على دفعات متوازية صغيرة (2 في كل مرة) مع إعادة محاولة
+    const results = new Array(n).fill("");
+    const run = async (i) => {
+      for (let a = 0; a < 2 && !results[i]; a++) {
+        try {
+          results[i] = await askGroq(env, SYSTEM, coursPrompt(parts[i], i + 1, n, []), 6500, false, 55000, {
+            temperature: 0.4,
+            effort: "low",
+          });
+        } catch (e) {
+          if (a === 1) results[i] = `## ⚠️ الجزء ${i + 1}\n- تعذر شرح هذا الجزء: ${trunc(e.message, 100)}`;
+        }
+      }
+    };
+    for (let i = 0; i < n; i += 2) {
+      await step(`📖 جاري شرح الأجزاء ${i + 1}–${Math.min(i + 2, n)} من ${n} (${Math.round((Date.now() - t0) / 1000)}s)`);
+      await Promise.all([run(i), i + 1 < n ? run(i + 1) : null]);
+    }
+
+    const md = results.join("\n\n");
+    const base = f?.name?.replace(/\.[a-z0-9]+$/i, "") || (args.replace(/\b(text|txt)\b/gi, "").trim() || "Cours");
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    if (asText) {
+      const plain = md.replace(/^#{1,6}\s+/gm, "").replace(/\*\*/g, "");
+      for (const p of splitMessage(plain)) await reply(p);
+    } else {
+      const pdf = await Promise.race([
+        coursPdf(env, coursHtml(base, coursMd(md))),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، جرّب /cours text")), 30000)),
+      ]);
+      await sendPdf(env, chatId, pdf, `${slugOf(base)}-cours.pdf`, `📖 شرح الدرس (${n} أجزاء)${note}`, msg.message_id);
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
 // ---------- معالجة الرسائل ----------
 async function handle(env, msg) {
   const chatId = msg.chat.id;
@@ -4368,6 +4577,7 @@ async function handle(env, msg) {
   if (cmd === "/done") return void (await doDoneLesson(env, msg, reply));
   if (cmd === "/lessons" || cmd === "/lesson") return void (await doLessons(env, msg, args, reply));
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
+  if (cmd === "/cours" || cmd === "/lecon") return void (await doCours(env, msg, args, reply));
   if (cmd === "/mute") return void (await doMute(env, msg, args, reply, true));
   if (cmd === "/unmute") return void (await doMute(env, msg, args, reply, false));
   if (cmd === "/nopoll") return void (await doNoPoll(env, msg, args, reply, true));
