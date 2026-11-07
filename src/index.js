@@ -4351,8 +4351,10 @@ export default {
 
     const job = (async () => {
       try {
-        if (update.poll_answer) await onPollAnswer(env, tg, update.poll_answer);
-        else if (update.message) await handle(env, update.message);
+        if (update.poll_answer) {
+          const done = await qbPollAnswer(env, update.poll_answer);
+          if (!done) await onPollAnswer(env, tg, update.poll_answer);
+        } else if (update.message) await handle(env, update.message);
         else if (update.callback_query) await handleCallback(env, update.callback_query);
       } catch (e) {
         // أظهر الخطأ للمستخدم بدل ابتلاعه
