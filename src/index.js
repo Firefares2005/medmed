@@ -615,7 +615,7 @@ function explainPrompt(len, lang, text) {
     len === "short"
       ? "Give a SHORT summary: 8 to 12 lines maximum, only the essentials (key points, definitions, important numbers)."
       : "Give a DETAILED and structured explanation: headings, mechanisms, classifications, exam points, common pitfalls, and a mini-recap at the end.";
-  return `${lenRule}\n${langRule(lang)}\nDo not use Markdown (no ** and no #). Use dashes and simple emojis to structure.\n\nDOCUMENT:\n${text}`;
+  return `${lenRule}\n${langRule(lang)}\nDo not use Markdown (no ** and no #). Use dashes and simple emojis to structure.\nNUMBERS: copy every number and percentage exactly as in the document, never add or remove digits (50 % stays 50 %).\n\nDOCUMENT:\n${text}`;
 }
 
 // ---------- شرح بصيغة PDF ----------
@@ -633,6 +633,7 @@ EXPLANATION TOOLKIT (use each tool only where it fits the content; never invent 
 - Step-by-step mechanisms as numbered lists ("1. ", "2. ").
 - Callout lines starting with "> " followed by a label and a colon. Labels (in the document's language): Analogie (simple everyday analogy), Mnémo (mnemonic or memory trick), Examen (what is often asked), Piège (common confusion or mistake), Retenir (the one sentence to remember). Max 2 callouts per section.
 - Define every hard term the first time it appears.
+- NUMBERS (critical): copy every number, percentage, threshold and unit EXACTLY as written in the document. Never add or remove digits or zeros (50 % must stay "50 %", never "500 %" or "5 %"). If unsure about a number, leave it out.
 
 FORMAT (strict, it will be rendered into a PDF):
 - First line: "# " followed by a short title of the lesson.
@@ -691,6 +692,23 @@ function wrapText(text, font, size, maxW) {
   }
   if (cur) lines.push(cur);
   return lines;
+}
+
+// يصلح النسب المئوية الخاطئة (500 % بدل 50 %) بمقارنتها بالنسب الموجودة في الملف
+function fixPercents(answer, source) {
+  const list = [
+    ...new Set([...String(source).matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map((m) => m[1].replace(",", "."))),
+  ];
+  if (!list.length) return answer;
+  const ok = new Set(list);
+  return String(answer).replace(/(\d+(?:[.,]\d+)?)(\s*%)/g, (full, num, pct) => {
+    const n = num.replace(",", ".");
+    if (ok.has(n)) return full;
+    const c = list.find(
+      (x) => (n.startsWith(x) && /^0+$/.test(n.slice(x.length))) || n === x + x
+    );
+    return c ? `${c}${pct}` : full;
+  });
 }
 
 async function buildExplainPdf(raw, fallbackTitle, label) {
