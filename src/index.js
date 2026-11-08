@@ -47,6 +47,7 @@ const LIMITS = {
   browse: 3,
   song: 3,
   agent: 3,
+  notes: 5,
 };
 
 // ربط اسم الأمر بمفتاح الحد
@@ -56,6 +57,7 @@ const CMD_KEY = {
   "/sos": "sos", "/schema": "schema", "/ecos": "ecos",
   "/thorax": "thorax", "/telethorax": "thorax",
   "/vs": "vs", "/patient": "patient", "/browse": "browse", "/song": "song", "/agent": "agent",
+  "/notes": "notes", "/note": "notes",
 };
 
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
@@ -63,6 +65,7 @@ const CMD_KEY = {
 const CMD_NEEDS = {
   quiz: "src", cours: "src", explain: "src", session: "src", sos: "src", schema: "src",
   ask: "src+args", vs: "args", browse: "args", song: "args", agent: "args",
+  notes: "src",
 };
 
 const TOPICS = [
@@ -619,15 +622,28 @@ function explainPrompt(len, lang, text) {
 function explainPdfPrompt(len, lang, text) {
   const lenRule =
     len === "short"
-      ? "Give a SHORT summary that fits on one or two pages: 3 to 5 sections, only the essentials (key points, definitions, important numbers)."
-      : "Give a DETAILED and well-structured explanation: mechanisms, classifications, exam points, common pitfalls, and a final section 'Recap' with the key take-aways.";
+      ? "Give a SHORT summary that fits on two or three pages: 3 to 5 sections, only the essentials (key points, definitions, important numbers). Include at least one comparison table if the document has comparable items, and one mnemonic."
+      : "Give a DETAILED and well-structured explanation: definitions, mechanisms step by step, classifications, comparison tables, exam points, common pitfalls, and a final section 'Recap' with the key take-aways.";
   return `${lenRule}
 ${langRule(lang)}
+
+EXPLANATION TOOLKIT (use each tool only where it fits the content; never invent medical facts, doses or values that are not in the document):
+- Comparison TABLES whenever two or more entities, types, stages, drugs or signs can be compared.
+- Causal chains with arrows written as "->" (e.g. Cause -> Mechanism -> Lesion -> Sign).
+- Step-by-step mechanisms as numbered lists ("1. ", "2. ").
+- Callout lines starting with "> " followed by a label and a colon. Labels (in the document's language): Analogie (simple everyday analogy), Mnémo (mnemonic or memory trick), Examen (what is often asked), Piège (common confusion or mistake), Retenir (the one sentence to remember). Max 2 callouts per section.
+- Define every hard term the first time it appears.
+
 FORMAT (strict, it will be rendered into a PDF):
 - First line: "# " followed by a short title of the lesson.
 - Section headings: lines starting with "## ".
 - Bullets: lines starting with "- "; sub-bullets: lines starting with "  - " (two spaces).
-- Plain sentences for short paragraphs. No bold, no asterisks, no tables, no emojis, no other Markdown.
+- Tables: Markdown, header row then a separator row, e.g.
+| Critère | A | B |
+|---|---|---|
+| ... | ... | ... |
+  Max 4 columns, cells under 80 characters.
+- Plain sentences for short paragraphs. No bold, no asterisks, no emojis, no other Markdown.
 
 DOCUMENT:
 ${text}`;
@@ -742,6 +758,54 @@ async function buildExplainPdf(raw, fallbackTitle, label) {
     y -= 3;
   };
 
+  // صندوق ملاحظة ملوّن (Astuce / Piège / Mnémo ...)
+  const callout = (t) => {
+    const size = 10.5, lh = 15;
+    const ls = wrapText(pdfClean(t).trim(), reg, size, TW - 26);
+    if (!ls.length) return;
+    const h = ls.length * lh + 10;
+    ensure(h + 8);
+    page.drawRectangle({ x: M, y: y - h, width: TW, height: h, color: rgb(1, 0.96, 0.87) });
+    page.drawRectangle({ x: M, y: y - h, width: 4, height: h, color: rgb(0.88, 0.55, 0.1) });
+    ls.forEach((l, k) => page.drawText(l, { x: M + 14, y: y - 15 - k * lh, size, font: reg, color: C_TEXT }));
+    y -= h + 8;
+  };
+
+  // جدول مقارنة
+  const table = (rows) => {
+    const n = Math.min(Math.max(...rows.map((r) => r.length)), 5);
+    if (n < 1) return;
+    const size = 9.5, lh = 13, pad = 5;
+    const cw = TW / n;
+    const border = rgb(0.78, 0.84, 0.88);
+    y -= 4;
+    rows.forEach((r, ri) => {
+      const cells = Array.from({ length: n }, (_, ci) => {
+        const font = ri === 0 || ci === 0 ? bold : reg;
+        const ls = wrapText(pdfClean(r[ci] ?? "").trim(), font, size, cw - 2 * pad);
+        return { ls: ls.length ? ls : [""], font };
+      });
+      const h = Math.max(...cells.map((c) => c.ls.length)) * lh + 2 * pad;
+      ensure(h + 6);
+      cells.forEach((c, ci) => {
+        const x = M + ci * cw;
+        page.drawRectangle({
+          x, y: y - h, width: cw, height: h,
+          color: ri === 0 ? C_MAIN : ri % 2 === 0 ? C_SOFT : rgb(1, 1, 1),
+          borderColor: border, borderWidth: 0.5,
+        });
+        c.ls.forEach((l, k) =>
+          page.drawText(l, {
+            x: x + pad, y: y - pad - 9 - k * lh, size, font: c.font,
+            color: ri === 0 ? rgb(1, 1, 1) : ri > 0 && ci === 0 ? C_MAIN : C_TEXT,
+          })
+        );
+      });
+      y -= h;
+    });
+    y -= 10;
+  };
+
   for (let i = i0; i < lines.length; i++) {
     const ln = lines[i].replace(/\s+$/, "");
     if (!ln.trim()) {
@@ -749,7 +813,22 @@ async function buildExplainPdf(raw, fallbackTitle, label) {
       continue;
     }
     let m;
-    if ((m = ln.match(/^\s*#{1,6}\s+(.+)/))) heading(m[1]);
+
+    // جدول: أسطر متتالية تبدأ بـ |
+    if (ln.trim().startsWith("|")) {
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);
+        i++;
+      }
+      i--;
+      if (rows.length) table(rows);
+      continue;
+    }
+
+    if ((m = ln.match(/^>\s*(.+)/))) callout(m[1]);
+    else if ((m = ln.match(/^\s*#{1,6}\s+(.+)/))) heading(m[1]);
     else if ((m = ln.match(/^(\s*)[-*•]\s+(.+)/))) {
       const sub = m[1].length >= 2;
       para(m[2], sub ? 18 : 4, sub ? "–" : "•");
@@ -4523,6 +4602,136 @@ async function doCours(env, msg, args, reply) {
   }
 }
 
+// ================== /notes : نقاط الدرس كاملاً سطراً سطراً (PDF أو رسالة) ==================
+const NOTES_CHUNK = 6000;
+const NOTES_MAX_PARTS = 8;
+
+function notesPrompt(chunk, idx, total, lang) {
+  return `You are an expert medical note-taker. Turn part ${idx} of ${total} of the DOCUMENT into exhaustive, perfectly organized revision notes: the whole content as short bullet points, one fact per line.
+${langRule(lang)}
+
+RULES:
+- Cover EVERYTHING in this part, in the order of the document: every definition, number, classification, sign, drug, criterion, cause, complication. Skip nothing, add nothing that is not in the document.
+- One idea per line, telegraphic style, max 150 characters. No long sentences.
+- Group the lines under headings that follow the structure of the document.
+- If the document compares entities, types or stages, add a Markdown table.
+- Put the 1 to 3 most important facts of a section in lines starting with "> Retenir : " (in the document's language).
+
+FORMAT (strict, it will be rendered into a PDF):
+${idx === 1 ? '- First line: "# " followed by a short title of the lesson.' : '- This is a continuation: do NOT write any "# " title line.'}
+- Main headings: lines starting with "## ".
+- Sub-headings: lines starting with "### ".
+- Bullets: lines starting with "- "; sub-bullets: lines starting with "  - " (two spaces).
+- Tables: Markdown with a separator row (| --- | --- |).
+- No bold, no asterisks, no emojis, no other Markdown.
+
+DOCUMENT (part ${idx}/${total}):
+${chunk}`;
+}
+
+// تحويل صيغة الملاحظات إلى رسالة نصية منسّقة
+function notesToText(md) {
+  return String(md)
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((l) => {
+      let m;
+      if ((m = l.match(/^#\s+(.+)/))) return `📘 ${m[1].toUpperCase()}\n`;
+      if ((m = l.match(/^##\s+(.+)/))) return `\n📌 ${m[1]}`;
+      if ((m = l.match(/^#{3,6}\s+(.+)/))) return `\n🔹 ${m[1]}`;
+      if ((m = l.match(/^>\s*(.+)/))) return `⭐ ${m[1]}`;
+      if ((m = l.match(/^\s{2,}[-*•]\s+(.+)/))) return `     ◦ ${m[1]}`;
+      if ((m = l.match(/^[-*•]\s+(.+)/))) return `• ${m[1]}`;
+      if (l.trim().startsWith("|")) {
+        const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        if (cells.every((c) => /^:?-{2,}:?$/.test(c))) return null;
+        return `▫️ ${cells.join("  ◂▸  ")}`;
+      }
+      return l;
+    })
+    .filter((x) => x !== null)
+    .join("\n")
+    .replace(/\*\*/g, "")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+async function doNotes(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  if (!f && !(rt?.text || rt?.caption)) {
+    return void (await reply(
+      "↩️ رد على ملف أو صورة أو نص ثم اكتب:\n/notes ← نقاط الدرس كاملاً في PDF\n/notes text ← نفس النقاط كرسائل مباشرة\nأضف fr أو ar لفرض اللغة"
+    ));
+  }
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  const low = args.toLowerCase();
+  const asText = /\btext\b|\btxt\b|\bmsg\b|message|نص|رسالة|رسائل/.test(low);
+  const lang = /\bfr\b|français|فرنسي/.test(low) ? "fr" : AR_FLAG.test(args) ? "ar" : "auto";
+
+  const wait = await reply("📝 جاري قراءة الدرس وتجهيز النقاط...");
+  const waitId = wait.result?.message_id;
+  const t0 = Date.now();
+  const step = (t) =>
+    waitId ? tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: t }).catch(() => {}) : null;
+
+  try {
+    const full = await getSource(env, rt);
+    if (!full) throw new Error("لا يوجد نص");
+
+    let parts = chunkText(full, NOTES_CHUNK);
+    let note = "";
+    if (parts.length > NOTES_MAX_PARTS) {
+      parts = parts.slice(0, NOTES_MAX_PARTS);
+      note = `\n⚠️ الدرس طويل جداً، لُخّصت أول ${NOTES_MAX_PARTS} أجزاء فقط. أرسل الباقي كملف منفصل.`;
+    }
+    const n = parts.length;
+
+    const results = new Array(n).fill("");
+    const run = async (i) => {
+      for (let a = 0; a < 2 && !results[i]; a++) {
+        try {
+          let out = await askGroq(env, SYSTEM, notesPrompt(parts[i], i + 1, n, lang), 5000, false, 55000, {
+            temperature: 0.2,
+            effort: "low",
+          });
+          // الأجزاء بعد الأول لا تحمل عنواناً رئيسياً
+          if (i > 0) out = out.replace(/^#\s+.*$/gm, "");
+          results[i] = out;
+        } catch (e) {
+          if (a === 1) results[i] = `## ⚠️ Partie ${i + 1}\n- ${trunc(e.message, 100)}`;
+        }
+      }
+    };
+    for (let i = 0; i < n; i += 2) {
+      await step(`📝 جاري تلخيص الأجزاء ${i + 1}–${Math.min(i + 2, n)} من ${n} (${Math.round((Date.now() - t0) / 1000)}s)`);
+      await Promise.all([run(i), i + 1 < n ? run(i + 1) : null]);
+    }
+
+    const md = results.join("\n\n");
+    const arabic = isArabicText(md);
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    if (asText || arabic) {
+      for (const p of splitMessage(notesToText(md))) await reply(p);
+      if (arabic && !asText) await reply("ℹ️ العربية غير مدعومة داخل الـ PDF، أُرسلت النقاط كنص." + note);
+      else if (note) await reply(note.trim());
+    } else {
+      const base = f?.name?.replace(/\.[a-z0-9]+$/i, "") || "";
+      const bytes = await buildExplainPdf(md, base, "Notes de cours");
+      await sendPdf(env, chatId, bytes, `${slugOf(base || "notes")}-notes.pdf`, `📝 Notes (${n} parties)${note}`, msg.message_id);
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
 // ================== نظام الحصص (المالك بلا حدود) ==================
 // يُستدعى قبل تنفيذ كل أمر. يرجع true إن كان مسموحاً.
 async function quotaGate(env, msg, cmd, args, reply) {
@@ -4586,6 +4795,8 @@ const FM_ACTIONS = {
   el: "/explain long",
   et: "/explain short text",
   co: "/cours",
+  nt: "/notes",
+  nx: "/notes text",
   sc: "/schema",
   sos: "/sos",
   qe: "/quiz easy",
@@ -4602,6 +4813,7 @@ const FM_ROWS = [
   [["━━ 📚 شرح وتلخيص ━━", "noop"]],
   [["📄 ملخص PDF", "es"], ["📘 شرح مفصل PDF", "el"]],
   [["📝 ملخص نصي", "et"], ["📖 شرح الدرس فر/عر", "co"]],
+  [["📋 نقاط الدرس PDF", "nt"], ["📋 نقاط الدرس رسائل", "nx"]],
   [["🗺 خريطة ذهنية", "sc"], ["🆘 مراجعة طوارئ", "sos"]],
   [["━━ ❓ اختبارات ━━", "noop"]],
   [["🟢 سهل", "qe"], ["🟡 متوسط", "qm"], ["🔴 صعب", "qh"]],
@@ -4684,6 +4896,7 @@ const START_TEXT =
   "/explain long ← شرح مفصل PDF\n" +
   "أضف text ليصلك نصاً، وfr أو ar لفرض اللغة\n" +
   "/cours ← شرح كامل بالفرنسية والعربية في PDF (/cours text للنص)\n" +
+  "/notes ← نقاط الدرس كاملاً سطراً سطراً في PDF (/notes text ← رسائل مباشرة)\n" +
   "/schema ← خريطة ذهنية (صورة + PDF)، أضف dark أو ar\n" +
   "/sos ← خطة مراجعة طوارئ (/sos 90 ← 90 دقيقة)\n" +
   "/vs مرض1 vs مرض2 ← جدول فروق\n" +
@@ -4818,6 +5031,7 @@ async function handle(env, msg) {
   if (cmd === "/lessons" || cmd === "/lesson") return void (await doLessons(env, msg, args, reply));
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
   if (cmd === "/cours" || cmd === "/lecon") return void (await doCours(env, msg, args, reply));
+  if (cmd === "/notes" || cmd === "/note") return void (await doNotes(env, msg, args, reply));
   if (cmd === "/mute") return void (await doMute(env, msg, args, reply, true));
   if (cmd === "/unmute") return void (await doMute(env, msg, args, reply, false));
   if (cmd === "/nopoll") return void (await doNoPoll(env, msg, args, reply, true));
@@ -4861,7 +5075,7 @@ async function handle(env, msg) {
         env,
         SYSTEM,
         (asText ? explainPrompt : explainPdfPrompt)(len, lang, text),
-        len === "short" ? 1800 : 4500
+        len === "short" ? 2600 : 6000
       );
       const arabic = (answer.match(/[\u0600-\u06ff]/g) || []).length > 40;
 
