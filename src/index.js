@@ -4769,7 +4769,8 @@ async function quotaGate(env, msg, cmd, args, reply) {
   if (key === "patient" && /^(stop|end|fin|إنهاء|انهاء)$/i.test(String(args).trim())) return true;
 
   try {
-    const k = `lim:${uid}:${key}`;
+        const day = new Date().toISOString().slice(0, 10);
+    const k = `lim:${uid}:${key}:${day}`;
     const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
     if (used >= limit) {
       await reply(
@@ -4778,7 +4779,7 @@ async function quotaGate(env, msg, cmd, args, reply) {
       );
       return false;
     }
-    await env.CASES.put(k, String(used + 1));
+        await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
   } catch {
     // إن تعطل التخزين لا نمنع المستخدم
   }
