@@ -156,9 +156,12 @@ export async function recordAnswer(env, tg, chatId, user, ok) {
 
   const m = mention(user);
   const parts = [];
-  if (s.s >= 9 && s.s % 3 === 0) parts.push(pick(HUGE).replace("{m}", m).replace("{s}", s.s));
-  else if (s.s >= 3 && s.s % 3 === 0) parts.push(pick(BIG).replace("{m}", m));
-  else if (s.s === 2) parts.push(pick(LIGHT).replace("{m}", m));
+
+  // رسالة تشجيع فقط عند كل 10 إجابات صحيحة متتالية (10، 20، 30...)
+  if (s.s >= 10 && s.s % 10 === 0) {
+    const pool = s.s >= 30 ? MEGA : s.s >= 20 ? HUGE : BIG;
+    parts.push(pick(pool).replace("{m}", m).replace("{s}", s.s));
+  }
 
   const nt = titleOf(s.c);
   if (nt !== oldTitle) parts.push(`⬆️ ${m} has been promoted to <b>${nt}</b> (${s.c} correct answers)`);
