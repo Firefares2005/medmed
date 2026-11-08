@@ -4791,8 +4791,9 @@ async function doQuota(env, msg, reply) {
   const uid = msg.from?.id;
   if (isOwnerId(uid)) return void (await reply("👑 أنت مالك البوت: كل الأوامر بلا حدود."));
   const entries = Object.entries(LIMITS).filter(([, v]) => v != null);
+   const day = new Date().toISOString().slice(0, 10);
   const used = await Promise.all(
-    entries.map(async ([k]) => parseInt((await env.CASES.get(`lim:${uid}:${k}`).catch(() => null)) || "0", 10) || 0)
+    entries.map(async ([k]) => parseInt((await env.CASES.get(`lim:${uid}:${k}:${day}`).catch(() => null)) || "0", 10) || 0)
   );
   const lines = entries.map(([k, limit], i) => `/${k} ← ${Math.max(limit - used[i], 0)} من ${limit}`);
   await reply("📊 حصتك المتبقية:\n\n" + lines.join("\n") + "\n\nالأوامر الأخرى (qbank, lessons, top, me...) بلا حد.");
@@ -4803,7 +4804,8 @@ async function doResetQuota(env, msg, args, reply) {
   if (!isOwnerId(msg.from?.id)) return void (await reply("🔒 هذا الأمر لمالك البوت فقط."));
   const t = targetOf(msg, args);
   if (!t) return void (await reply("↩️ رد على رسالة الشخص ثم اكتب /resetquota\nأو اكتب رقمه: /resetquota 123456789"));
-  await Promise.all(Object.keys(LIMITS).map((k) => env.CASES.delete(`lim:${t.id}:${k}`).catch(() => {})));
+  const day = new Date().toISOString().slice(0, 10);
+  await Promise.all(Object.keys(LIMITS).map((k) => env.CASES.delete(`lim:${t.id}:${k}:${day}`).catch(() => {})));
   await reply(`✅ أُعيدت حصة ${t.name} كاملة.`);
 }
 
