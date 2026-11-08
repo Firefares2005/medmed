@@ -34,7 +34,7 @@ const isOwnerId = (id) => Number(id) === BOT_OWNER_ID;
 // المالك لا تنطبق عليه هذه الحدود إطلاقاً. عدّل الأرقام كما تشاء.
 const LIMITS = {
   cours: 1,
-  quiz: 7,
+  quiz: 20,
   explain: 5,
   session: 3,
   ask: 10,
@@ -46,8 +46,8 @@ const LIMITS = {
   patient: 3,
   browse: 3,
   song: 3,
-  agent: 3,
-  notes: 5,
+  agent: 2,
+  notes: 3,
 };
 
 // ربط اسم الأمر بمفتاح الحد
