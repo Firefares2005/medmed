@@ -5196,6 +5196,8 @@ async function handle(env, msg) {
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
   if (cmd === "/cours" || cmd === "/lecon") return void (await doCours(env, msg, args, reply));
   if (cmd === "/notes" || cmd === "/note") return void (await doNotes(env, msg, args, reply));
+  if (cmd === "/transcribe" || cmd === "/tr" || cmd === "/stt") return void (await doAudio(env, msg, args, reply, false));
+  if (cmd === "/audiosum") return void (await doAudio(env, msg, args, reply, true));
   if (cmd === "/mute") return void (await doMute(env, msg, args, reply, true));
   if (cmd === "/unmute") return void (await doMute(env, msg, args, reply, false));
   if (cmd === "/nopoll") return void (await doNoPoll(env, msg, args, reply, true));
