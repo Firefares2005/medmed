@@ -4755,6 +4755,143 @@ async function doNotes(env, msg, args, reply) {
   }
 }
 
+// ================== الصوت: /transcribe و /audiosum ==================
+const AUDIO_MODEL = "whisper-large-v3";
+const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|oga|opus|flac|webm|mp4|mpeg|mpga|aac|amr)$/i;
+
+function audioOf(m) {
+  if (!m) return null;
+  const x = m.voice || m.audio || m.video_note || m.video;
+  if (x) {
+    return {
+      file_id: x.file_id,
+      file_unique_id: x.file_unique_id,
+      name: x.file_name || (m.voice ? "voice.ogg" : m.audio ? "audio.mp3" : "video.mp4"),
+      size: x.file_size || 0,
+    };
+  }
+  const d = m.document;
+  const mime = String(d?.mime_type || "");
+  if (d && (mime.startsWith("audio/") || mime.startsWith("video/") || AUDIO_EXT.test(d.file_name || ""))) {
+    return { file_id: d.file_id, file_unique_id: d.file_unique_id, name: d.file_name || "audio.mp3", size: d.file_size || 0 };
+  }
+  return null;
+}
+
+async function groqTranscribe(env, bytes, filename, lang) {
+  const keys = env.GROQ_KEYS.split(",").map((k) => k.trim()).filter(Boolean);
+  const start = Math.floor(Math.random() * keys.length);
+  let lastErr = "";
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[(start + i) % keys.length];
+    const fd = new FormData();
+    fd.append("file", new Blob([bytes]), filename);
+    fd.append("model", AUDIO_MODEL);
+    fd.append("response_format", "json");
+    fd.append("temperature", "0");
+    if (lang) fd.append("language", lang);
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}` },
+        body: fd,
+        signal: AbortSignal.timeout(120000),
+      });
+      if (res.ok) return String((await res.json()).text || "").trim();
+      lastErr = `Groq ${res.status} ${trunc(await res.text().catch(() => ""), 150)}`;
+      if (res.status === 400 || res.status === 413) break;
+    } catch {
+      lastErr = "Groq timeout";
+      break;
+    }
+  }
+  throw new Error(lastErr || "فشل التفريغ");
+}
+
+async function getAudioText(env, a, lang) {
+  const key = `stt:${a.file_unique_id}:${lang || "auto"}`;
+  try {
+    const c = await env.CASES.get(key);
+    if (c) return c;
+  } catch {}
+
+  if (a.size > MAX_PDF_BYTES) throw new Error("الملف أكبر من 20MB (حد تلجرام للبوتات)");
+  const info = await tg(env, "getFile", { file_id: a.file_id });
+  if (!info.ok) throw new Error("تعذر الحصول على الملف (ربما أكبر من 20MB)");
+  const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
+  if (!res.ok) throw new Error("فشل تحميل الملف");
+  const buf = new Uint8Array(await res.arrayBuffer());
+
+  let ext = (a.name.match(/\.(\w+)$/) || info.result.file_path.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || "ogg";
+  if (ext === "oga" || ext === "opus") ext = "ogg";
+  const text = await groqTranscribe(env, buf, `audio.${ext}`, lang);
+  if (!text) throw new Error("لم أسمع كلاماً واضحاً في هذا الملف");
+
+  try {
+    await env.CASES.put(key, text, { expirationTtl: 60 * 60 * 24 * 7 });
+  } catch {}
+  return text;
+}
+
+async function sendTextFile(env, chatId, text, filename, caption, replyTo) {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
+  if (replyTo) fd.append("reply_parameters", JSON.stringify({ message_id: replyTo }));
+  fd.append("document", new Blob([text], { type: "text/plain" }), filename);
+  if (caption) fd.append("caption", caption);
+  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: fd });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.description || "sendDocument failed");
+}
+
+async function doAudio(env, msg, args, reply, summarize) {
+  const chatId = msg.chat.id;
+  const a = audioOf(msg.reply_to_message);
+  if (!a) {
+    return void (await reply(
+      "↩️ رد على رسالة صوتية أو ملف صوتي أو فيديو بـ:\n/transcribe ← كتابة الكلام حرفياً\n/audiosum ← تلخيص الصوت\nأضف ar أو fr أو en لتحديد لغة الكلام (اختياري)"
+    ));
+  }
+  const lang = /\bar\b|عربي|بالعربية/i.test(args) ? "ar" : /\bfr\b|français|فرنسي/i.test(args) ? "fr" : /\ben\b|english|انجليزي/i.test(args) ? "en" : "";
+
+  const wait = await reply(summarize ? "🎧 جاري الاستماع والتلخيص..." : "🎧 جاري تفريغ الصوت...");
+  const waitId = wait.result?.message_id;
+  try {
+    const text = await getAudioText(env, a, lang);
+
+    let out;
+    if (summarize) {
+      const prompt = `Summarize the following audio transcript (a lecture or voice message).
+LANGUAGE: write in the same language as the transcript.
+- First line: a short title.
+- Then 8 to 20 key points, one per line, starting with "- ", in order of appearance, keeping every important number, name and definition. Never add anything not said.
+- Last line: "Retenir:" (in the transcript's language) followed by the one sentence to remember.
+- No Markdown (no ** and no #).
+
+TRANSCRIPT:
+${spreadSample(text, 20000)}`;
+      out = "📝 " + (await askGroq(env, SYSTEM, prompt, 2500, false, 40000, { effort: "low" }));
+    } else {
+      out = text;
+    }
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    if (!summarize && out.length > 12000) {
+      await sendTextFile(env, chatId, out, `${slugOf(a.name.replace(/\.\w+$/, "")) || "audio"}-transcript.txt`, "📄 التفريغ الكامل", msg.message_id);
+    } else {
+      for (const part of splitMessage(out)) await reply(part);
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+// ================== نظام الحصص (المالك بلا حدود) ==================
+
 // ================== نظام الحصص (المالك بلا حدود) ==================
 // يُستدعى قبل تنفيذ كل أمر. يرجع true إن كان مسموحاً.
 async function quotaGate(env, msg, cmd, args, reply) {
@@ -4767,7 +4904,8 @@ async function quotaGate(env, msg, cmd, args, reply) {
 
   const need = CMD_NEEDS[key] || "";
   const rt = msg.reply_to_message;
-  const hasSrc = !!(fileOf(rt) || rt?.text || rt?.caption);
+  const hasSrc = !!(fileOf(rt) || audioOf(rt) || rt?.text || rt?.caption);
+  // لا نحسب
   // لا نحسب الاستعمال إذا أخطأ المستخدم في الطريقة (سيظهر له شرح الاستعمال فقط)
   if (need.includes("src") && !hasSrc) return true;
   if (need.includes("args") && !String(args).trim()) return true;
