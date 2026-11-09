@@ -48,6 +48,8 @@ const LIMITS = {
   song: 3,
   agent: 2,
   notes: 3,
+  stt: 10,
+  asum: 5,
 };
 
 // ربط اسم الأمر بمفتاح الحد
@@ -58,6 +60,8 @@ const CMD_KEY = {
   "/thorax": "thorax", "/telethorax": "thorax",
   "/vs": "vs", "/patient": "patient", "/browse": "browse", "/song": "song", "/agent": "agent",
   "/notes": "notes", "/note": "notes",
+  "/transcribe": "stt", "/tr": "stt", "/stt": "stt",
+  "/audiosum": "asum",
 };
 
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
@@ -66,6 +70,7 @@ const CMD_NEEDS = {
   quiz: "src", cours: "src", explain: "src", session: "src", sos: "src", schema: "src",
   ask: "src+args", vs: "args", browse: "args", song: "args", agent: "args",
   notes: "src",
+  stt: "src", asum: "src",
 };
 
 const TOPICS = [
