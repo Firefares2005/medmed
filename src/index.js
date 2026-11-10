@@ -4939,7 +4939,7 @@ async function quotaGate(env, msg, cmd, args, reply) {
         text:
           `🚫 استنفدت حصتك من الأمر ${cmd} (${limit}/${limit}).\n\n` +
           `💳 اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً وتخلّص من كل الحدود.`,
-        reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج)`, callback_data: "pay:go" }]] },
+        reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }]] },
         reply_parameters: { message_id: msg.message_id },
       });
       return false;
