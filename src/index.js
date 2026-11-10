@@ -52,6 +52,11 @@ const LIMITS = {
   asum: 5,
 };
 
+// ================== الاشتراك (Chargily Pay) ==================
+const SUB_PRICE = 200; // دينار جزائري
+const SUB_DAYS = 30;
+const CHARGILY_API = "https://pay.chargily.net/api/v2"; // Live
+
 // ربط اسم الأمر بمفتاح الحد
 const CMD_KEY = {
   "/cours": "cours", "/lecon": "cours",
@@ -1906,6 +1911,10 @@ async function handleCallback(env, cb) {
   const chatId = cb.message?.chat?.id;
   if (!chatId) return;
 
+  if (data === "pay:go") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+    return void (await sendPayLink(env, chatId, cb.from.id, cb.message.message_id));
+  }
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));
   if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
@@ -4901,6 +4910,7 @@ async function quotaGate(env, msg, cmd, args, reply) {
   if (!uid || isOwnerId(uid)) return true;
   const limit = LIMITS[key];
   if (limit == null) return true;
+  if (await subUntil(env, uid)) return true; // مشترك: بلا حدود
 
   const need = CMD_NEEDS[key] || "";
   const rt = msg.reply_to_message;
@@ -4916,10 +4926,14 @@ async function quotaGate(env, msg, cmd, args, reply) {
     const k = `lim:${uid}:${key}:${day}`;
     const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
     if (used >= limit) {
-      await reply(
-        `🚫 استنفدت حصتك من الأمر ${cmd} (${limit}/${limit}).\n` +
-          `اكتب /quota لترى حصتك المتبقية، أو تواصل مع مالك البوت للمزيد.`
-      );
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id,
+        text:
+          `🚫 استنفدت حصتك من الأمر ${cmd} (${limit}/${limit}).\n\n` +
+          `💳 اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً وتخلّص من كل الحدود.`,
+        reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج)`, callback_data: "pay:go" }]] },
+        reply_parameters: { message_id: msg.message_id },
+      });
       return false;
     }
         await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
@@ -4933,13 +4947,20 @@ async function quotaGate(env, msg, cmd, args, reply) {
 async function doQuota(env, msg, reply) {
   const uid = msg.from?.id;
   if (isOwnerId(uid)) return void (await reply("👑 أنت مالك البوت: كل الأوامر بلا حدود."));
+  const until = await subUntil(env, uid);
+  if (until) return void (await reply(`💎 اشتراكك فعّال حتى ${fmtDate(until)}: كل الأوامر بلا حدود.`));
   const entries = Object.entries(LIMITS).filter(([, v]) => v != null);
    const day = new Date().toISOString().slice(0, 10);
   const used = await Promise.all(
     entries.map(async ([k]) => parseInt((await env.CASES.get(`lim:${uid}:${k}:${day}`).catch(() => null)) || "0", 10) || 0)
   );
   const lines = entries.map(([k, limit], i) => `/${k} ← ${Math.max(limit - used[i], 0)} من ${limit}`);
-  await reply("📊 حصتك المتبقية:\n\n" + lines.join("\n") + "\n\nالأوامر الأخرى (qbank, lessons, top, me...) بلا حد.");
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text: "📊 حصتك المتبقية:\n\n" + lines.join("\n") + "\n\nالأوامر الأخرى (qbank, lessons, top, me...) بلا حد.",
+    reply_markup: { inline_keyboard: [[{ text: `💳 اشترك بلا حدود (${SUB_PRICE} دج)`, callback_data: "pay:go" }]] },
+    reply_parameters: { message_id: msg.message_id },
+  });
 }
 
 // /resetquota (للمالك): رد على رسالة شخص أو اكتب رقمه، لإعادة حصته
@@ -4950,6 +4971,119 @@ async function doResetQuota(env, msg, args, reply) {
   const day = new Date().toISOString().slice(0, 10);
   await Promise.all(Object.keys(LIMITS).map((k) => env.CASES.delete(`lim:${t.id}:${k}:${day}`).catch(() => {})));
   await reply(`✅ أُعيدت حصة ${t.name} كاملة.`);
+}
+
+// ================== الاشتراك والدفع (Chargily Pay) ==================
+const subKey = (uid) => `sub:${uid}`;
+const fmtDate = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+async function subUntil(env, uid) {
+  const v = parseInt((await env.CASES.get(subKey(uid)).catch(() => null)) || "0", 10) || 0;
+  return v > Date.now() ? v : 0;
+}
+
+async function botUrl(env) {
+  let u = await env.CASES.get("bot:username").catch(() => null);
+  if (!u) {
+    const r = await tg(env, "getMe", {});
+    u = r?.result?.username || "";
+    if (u) await env.CASES.put("bot:username", u).catch(() => {});
+  }
+  return u ? `https://t.me/${u}` : "https://t.me";
+}
+
+async function createCheckout(env, uid, chatId) {
+  if (!env.CHARGILY_KEY) throw new Error("الدفع غير مفعّل بعد");
+  const home = await botUrl(env);
+  const res = await fetchT(`${CHARGILY_API}/checkouts`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.CHARGILY_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      amount: SUB_PRICE,
+      currency: "dzd",
+      description: `اشتراك ${SUB_DAYS} يوماً - بوت الدراسة`,
+      locale: "ar",
+      success_url: home,
+      failure_url: home,
+      webhook_endpoint: `${env.ORIGIN}/chargily`,
+    }),
+  }, 15000);
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j?.checkout_url || !j?.id) {
+    throw new Error(`Chargily ${res.status} ${trunc(JSON.stringify(j), 150)}`);
+  }
+  await env.CASES.put(`pay:${j.id}`, JSON.stringify({ uid, chatId, thread: env.THREAD || null }), {
+    expirationTtl: 60 * 60 * 24 * 3,
+  });
+  return j.checkout_url;
+}
+
+async function sendPayLink(env, chatId, uid, replyTo) {
+  try {
+    const url = await createCheckout(env, uid, chatId);
+    await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text:
+        `💳 اشتراك ${SUB_DAYS} يوماً بـ ${SUB_PRICE} دج\n` +
+        `✅ كل الأوامر بلا حدود\n` +
+        `⚡ يُفعَّل تلقائياً خلال ثوانٍ من الدفع (بطاقة CIB أو الذهبية).`,
+      reply_markup: { inline_keyboard: [[{ text: `💳 ادفع ${SUB_PRICE} دج`, url }]] },
+      ...(replyTo ? { reply_parameters: { message_id: replyTo } } : {}),
+    });
+  } catch (e) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: `❌ تعذر إنشاء رابط الدفع: ${trunc(e.message, 200)}` });
+  }
+}
+
+async function doSubscribe(env, msg, reply) {
+  const uid = msg.from?.id;
+  if (!uid) return;
+  if (isOwnerId(uid)) return void (await reply("👑 أنت مالك البوت: كل شيء بلا حدود."));
+  const until = await subUntil(env, uid);
+  if (until) await reply(`✅ اشتراكك فعّال حتى ${fmtDate(until)}.\nالدفع الآن يمدّده ${SUB_DAYS} يوماً إضافياً.`);
+  await sendPayLink(env, msg.chat.id, uid, msg.message_id);
+}
+
+// يستقبل إشعار Chargily بعد الدفع ويفعّل الاشتراك
+async function chargilyWebhook(req, env0) {
+  const body = await req.text();
+  const sig = req.headers.get("signature") || "";
+  if (!env0.CHARGILY_KEY || !sig) return new Response("forbidden", { status: 403 });
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env0.CHARGILY_KEY),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hex !== sig) return new Response("bad signature", { status: 403 });
+
+  let ev;
+  try {
+    ev = JSON.parse(body);
+  } catch {
+    return new Response("OK");
+  }
+  if (ev.type !== "checkout.paid") return new Response("OK");
+
+  const id = ev.data?.id;
+  const raw = id && (await env0.CASES.get(`pay:${id}`));
+  if (!raw) return new Response("OK");
+  const { uid, chatId, thread } = JSON.parse(raw);
+  await env0.CASES.delete(`pay:${id}`); // يمنع التفعيل مرتين
+
+  const until = Math.max(await subUntil(env0, uid), Date.now()) + SUB_DAYS * 86400000;
+  await env0.CASES.put(subKey(uid), String(until), {
+    expirationTtl: Math.ceil((until - Date.now()) / 1000) + 86400,
+  });
+  await tg({ ...env0, THREAD: thread }, "sendMessage", {
+    chat_id: chatId,
+    text: `🎉 تم الدفع بنجاح!\n💎 اشتراكك فعّال حتى ${fmtDate(until)}\nكل الأوامر بلا حدود. بالتوفيق!`,
+  }).catch(() => {});
+  return new Response("OK");
 }
 
 // ================== قائمة الأزرار في الخاص: ارفع ملفاً ثم اختر ==================
@@ -5083,7 +5217,8 @@ const START_TEXT =
   "/agent مهمة ← وكيل عام يبحث ويحسب ويصنع ملفات\n\n" +
   "🏆 الترتيب والحصة\n" +
   "/top ← لوحة المتصدرين، /me ← ترتيبي\n" +
-  "/quota ← حصتي المتبقية من كل أمر\n\n" +
+  "/quota ← حصتي المتبقية من كل أمر\n" +
+  "/subscribe ← اشتراك 200 دج لمدة 30 يوماً بلا حدود\n\n" +
   "📎 الصيغ المدعومة: PDF، docx، pptx، xlsx، txt/md/csv، والصور. الصيغ القديمة (doc/ppt/xls) احفظها بصيغة حديثة أولاً.";
 
 const START_ADMIN_TEXT =
@@ -5168,7 +5303,6 @@ async function handle(env, msg) {
     });
 
   if (cmd === "/start" || cmd === "/help") return void (await sendStart(env, msg));
-  if (cmd === "/quota" || cmd === "/limits") return void (await doQuota(env, msg, reply));
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
 
   // الحصص: المالك بلا حدود، والباقي حسب جدول LIMITS
@@ -5204,6 +5338,8 @@ async function handle(env, msg) {
   if (cmd === "/unpoll") return void (await doNoPoll(env, msg, args, reply, false));
   if (cmd === "/top" || cmd === "/leaderboard" || cmd === "/lb") return void (await doTop(env, tg, msg));
   if (cmd === "/me" || cmd === "/rank") return void (await doMe(env, tg, msg));
+  if (cmd === "/subscribe" || cmd === "/sub" || cmd === "/pay") return void (await doSubscribe(env, msg, reply));
+  if (cmd === "/quota" || cmd === "/limits") return void (await doQuota(env, msg, reply));
 
   if (cmd !== "/explain" && cmd !== "/quiz") return;
 
@@ -5277,6 +5413,7 @@ async function handle(env, msg) {
 export default {
   async fetch(req, env0, ctx) {
     if (req.method !== "POST") return new Response("OK");
+    if (new URL(req.url).pathname === "/chargily") return chargilyWebhook(req, env0);
 
     let update;
     try {
@@ -5290,7 +5427,7 @@ export default {
     // رقم التوبيك (للمجموعات ذات Topics): نسخة env خاصة بهذا الطلب فقط، فلا يختلط مع طلبات أخرى
     const srcMsg = update.message || update.callback_query?.message;
     const threadId = srcMsg?.is_topic_message ? srcMsg.message_thread_id : null;
-    const env = { ...env0, THREAD: threadId };
+    const env = { ...env0, THREAD: threadId, ORIGIN: new URL(req.url).origin };
 
     const job = (async () => {
       try {
