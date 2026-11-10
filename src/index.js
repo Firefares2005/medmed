@@ -5166,6 +5166,18 @@ async function sendFileMenu(env, msg) {
   });
 }
 
+async function sendAudioMenu(env, msg) {
+  const a = audioOf(msg);
+  const foot = isOwnerId(msg.from?.id) ? "" : "\n\nℹ️ لكل أمر حصة محدودة، اكتب /quota لمعرفتها.";
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text: `🎧 ${trunc(a?.name || "الصوت", 60)} وصلني ✅\nاختر ما تريد:${foot}`,
+    reply_markup: fileMenuKb(FM_AUDIO_ROWS),
+    reply_parameters: { message_id: msg.message_id },
+  });
+}
+
+
 async function fileMenuCallback(env, cb) {
   const key = String(cb.data || "").slice(3);
   const ack = (text, alert = false) =>
