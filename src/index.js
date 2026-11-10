@@ -5113,6 +5113,10 @@ const FM_ACTIONS = {
   pt: "/patient",
   ec: "/ecos",
   en: "/ecos sans image",
+  tr: "/transcribe",
+  tra: "/transcribe ar",
+  trf: "/transcribe fr",
+  as: "/audiosum",
 };
 
 const FM_ROWS = [
