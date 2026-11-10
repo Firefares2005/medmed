@@ -5310,6 +5310,12 @@ async function handle(env, msg) {
           return void (await handle(env, { ...msg, text: `/ask ${raw}`, reply_to_message: JSON.parse(pend) }));
         }
       }
+            if (audioOf(msg)) {
+        try {
+          await sendAudioMenu(env, msg);
+        } catch {}
+        return;
+      }
       const hasFile = !!msg.document || (Array.isArray(msg.photo) && msg.photo.length && !msg.media_group_id);
       if (hasFile || raw.length >= 300) {
         try {
