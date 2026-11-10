@@ -5133,9 +5133,15 @@ const FM_ROWS = [
   [["📋 ECOS", "ec"], ["📋 ECOS بدون صورة", "en"]],
 ];
 
-function fileMenuKb() {
+const FM_AUDIO_ROWS = [
+  [["📝 تفريغ (كتابة الكلام)", "tr"]],
+  [["🇸🇦 تفريغ عربي", "tra"], ["🇫🇷 تفريغ فرنسي", "trf"]],
+  [["📋 تلخيص الصوت", "as"]],
+];
+
+function fileMenuKb(rows = FM_ROWS) {
   return {
-    inline_keyboard: FM_ROWS.map((row) => row.map(([text, key]) => ({ text, callback_data: `fm:${key}` }))),
+    inline_keyboard: rows.map((row) => row.map(([text, key]) => ({ text, callback_data: `fm:${key}` }))),
   };
 }
 
