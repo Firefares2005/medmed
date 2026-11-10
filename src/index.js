@@ -34,22 +34,25 @@ const isOwnerId = (id) => Number(id) === BOT_OWNER_ID;
 // المالك لا تنطبق عليه هذه الحدود إطلاقاً. عدّل الأرقام كما تشاء.
 const LIMITS = {
   cours: 1,
-  quiz: 15,
+  quiz: 20,
   explain: 5,
   session: 3,
   ask: 10,
   sos: 3,
   schema: 3,
-  ecos: 3,
-  thorax: 4,
+  ecos: 5,
+  thorax: 5,
   vs: 5,
-  patient: 2,
+  patient: 3,
   browse: 3,
   song: 3,
   agent: 2,
   notes: 3,
   stt: 10,
   asum: 5,
+  qbank: 10,      // جديد
+  lessons: 20,    // جديد
+  addlesson: 5,   // جديد
 };
 
 // ================== الاشتراك (Chargily Pay) ==================
@@ -67,6 +70,9 @@ const CMD_KEY = {
   "/notes": "notes", "/note": "notes",
   "/transcribe": "stt", "/tr": "stt", "/stt": "stt",
   "/audiosum": "asum",
+  "/qbank": "qbank", "/qb": "qbank",
+  "/lessons": "lessons", "/lesson": "lessons",
+  "/addlesson": "addlesson",
 };
 
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
@@ -76,6 +82,8 @@ const CMD_NEEDS = {
   ask: "src+args", vs: "args", browse: "args", song: "args", agent: "args",
   notes: "src",
   stt: "src", asum: "src",
+  addlesson: "args",   // لا يُحسب إن نسي كتابة اسم الدرس
+  // qbank و lessons غير مذكورين = يُحسبان في كل استعمال
 };
 
 const TOPICS = [
