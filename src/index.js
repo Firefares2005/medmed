@@ -3265,9 +3265,11 @@ async function qbItems(env, s) {
 
 const QB_TITLES = {
   faculty: "🏫 اختر الكلية",
-  year: "📅 اختر السنة",
+  year: "📅 اختر السنة الدراسية",
   subject: "📘 اختر المادة",
   lesson: "📖 اختر الدرس",
+  wilaya: "🌍 اختر الولاية",
+  yr: "🗓 اختر سنة الامتحان",
 };
 
 function qbMenuView(sid, s) {
