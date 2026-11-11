@@ -3420,7 +3420,32 @@ async function qbSendQuestionImage(env, chatId, url, caption) {
   }
 }
 
-async function qbSendQuestion(env, chatId, sid, s, pos) {
+// يحسب كل سؤال يُرسل للشخص. يرجع false عند بلوغ الحد
+async function qbQuotaOk(env, uid, chatId) {
+  const limit = LIMITS.qbank;
+  if (!uid || isOwnerId(uid) || limit == null) return true;
+  if (await subUntil(env, uid)) return true;
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const k = `lim:${uid}:qbank:${day}`;
+    const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
+    if (used >= limit) {
+      await tg(env, "sendMessage", {
+        chat_id: chatId,
+        text:
+          `🚫 وصلت إلى حدك اليومي في بنك الأسئلة (${limit}/${limit} سؤالاً).\n` +
+          `يتجدد غداً، أو اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً بلا حدود.`,
+        reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }]] },
+      });
+      return false;
+    }
+    await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+  } catch {}
+  return true;
+}
+
+async function qbSendQuestion(env, chatId, sid, s, pos, uid) {
+  if (!(await qbQuotaOk(env, uid, chatId))) return;
   const rows = await sb(env, `all_questions?select=*&id=eq.${s.ids[pos]}`);
   const q = rows[0];
   if (!q) {
