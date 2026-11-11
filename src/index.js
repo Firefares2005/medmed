@@ -3259,6 +3259,19 @@ async function qbItems(env, s) {
     const r = await sb(env, `subjects?select=id,name&faculty_id=eq.${s.fac.id}&department=eq.${s.dept.dept}&order=name.asc`);
     return r.map((x) => ({ label: x.name, val: { id: x.id, name: x.name } }));
   }
+    if (s.step === "wilaya" || s.step === "yr") {
+    const key = s.step === "wilaya" ? "w" : "y";
+    const rows = s.step === "yr" && s.wil ? s.rows.filter((r) => r.w === s.wil) : s.rows;
+    const m = new Map();
+    for (const r of rows) if (r[key]) m.set(r[key], (m.get(r[key]) || 0) + 1);
+    const list = [...m].sort((a, b) =>
+      key === "y" ? b[0].localeCompare(a[0], undefined, { numeric: true }) : a[0].localeCompare(b[0], "ar")
+    );
+    return [
+      { label: `${s.step === "wilaya" ? "🌍 كل الولايات" : "🗓 كل السنوات"} (${rows.length})`, val: null, all: true },
+      ...list.map(([v, n]) => ({ label: `${v} (${n})`, val: v })),
+    ];
+  }
   const r = await sb(env, `lessons?select=id,name&subject_id=eq.${s.subj.id}&order=sort_order.asc,name.asc`);
   return [{ label: "📚 كل دروس المادة", val: null, all: true }, ...r.map((x) => ({ label: x.name, val: { id: x.id, name: x.name } }))];
 }
