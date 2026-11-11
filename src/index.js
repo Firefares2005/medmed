@@ -3595,7 +3595,7 @@ async function qbQuestionAction(env, cb, sid, s, pos, act) {
     let np = act === "n" ? pos + 1 : act === "p" ? pos - 1 : Math.floor(Math.random() * total);
     if (np >= total) np = 0;
     if (np < 0) np = total - 1;
-        return void (await qbSendQuestion(env, chatId, sid, s, np, cb.from?.id));
+            return void (await qbSendQuestion(env, chatId, sid, s, 0, msg.from?.id));
   }
 
   const qid = s.ids[pos];
