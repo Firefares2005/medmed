@@ -70,7 +70,6 @@ const CMD_KEY = {
   "/notes": "notes", "/note": "notes",
   "/transcribe": "stt", "/tr": "stt", "/stt": "stt",
   "/audiosum": "asum",
-  "/qbank": "qbank", "/qb": "qbank",
   "/lessons": "lessons", "/lesson": "lessons",
   "/addlesson": "addlesson",
 };
