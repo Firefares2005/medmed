@@ -3651,11 +3651,16 @@ async function qbMenuAction(env, cb, sid, s, act) {
     return void (await qbRender(env, chatId, msgId, sid, s));
   }
 
-  if (act === "b") {
+    if (act === "b") {
     await ack();
-    const prev = { lesson: "subject", subject: "year", year: "faculty" }[s.step];
+    const prev = { yr: "wilaya", wilaya: "lesson", lesson: "subject", subject: "year", year: "faculty" }[s.step];
     if (!prev) return;
+    if (s.step === "yr") s.wil = null;
     s.step = prev;
+    if (s.step === "wilaya") {
+      s.items = await qbItems(env, s);
+      if (s.items.filter((x) => !x.all).length < 2) s.step = "lesson"; // الولاية كانت متخطاة
+    }
     s.page = 0;
     s.items = await qbItems(env, s);
     await qbSave(env, sid, s);
@@ -3669,15 +3674,30 @@ async function qbMenuAction(env, cb, sid, s, act) {
     if (s.step === "lesson") {
       await ack("⏳ جاري تحميل الأسئلة...");
       s.lesson = it.all ? null : it.val;
-      const ids = await qbQuestionIds(env, s);
-      if (!ids.length) {
+      s.rows = await qbQuestionRows(env, s);
+      if (!s.rows.length) {
         return void (await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لا توجد أسئلة في هذا الاختيار." }));
       }
-      s.ids = ids;
-      s.pos = 0;
-      s.sel = {};
-      await qbSave(env, sid, s);
-      return void (await qbSendQuestion(env, chatId, sid, s, 0));
+      s.wil = null;
+      s.yr = null;
+      s.step = "wilaya";
+      return void (await qbNext(env, cb, sid, s));
+    }
+
+    if (s.step === "wilaya") {
+      await ack();
+      s.wil = it.all ? null : it.val;
+      s.step = "yr";
+      return void (await qbNext(env, cb, sid, s));
+    }
+
+    if (s.step === "yr") {
+      await ack("⏳ جاري تحميل الأسئلة...");
+      s.yr = it.all ? null : it.val;
+      const ids = s.rows
+        .filter((r) => (!s.wil || r.w === s.wil) && (!s.yr || r.y === s.yr))
+        .map((r) => r.id);
+      return void (await qbFinish(env, chatId, sid, s, ids));
     }
 
     await ack();
