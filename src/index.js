@@ -3375,7 +3375,7 @@ async function qbNext(env, cb, sid, s) {
   await qbRender(env, chatId, msgId, sid, s);
 }
 
-async function qbFinish(env, chatId, sid, s, ids) {
+async function qbFinish(env, chatId, sid, s, ids, uid) {
   if (!ids.length) {
     return void (await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لا توجد أسئلة بهذا الاختيار." }));
   }
@@ -3383,7 +3383,7 @@ async function qbFinish(env, chatId, sid, s, ids) {
   s.pos = 0;
   s.sel = {};
   await qbSave(env, sid, s);
-  await qbSendQuestion(env, chatId, sid, s, 0);
+  await qbSendQuestion(env, chatId, sid, s, 0, uid);
 }
 
 async function qbSearchIds(env, kw) {
