@@ -3342,13 +3342,12 @@ async function qbQuestionRows(env, s) {
     parts.push(`subject.eq."${qbClean(s.subj.name)}"`);
     filter = `&or=${encodeURIComponent(`(${parts.join(",")})`)}`;
   }
-  let rows;
-  try {
-    rows = await sb(env, `all_questions?select=id,wilaya,year${order}${filter}`);
-  } catch {
-    rows = await sb(env, `all_questions?select=id${order}${filter}`);
-  }
-  return rows.map((r) => ({ id: r.id, w: String(r.wilaya ?? "").trim(), y: String(r.year ?? "").trim() }));
+    const rows = await sb(env, `all_questions?select=id,state,year${order}${filter}`);
+  return rows.map((r) => ({
+    id: r.id,
+    w: String(r.state ?? "").replace(/^ولاية\s+/, "").trim(),
+    y: String(r.year ?? "").trim(),
+  }));
 }
 
 // ينتقل بين خطوات الولاية والسنة، ويتخطى الخطوة إن لم يكن فيها خيار حقيقي، ثم يرسل الأسئلة
