@@ -3299,7 +3299,7 @@ function qbMenuView(sid, s) {
     rows.push(nav);
   }
   if (s.step !== "faculty") rows.push([{ text: "⬅️ رجوع", callback_data: `qb:${sid}:b` }]);
-  const path = [s.fac?.name, s.dept?.name, s.subj?.name].filter(Boolean).join(" › ");
+  const path = [s.fac?.name, s.dept?.name, s.subj?.name, s.wil].filter(Boolean).join(" › ");
   const text = `${QB_TITLES[s.step]}${path ? `\n${path}` : ""}${s.items.length ? "" : "\n\n😕 لا يوجد شيء هنا"}`;
   return { text, reply_markup: { inline_keyboard: rows } };
 }
@@ -3326,6 +3326,66 @@ async function qbQuestionIds(env, s) {
     path = `${base}&or=${encodeURIComponent(`(${parts.join(",")})`)}`;
   }
   return (await sb(env, path)).map((r) => r.id);
+}
+
+// يجلب (id, الولاية, السنة) لكل أسئلة الاختيار؛ إن لم يوجد العمودان يرجع id فقط
+async function qbQuestionRows(env, s) {
+  const order = `&order=question_order.asc.nullslast,created_at.asc&limit=${QB_MAX_IDS}`;
+  let filter;
+  if (s.lesson) {
+    filter = `&lesson_id=eq.${s.lesson.id}`;
+  } else {
+    const ls = await sb(env, `lessons?select=id&subject_id=eq.${s.subj.id}`);
+    const ids = ls.map((x) => x.id);
+    const parts = [];
+    if (ids.length) parts.push(`lesson_id.in.(${ids.join(",")})`);
+    parts.push(`subject.eq."${qbClean(s.subj.name)}"`);
+    filter = `&or=${encodeURIComponent(`(${parts.join(",")})`)}`;
+  }
+  let rows;
+  try {
+    rows = await sb(env, `all_questions?select=id,wilaya,year${order}${filter}`);
+  } catch {
+    rows = await sb(env, `all_questions?select=id${order}${filter}`);
+  }
+  return rows.map((r) => ({ id: r.id, w: String(r.wilaya ?? "").trim(), y: String(r.year ?? "").trim() }));
+}
+
+// ينتقل بين خطوات الولاية والسنة، ويتخطى الخطوة إن لم يكن فيها خيار حقيقي، ثم يرسل الأسئلة
+async function qbNext(env, cb, sid, s) {
+  const chatId = cb.message.chat.id;
+  const msgId = cb.message.message_id;
+  for (;;) {
+    s.items = await qbItems(env, s);
+    const real = s.items.filter((x) => !x.all).length;
+    if (s.step === "wilaya" && real < 2) {
+      s.wil = null;
+      s.step = "yr";
+      continue;
+    }
+    if (s.step === "yr" && real < 2) {
+      s.yr = null;
+      const ids = s.rows
+        .filter((r) => (!s.wil || r.w === s.wil) && (!s.yr || r.y === s.yr))
+        .map((r) => r.id);
+      return void (await qbFinish(env, chatId, sid, s, ids));
+    }
+    break;
+  }
+  s.page = 0;
+  await qbSave(env, sid, s);
+  await qbRender(env, chatId, msgId, sid, s);
+}
+
+async function qbFinish(env, chatId, sid, s, ids) {
+  if (!ids.length) {
+    return void (await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لا توجد أسئلة بهذا الاختيار." }));
+  }
+  s.ids = ids;
+  s.pos = 0;
+  s.sel = {};
+  await qbSave(env, sid, s);
+  await qbSendQuestion(env, chatId, sid, s, 0);
 }
 
 async function qbSearchIds(env, kw) {
