@@ -53,8 +53,8 @@ const LIMITS = {
   qbank: 10,      // جديد
   lessons: 20,    // جديد
   addlesson: 5,   // جديد
+  observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
 };
-
 // ================== الاشتراك (Chargily Pay) ==================
 const SUB_PRICE = 200; // دينار جزائري
 const SUB_DAYS = 30;
