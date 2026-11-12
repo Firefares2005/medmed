@@ -5627,37 +5627,58 @@ async function obsCallback(env, cb) {
   }
 }
 // ---------- PDF بخط اليد (ورقة بيضاء) ----------
-const GF = "https://raw.githubusercontent.com/google/fonts/main/ofl/";
+// يجرّب المجلدين ofl و apache وعدة أسماء للملف
+const gfu = (folder, ...files) =>
+  ["ofl", "apache"].flatMap((lic) =>
+    files.map((f) => `https://raw.githubusercontent.com/google/fonts/main/${lic}/${folder}/${f}`)
+  );
+// h(اسم، حجم، مجلد، اسم الملف) ← الحجم s يتحكم في حجم الخط على الورقة
+const h = (n, s, folder, file) => ({
+  n, s,
+  u: gfu(folder, `${file}-Regular.ttf`, `${file}.ttf`),
+});
+
 const OBS_HAND = [
-  { n: "Caveat", s: 17, u: [GF + "caveat/Caveat%5Bwght%5D.ttf"] },
-  { n: "Reenie Beanie", s: 20, u: [GF + "reeniebeanie/ReenieBeanie.ttf"] },
-  { n: "Nothing You Could Do", s: 13, u: [GF + "nothingyoucoulddo/NothingYouCouldDo.ttf", GF + "nothingyoucoulddo/NothingYouCouldDo-Regular.ttf"] },
-  { n: "Covered By Your Grace", s: 15, u: [GF + "coveredbyyourgrace/CoveredByYourGrace.ttf", GF + "coveredbyyourgrace/CoveredByYourGrace-Regular.ttf"] },
-  { n: "La Belle Aurore", s: 15, u: [GF + "labelleaurore/LaBelleAurore.ttf", GF + "labelleaurore/LaBelleAurore-Regular.ttf"] },
-  { n: "Homemade Apple", s: 11, u: [GF + "homemadeapple/HomemadeApple-Regular.ttf", GF + "homemadeapple/HomemadeApple.ttf"] },
+  { n: "Caveat", s: 17, u: gfu("caveat", "Caveat%5Bwght%5D.ttf", "Caveat-Regular.ttf") },
+  h("Reenie Beanie", 20, "reeniebeanie", "ReenieBeanie"),
+  h("Nothing You Could Do", 13, "nothingyoucoulddo", "NothingYouCouldDo"),
+  h("Covered By Your Grace", 15, "coveredbyyourgrace", "CoveredByYourGrace"),
+  h("La Belle Aurore", 15, "labelleaurore", "LaBelleAurore"),
+  h("Homemade Apple", 11, "homemadeapple", "HomemadeApple"),
+  h("Shadows Into Light", 15, "shadowsintolight", "ShadowsIntoLight"),
+  h("Indie Flower", 14, "indieflower", "IndieFlower"),
+  h("Patrick Hand", 15, "patrickhand", "PatrickHand"),
+  h("Gloria Hallelujah", 12, "gloriahallelujah", "GloriaHallelujah"),
+  h("Kalam", 14, "kalam", "Kalam"),
+  h("Just Another Hand", 20, "justanotherhand", "JustAnotherHand"),
+  h("Schoolbell", 14, "schoolbell", "Schoolbell"),
+  h("Handlee", 14, "handlee", "Handlee"),
+  h("Waiting for the Sunrise", 16, "waitingforthesunrise", "WaitingfortheSunrise"),
+  h("Zeyada", 18, "zeyada", "Zeyada"),
+  h("Walter Turncoat", 13, "walterturncoat", "WalterTurncoat"),
+  h("Gochi Hand", 14, "gochihand", "GochiHand"),
+  h("Architects Daughter", 13, "architectsdaughter", "ArchitectsDaughter"),
+  h("Coming Soon", 12, "comingsoon", "ComingSoon"),
+  h("Over the Rainbow", 16, "overtherainbow", "OvertheRainbow"),
+  h("Sue Ellen Francisco", 18, "sueellenfrancisco", "SueEllenFrancisco"),
 ];
 
-const obsPdfKb = (id) => ({
-  inline_keyboard: [
-    [{ text: "📄 تحويل إلى PDF", callback_data: `obs:pdf:${id}` }],
-    [
-      { text: "✍️ Caveat", callback_data: `obs:hw:${id}:0` },
-      { text: "✍️ Reenie Beanie", callback_data: `obs:hw:${id}:1` },
-    ],
-    [
-      { text: "✍️ Nothing You Could Do", callback_data: `obs:hw:${id}:2` },
-      { text: "✍️ Covered By Your Grace", callback_data: `obs:hw:${id}:3` },
-    ],
-    [
-      { text: "✍️ La Belle Aurore", callback_data: `obs:hw:${id}:4` },
-      { text: "✍️ Homemade Apple", callback_data: `obs:hw:${id}:5` },
-    ],
-  ],
-});
+const obsPdfKb = (id) => {
+  const rows = [[{ text: "📄 تحويل إلى PDF", callback_data: `obs:pdf:${id}` }]];
+  for (let i = 0; i < OBS_HAND.length; i += 2) {
+    rows.push(
+      OBS_HAND.slice(i, i + 2).map((f, k) => ({
+        text: `✍️ ${f.n}`,
+        callback_data: `obs:hw:${id}:${i + k}`,
+      }))
+    );
+  }
+  return { inline_keyboard: rows };
+};
 
 // تحميل ملف الخط مرة واحدة ثم تخزينه في KV
 async function obsFont(env, f) {
-  const key = `font:${slugOf(f.n)}`;
+  const key = `font2:${slugOf(f.n)}`; // مفتاح جديد حتى لا يُستعمل الخط التالف المخزّن سابقاً
   try {
     const c = await env.CASES.get(key, "arrayBuffer");
     if (c) return new Uint8Array(c);
@@ -5665,23 +5686,30 @@ async function obsFont(env, f) {
   let last = 0;
   for (const u of f.u) {
     const r = await fetchT(u, {}, 15000).catch(() => null);
-    if (r?.ok) {
-      const buf = new Uint8Array(await r.arrayBuffer());
-      try {
-        await env.CASES.put(key, buf, { expirationTtl: 60 * 60 * 24 * 30 });
-      } catch {}
-      return buf;
+    if (!r?.ok) {
+      last = r?.status || last;
+      continue;
     }
-    last = r?.status || 0;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    // تأكد أنه ملف خط حقيقي (TrueType) وليس صفحة خطأ
+    const okFont =
+      buf.length > 5000 &&
+      ((buf[0] === 0 && buf[1] === 1 && buf[2] === 0 && buf[3] === 0) ||
+        (buf[0] === 0x74 && buf[1] === 0x72 && buf[2] === 0x75 && buf[3] === 0x65));
+    if (!okFont) continue;
+    try {
+      await env.CASES.put(key, buf, { expirationTtl: 60 * 60 * 24 * 30 });
+    } catch {}
+    return buf;
   }
-  throw new Error(`تعذر تحميل الخط ${f.n} (${last})`);
+  throw new Error(`تعذر تحميل الخط ${f.n} (${last || "غير موجود"})`);
 }
 
 // رسم الـ observation بخط اليد على ورقة بيضاء، بدون متصفح
 async function obsHandPdf(md, fontBytes, size) {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(fontBytes, { subset: true });
+  const font = await pdf.embedFont(fontBytes, { subset: false }); // subset:true يحذف حروفاً في بعض الخطوط
   const W = 595, H = 842, M = 44, TW = W - 2 * M;
   const INK = rgb(0.1, 0.18, 0.54);
   const rr = (a) => Math.random() * 2 * a - a;
