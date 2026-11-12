@@ -5335,41 +5335,44 @@ async function fileMenuCallback(env, cb) {
 // ================== /observation : مقابلة سؤال بسؤال ثم observation كاملة ==================
 const OBS_MARK = "📝 Observation";
 const OBS_TTL = 60 * 60 * 3;
-const OBS_EX = "\n\n↳ اكتب normal إن كان الفحص طبيعياً، أو اذكر الموجودات (+/-)";
+const OBS_EX =
+  "\n\n↳ Écrivez « normal » si l'examen est normal, ou précisez les signes (+/-)" +
+  "\n↳ اكتب normal إن كان الفحص طبيعياً، أو اذكر الموجودات (+/-)";
 
 const isFemaleObs = (a) =>
   /\b(mme|madame|femme|female|f[ée]minin)\b|امرأة|امراة|أنثى|انثى|سيدة|فتاة|بنت/i.test(`${a.id || ""} ${a.civil || ""}`);
 
 // ex: سؤال فحص سريري (يظهر له زر «الباقي normal»)
+// fr: الفرنسية (فوق) | ar: العربية (تحت) | ex: سؤال فحص سريري (يظهر له زر «الباقي normal»)
 const OBS_Q = [
-  { k: "id", l: "Identité", t: "👤 التعريف: الاسم واللقب، السن، الجنس، تاريخ ومكان الازدياد" },
-  { k: "civil", l: "État civil / profession / origine", t: "🏠 État civil (أعزب/متزوج/مطلق...، عدد الأولاد الأحياء)، المهنة، الولاية الأصلية وعنوان الإقامة" },
-  { k: "adm", l: "Admission", t: "🏥 الدخول: المصلحة (Service du Dr)، القاعة والسرير، تاريخ الدخول، والتشخيص أو الأعراض سبب الدخول" },
-  { k: "vacc", l: "Vaccination", t: "💉 Vaccination: BCG, DT, coqueluche, polio, HBS, rougeole... تامة؟ و les rappels؟" },
-  { k: "femme", l: "Chez la femme", when: isFemaleObs, t: "🚺 عند المرأة: ménarche، régularité du cycle، contraception، nombre de grossesses (voie basse/césarienne)، ménopause (السن والأعراض)" },
-  { k: "med", l: "Prise médicamenteuse", t: "💊 Prise médicamenteuse chronique: الأدوية (DCI) والجرعة (posologie). (circoncision عند الطفل إن لزم)" },
-  { k: "epi", l: "Épidémiologie / habitat", t: "🌍 Épidémio: notion de contage، séjour أو سفر في zone endémique، habitat rural/urbain، présence de chat ou chien" },
-  { k: "atcd_med", l: "Antécédents médicaux", t: "🩺 Antécédents médicaux: HTA، diabète، asthme، allergies، IDM... مع العلاج والمتابعة (أو: لا شيء)" },
-  { k: "atcd_chir", l: "Antécédents chirurgicaux", t: "🔪 Antécédents chirurgicaux: interventions، fractures، traumatismes، hospitalisations antérieures (أو: لا شيء)" },
-  { k: "atcd_fam", l: "Antécédents familiaux", t: "👨‍👩‍👧 Antécédents familiaux: الوالدان أحياء/متوفون وأمراضهم، maladies héréditaires (drépanocytose، diabète، HTA، cancer، épilepsie...)، mariage consanguin، atopie" },
-  { k: "vie", l: "Conditions de vie", t: "🏘 Conditions de vie: type d'habitation (bien/mal équipée)، eau/électricité، revenu mensuel، عدد الأشخاص وعدد الغرف، niveau intellectuel، sportif أم لا" },
-  { k: "tox", l: "Habitudes toxiques / alimentation", t: "🚬 Habitudes toxiques: tabac (paquets/années)، alcool، drogues، café/thé، médicaments (laxatifs، sédatifs)، régime alimentaire" },
-  { k: "rel", l: "Relations avec l'entourage", t: "🤝 Relations avec l'entourage: العائلة، الزوج/ة، الأولاد، العمل، profession stressante؟ (يمكن تخطيه)" },
-  { k: "hdm1", l: "Histoire de la maladie (début)", t: "📅 Histoire de la maladie (1/2): تاريخ بداية الأعراض، mode de début (brutal/progressif)، signes fonctionnels (siège، type، intensité، facteurs déclenchants/calmants/aggravants)" },
-  { k: "hdm2", l: "Histoire de la maladie (évolution)", t: "📅 Histoire de la maladie (2/2): première consultation (من؟)، examens demandés، traitement prescrit، évolution، orientation إلى مصلحتكم، حالة المريض عند الدخول" },
-  { k: "eg", ex: 1, l: "Examen général", t: "🔎 Examen général: état général (bon/mauvais)، conscient/coopérant، orientation temps/espace، TA، FR، FC، T°، taille، poids، BMI" },
-  { k: "resp", ex: 1, l: "Appareil respiratoire", t: "🫁 Appareil respiratoire: signes fonctionnels (dyspnée، douleur thoracique، toux، expectoration، hémoptysie)، inspection، palpation (vibrations vocales)، percussion، auscultation" },
-  { k: "cv", ex: 1, l: "Appareil cardio-vasculaire", t: "❤️ Cardio-vasculaire: signes fonctionnels (dyspnée، douleurs précordiales، palpitations، syncopes)، inspection، palpation (choc de pointe، pouls)، auscultation (B1/B2، souffle)، TA des 2 membres" },
-  { k: "dig", ex: 1, l: "Appareil digestif", t: "🍽 Appareil digestif: signes fonctionnels (anorexie، dysphagie، vomissements، diarrhée، constipation، douleurs، hémorragies digestives)، inspection، palpation، percussion، auscultation، toucher rectal" },
-  { k: "cut", ex: 1, l: "Cutanéo-muqueux", t: "🧴 Cutanéo-muqueux: coloration (pâleur، cyanose، ictère)، éruption، prurit، hémorragies، état d'hydratation" },
-  { k: "orl", ex: 1, l: "ORL / bouche", t: "👄 ORL: gorge (amygdales)، dents، langue، muqueuse buccale، épistaxis، otorrhée، rhinorrhée" },
-  { k: "neuro", ex: 1, l: "Neurologique", t: "🧠 Neurologique: conscience + Glasgow، orientation، langage، mémoire، syndrome méningé، nerfs crâniens، motricité، tonus، ROT، sensibilité، coordination، marche" },
-  { k: "uro", ex: 1, l: "Appareil urinaire", t: "🚽 Appareil urinaire: douleurs، troubles mictionnels، distension hypogastrique، contact lombaire (gros rein)، globe vésical، diurèse" },
-  { k: "lymph", ex: 1, l: "Lympho-ganglionnaire / endocrinien", t: "🧬 Lympho-ganglionnaire (ADP cervicales/axillaires/inguinales، splénomégalie) + Endocrinien (nodules thyroïdiens، goitre)" },
-  { k: "loco", ex: 1, l: "Appareil locomoteur", t: "🦴 Locomoteur: arthralgies، douleurs osseuses، névralgies، lombalgies، Lasègue" },
-  { k: "gen", ex: 1, l: "Appareil génital", t: "⚧ Appareil génital: ما وُجد في الفحص (أو normal / تخطَّ)" },
-  { k: "para", l: "Examens paracliniques", t: "🧪 Examens paracliniques: النتائج (bilan biologique، radio، scanner، écho، ECG...) بالقيم إن وُجدت" },
-  { k: "dx", l: "Diagnostic évoqué", t: "🎯 التشخيص الذي تفكر فيه (إن وُجد، يمكن تخطيه)" },
+  { k: "id", l: "Identité", fr: "👤 Identité : nom et prénom, âge, sexe, date et lieu de naissance", ar: "الاسم واللقب، السن، الجنس، تاريخ ومكان الازدياد" },
+  { k: "civil", l: "État civil / profession / origine", fr: "🏠 État civil (célibataire/marié(e)/divorcé(e)/veuf(ve), nombre d'enfants vivants), profession, wilaya d'origine et adresse de résidence", ar: "الحالة المدنية وعدد الأولاد الأحياء، المهنة، الولاية الأصلية وعنوان الإقامة" },
+  { k: "adm", l: "Admission", fr: "🏥 Admission : service du Dr, salle et lit, date d'entrée, diagnostic ou symptômes motivant l'admission", ar: "المصلحة، القاعة والسرير، تاريخ الدخول، التشخيص أو الأعراض سبب الدخول" },
+  { k: "vacc", l: "Vaccination", fr: "💉 Vaccination : BCG, DT, coqueluche, polio, HBS, rougeole... complète ? Rappels faits ou pas ?", ar: "هل التطعيمات تامة؟ وهل أُنجزت التذكيرات؟" },
+  { k: "femme", l: "Chez la femme", when: isFemaleObs, fr: "🚺 Chez la femme : ménarche, régularité du cycle, contraception, nombre de grossesses (voie basse/césarienne), ménopause (âge, manifestations)", ar: "عند المرأة: أول حيض، انتظام الدورة، منع الحمل، عدد الحمول (ولادة طبيعية/قيصرية)، سن اليأس وأعراضه" },
+  { k: "med", l: "Prise médicamenteuse", fr: "💊 Prise médicamenteuse chronique : DCI et posologie (circoncision chez l'enfant si besoin)", ar: "الأدوية المزمنة (الاسم العلمي) والجرعة، والختان عند الطفل إن لزم" },
+  { k: "epi", l: "Épidémiologie / habitat", fr: "🌍 Épidémiologie : notion de contage, séjour en zone endémique, habitat rural/urbain, présence de chat ou de chien", ar: "مخالطة مصاب، إقامة أو سفر لمنطقة موبوءة، السكن ريفي/حضري، وجود قط أو كلب" },
+  { k: "atcd_med", l: "Antécédents médicaux", fr: "🩺 Antécédents médicaux : HTA, diabète, asthme, allergies, IDM... avec traitement et suivi (ou : rien à signaler)", ar: "السوابق الطبية مع العلاج والمتابعة (أو: لا شيء)" },
+  { k: "atcd_chir", l: "Antécédents chirurgicaux", fr: "🔪 Antécédents chirurgicaux : interventions, fractures, traumatismes, hospitalisations antérieures (ou : rien à signaler)", ar: "السوابق الجراحية: عمليات، كسور، رضوح، دخول سابق للمستشفى (أو: لا شيء)" },
+  { k: "atcd_fam", l: "Antécédents familiaux", fr: "👨‍👩‍👧 Antécédents familiaux : parents vivants/décédés et leurs maladies, maladies héréditaires (drépanocytose, diabète, HTA, cancer, épilepsie...), mariage consanguin, atopie", ar: "السوابق العائلية: الوالدان أحياء/متوفون وأمراضهم، أمراض وراثية، زواج الأقارب، الحساسية العائلية" },
+  { k: "vie", l: "Conditions de vie", fr: "🏘 Conditions de vie : type d'habitation (bien/mal équipée), eau et électricité, revenu mensuel, nombre de personnes et de chambres, niveau intellectuel, sportif ou non", ar: "ظروف المعيشة: نوع السكن وتجهيزه، الماء والكهرباء، الدخل الشهري، عدد الأشخاص والغرف، المستوى الدراسي، ممارسة الرياضة" },
+  { k: "tox", l: "Habitudes toxiques / alimentation", fr: "🚬 Habitudes toxiques : tabac (paquets-années), alcool, drogues, café/thé, médicaments (laxatifs, sédatifs), régime alimentaire", ar: "العادات السمّية: تدخين (علب/سنة)، كحول، مخدرات، قهوة/شاي، أدوية (ملينات، مهدئات)، النظام الغذائي" },
+  { k: "rel", l: "Relations avec l'entourage", fr: "🤝 Relations avec l'entourage : famille, conjoint(e), enfants, collègues, profession stressante ? (peut être sauté)", ar: "العلاقات: العائلة، الزوج/ة، الأولاد، العمل، هل المهنة مجهدة؟ (يمكن تخطيه)" },
+  { k: "hdm1", l: "Histoire de la maladie (début)", fr: "📅 Histoire de la maladie (1/2) : date d'apparition des symptômes, mode de début (brutal/progressif), signes fonctionnels (siège, type, intensité, facteurs déclenchants/calmants/aggravants)", ar: "تاريخ ظهور الأعراض، طريقة البداية (مفاجئة/تدريجية)، الأعراض الوظيفية (الموضع، النوع، الشدة، العوامل المحرّضة/المهدئة/المزيدة)" },
+  { k: "hdm2", l: "Histoire de la maladie (évolution)", fr: "📅 Histoire de la maladie (2/2) : première consultation, examens demandés, traitement prescrit, évolution, orientation vers votre service, état à l'entrée", ar: "أول استشارة (عند من؟)، الفحوصات المطلوبة، العلاج الموصوف، التطور، التوجيه إلى مصلحتكم، حالة المريض عند الدخول" },
+  { k: "eg", ex: 1, l: "Examen général", fr: "🔎 Examen général : état général (bon/mauvais), conscient/coopérant, orientation temps/espace, TA, FR, FC, T°, taille, poids, BMI", ar: "الفحص العام: الحالة العامة، الوعي والتعاون، التوجه في الزمان والمكان، العلامات الحيوية، الطول والوزن" },
+  { k: "resp", ex: 1, l: "Appareil respiratoire", fr: "🫁 Appareil respiratoire : signes fonctionnels (dyspnée, douleur thoracique, toux, expectoration, hémoptysie), inspection, palpation (vibrations vocales), percussion, auscultation", ar: "الجهاز التنفسي: الأعراض الوظيفية، المعاينة، الجس، القرع، الإصغاء" },
+  { k: "cv", ex: 1, l: "Appareil cardio-vasculaire", fr: "❤️ Cardio-vasculaire : signes fonctionnels (dyspnée, douleurs précordiales, palpitations, syncopes), inspection, palpation (choc de pointe, pouls), auscultation (B1/B2, souffle), TA aux 2 membres", ar: "القلب والأوعية: الأعراض الوظيفية، المعاينة، الجس (الصدمة القمية، النبض)، الإصغاء، الضغط في الطرفين" },
+  { k: "dig", ex: 1, l: "Appareil digestif", fr: "🍽 Appareil digestif : signes fonctionnels (anorexie, dysphagie, vomissements, diarrhée, constipation, douleurs, hémorragies digestives), inspection, palpation, percussion, auscultation, toucher rectal", ar: "الجهاز الهضمي: الأعراض الوظيفية، المعاينة، الجس، القرع، الإصغاء، التحسس الشرجي" },
+  { k: "cut", ex: 1, l: "Cutanéo-muqueux", fr: "🧴 Cutanéo-muqueux : coloration (pâleur, cyanose, ictère), éruption, prurit, hémorragies, état d'hydratation", ar: "الجلد والمخاطيات: اللون (شحوب، زرقة، يرقان)، طفح، حكة، نزف، حالة الإماهة" },
+  { k: "orl", ex: 1, l: "ORL / bouche", fr: "👄 ORL : gorge (amygdales), dents, langue, muqueuse buccale, épistaxis, otorrhée, rhinorrhée", ar: "الأنف والأذن والحنجرة والفم: اللوزتان، الأسنان، اللسان، مخاطية الفم، رعاف، سيلان الأذن والأنف" },
+  { k: "neuro", ex: 1, l: "Neurologique", fr: "🧠 Neurologique : conscience + Glasgow, orientation, langage, mémoire, syndrome méningé, nerfs crâniens, motricité, tonus, ROT, sensibilité, coordination, marche", ar: "الفحص العصبي: الوعي وGlasgow، التوجه، اللغة، الذاكرة، المتلازمة السحائية، الأعصاب القحفية، الحركة، التوتر العضلي، المنعكسات، الحس، التناسق، المشية" },
+  { k: "uro", ex: 1, l: "Appareil urinaire", fr: "🚽 Appareil urinaire : douleurs, troubles mictionnels, distension hypogastrique, contact lombaire (gros rein), globe vésical, diurèse", ar: "الجهاز البولي: الألم، اضطرابات التبول، انتفاخ أسفل البطن، الكلية الكبيرة، كرة المثانة، كمية البول" },
+  { k: "lymph", ex: 1, l: "Lympho-ganglionnaire / endocrinien", fr: "🧬 Lympho-ganglionnaire (ADP cervicales/axillaires/inguinales, splénomégalie) + Endocrinien (nodules thyroïdiens, goitre)", ar: "العقد اللمفاوية (عنقية، إبطية، إربية)، تضخم الطحال، العقيدات الدرقية، الدراق" },
+  { k: "loco", ex: 1, l: "Appareil locomoteur", fr: "🦴 Locomoteur : arthralgies, douleurs osseuses, névralgies, lombalgies, signe de Lasègue", ar: "الجهاز الحركي: آلام المفاصل والعظام، ألم عصبي، آلام الظهر، علامة Lasègue" },
+  { k: "gen", ex: 1, l: "Appareil génital", fr: "⚧ Appareil génital : constatations de l'examen (ou : normal / sauter)", ar: "الجهاز التناسلي: ما وُجد في الفحص (أو normal / تخطَّ)" },
+  { k: "para", l: "Examens paracliniques", fr: "🧪 Examens paracliniques : résultats (bilan biologique, radio, scanner, écho, ECG...) avec les valeurs si disponibles", ar: "الفحوصات التكميلية: النتائج (تحاليل، أشعة، سكانير، إيكو، ECG) مع القيم إن وُجدت" },
+  { k: "dx", l: "Diagnostic évoqué", fr: "🎯 Diagnostic évoqué (si vous en avez un, peut être sauté)", ar: "التشخيص الذي تفكر فيه (إن وُجد، يمكن تخطيه)" },
 ];
 
 const obsKey = (chatId, uid) => `obs:${chatId}:${uid}`;
@@ -5387,14 +5390,14 @@ function obsNextIdx(ans, from, skipEx = false) {
 
 function obsKb(s) {
   const q = OBS_Q[s.i];
-  const row1 = [{ text: "⏭ تخطي", callback_data: `obs:skip:${s.i}` }];
-  if (q.ex) row1.push({ text: "⏩ الباقي من الفحص normal", callback_data: `obs:norm:${s.i}` });
+  const row1 = [{ text: "⏭ Passer | تخطي", callback_data: `obs:skip:${s.i}` }];
+  if (q.ex) row1.push({ text: "⏩ Reste normal | الباقي normal", callback_data: `obs:norm:${s.i}` });
   return {
     inline_keyboard: [
       row1,
       [
-        { text: "✅ إنهاء وتوليد", callback_data: "obs:fin" },
-        { text: "❌ إلغاء", callback_data: "obs:cancel" },
+        { text: "✅ Générer | إنهاء وتوليد", callback_data: "obs:fin" },
+        { text: "❌ Annuler | إلغاء", callback_data: "obs:cancel" },
       ],
     ],
   };
@@ -5405,7 +5408,7 @@ async function obsAsk(env, chatId, s) {
   const list = obsList(s.ans);
   await tg(env, "sendMessage", {
     chat_id: chatId,
-    text: `${OBS_MARK} ${list.indexOf(q) + 1}/${list.length}\n\n${q.t}${q.ex ? OBS_EX : ""}`,
+    text: `${OBS_MARK} ${list.indexOf(q) + 1}/${list.length}\n\n${q.fr}\n\n${q.ar}${q.ex ? OBS_EX : ""}`,
     reply_markup: obsKb(s),
   });
 }
