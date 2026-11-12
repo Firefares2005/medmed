@@ -5609,7 +5609,89 @@ async function obsCallback(env, cb) {
     return void (await obsAdvance(env, chatId, uid, s, s.i, true));
   }
 }
+// ---------- PDF بخط اليد (ورقة بيضاء) ----------
+const OBS_HAND = [
+  { n: "Caveat", q: "Caveat:wght@500", s: 23 },
+  { n: "Reenie Beanie", q: "Reenie+Beanie", s: 27 },
+  { n: "Nothing You Could Do", q: "Nothing+You+Could+Do", s: 18 },
+  { n: "Covered By Your Grace", q: "Covered+By+Your+Grace", s: 20 },
+  { n: "La Belle Aurore", q: "La+Belle+Aurore", s: 21 },
+  { n: "Homemade Apple", q: "Homemade+Apple", s: 15 },
+];
 
+const obsPdfKb = (id) => ({
+  inline_keyboard: [
+    [{ text: "📄 تحويل إلى PDF", callback_data: `obs:pdf:${id}` }],
+    [
+      { text: "✍️ Caveat", callback_data: `obs:hw:${id}:0` },
+      { text: "✍️ Reenie Beanie", callback_data: `obs:hw:${id}:1` },
+    ],
+    [
+      { text: "✍️ Nothing You Could Do", callback_data: `obs:hw:${id}:2` },
+      { text: "✍️ Covered By Your Grace", callback_data: `obs:hw:${id}:3` },
+    ],
+    [
+      { text: "✍️ La Belle Aurore", callback_data: `obs:hw:${id}:4` },
+      { text: "✍️ Homemade Apple", callback_data: `obs:hw:${id}:5` },
+    ],
+  ],
+});
+
+function obsHandHtml(md, f) {
+  const rot = (a) => (Math.random() * 2 * a - a).toFixed(2);
+  const word = (w) =>
+    /^\s+$/.test(w)
+      ? w
+      : `<span class="w" style="transform:translateY(${rot(1.2)}px) rotate(${rot(1.6)}deg);opacity:${(0.88 + Math.random() * 0.12).toFixed(2)}">${escHtml(w)}</span>`;
+  const line = (t) => t.split(/(\s+)/).map(word).join("");
+
+  const body = String(md)
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((ln) => {
+      const t = ln.trim().replace(/\*\*/g, "");
+      if (!t) return `<div class="gap"></div>`;
+      let m;
+      if ((m = t.match(/^#\s+(.+)/))) return `<div class="h1">${line(m[1])}</div>`;
+      if ((m = t.match(/^##\s+(.+)/))) return `<div class="h2">${line(m[1])}</div>`;
+      if ((m = t.match(/^#{3,6}\s+(.+)/))) return `<div class="h3">${line(m[1])}</div>`;
+      if ((m = t.match(/^[-*•]\s+(.+)/))) return `<div class="li">${line("– " + m[1])}</div>`;
+      return `<div class="p">${line(t)}</div>`;
+    })
+    .join("\n");
+
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=${f.q}&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff}
+body{font-family:'${f.n}','Segoe Script','Comic Sans MS',cursive;font-size:${f.s}px;line-height:1.5;color:#1a2f8a}
+.w{display:inline-block;white-space:pre}
+.p,.li{margin:2px 0}
+.li{padding-inline-start:18px}
+.gap{height:8px}
+.h1{text-align:center;font-size:1.5em;margin:4px 0 10px;text-decoration:underline;text-decoration-thickness:1.5px}
+.h2{font-size:1.25em;margin:16px 0 4px;text-decoration:underline;text-decoration-thickness:1.5px;page-break-after:avoid}
+.h3{font-size:1.1em;margin:10px 0 2px;page-break-after:avoid}
+</style></head><body>${body}</body></html>`;
+}
+
+async function obsHandPdf(env, html) {
+  const browser = await puppeteer.launch(env.BROWSER);
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready).catch(() => {});
+    await new Promise((r) => setTimeout(r, 400));
+    return await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: { top: "16mm", right: "14mm", bottom: "16mm", left: "14mm" },
+    });
+  } finally {
+    await browser.close();
+  }
+}
 
 // ================== /start و /help ==================
 const START_TEXT =
