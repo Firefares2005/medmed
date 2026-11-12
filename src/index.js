@@ -5630,6 +5630,7 @@ const START_TEXT =
   "/qbank ← بنك الأسئلة (كلية ← سنة ← مادة ← درس)، و/qbank كلمة للبحث\n\n" +
   "🧑‍⚕️ تطبيق سريري\n" +
   "/patient ← مريض افتراضي تسأله، ثم /diag تشخيصك وخطتك للتقييم\n" +
+  "/observation ← أسئلة سؤالاً سؤالاً ثم observation كاملة + PDF (مرة يومياً)\n" +
   "/ecos موضوع ← حالة ECOS بصورة محقَّق منها (أضف sans image لبدون صورة)\n" +
   "/thorax موضوع ← télé-thorax مع شرح (أضف ar للعربية)\n\n" +
   "🖼 دروس الصور\n" +
@@ -5672,6 +5673,18 @@ async function handle(env, msg) {
       try {
         if (await lessonCapture(env, msg)) return;
       } catch {}
+    }
+
+        // 1.5) إجابة سؤال من جلسة /observation
+    if (raw && msg.from?.id) {
+      const rtx = msg.reply_to_message;
+      const toPt = String(rtx?.text || "").startsWith(PT_MARK);
+      const toObs = String(rtx?.text || "").startsWith(OBS_MARK);
+      if (!toPt && (isPrivate || toObs)) {
+        try {
+          if (await obsMaybeAnswer(env, msg, raw)) return;
+        } catch {}
+      }
     }
 
     // 2) الرد على المريض الافتراضي
@@ -5752,6 +5765,7 @@ async function handle(env, msg) {
   if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
   if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
   if (cmd === "/patient") return void (await startPatient(env, msg, args, reply));
+  if (cmd === "/observation" || cmd === "/obs") return void (await doObservation(env, msg, args, reply));
   if (cmd === "/diag") return void (await endPatient(env, msg, args, reply));
   if (cmd === "/song") return void (await doSong(env, msg, args, reply));
   if (cmd === "/addlesson") return void (await doAddLesson(env, msg, args, reply));
