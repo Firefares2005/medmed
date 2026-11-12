@@ -5332,6 +5332,282 @@ async function fileMenuCallback(env, cb) {
   });
 }
 
+// ================== /observation : مقابلة سؤال بسؤال ثم observation كاملة ==================
+const OBS_MARK = "📝 Observation";
+const OBS_TTL = 60 * 60 * 3;
+const OBS_EX = "\n\n↳ اكتب normal إن كان الفحص طبيعياً، أو اذكر الموجودات (+/-)";
+
+const isFemaleObs = (a) =>
+  /\b(mme|madame|femme|female|f[ée]minin)\b|امرأة|امراة|أنثى|انثى|سيدة|فتاة|بنت/i.test(`${a.id || ""} ${a.civil || ""}`);
+
+// ex: سؤال فحص سريري (يظهر له زر «الباقي normal»)
+const OBS_Q = [
+  { k: "id", l: "Identité", t: "👤 التعريف: الاسم واللقب، السن، الجنس، تاريخ ومكان الازدياد" },
+  { k: "civil", l: "État civil / profession / origine", t: "🏠 État civil (أعزب/متزوج/مطلق...، عدد الأولاد الأحياء)، المهنة، الولاية الأصلية وعنوان الإقامة" },
+  { k: "adm", l: "Admission", t: "🏥 الدخول: المصلحة (Service du Dr)، القاعة والسرير، تاريخ الدخول، والتشخيص أو الأعراض سبب الدخول" },
+  { k: "vacc", l: "Vaccination", t: "💉 Vaccination: BCG, DT, coqueluche, polio, HBS, rougeole... تامة؟ و les rappels؟" },
+  { k: "femme", l: "Chez la femme", when: isFemaleObs, t: "🚺 عند المرأة: ménarche، régularité du cycle، contraception، nombre de grossesses (voie basse/césarienne)، ménopause (السن والأعراض)" },
+  { k: "med", l: "Prise médicamenteuse", t: "💊 Prise médicamenteuse chronique: الأدوية (DCI) والجرعة (posologie). (circoncision عند الطفل إن لزم)" },
+  { k: "epi", l: "Épidémiologie / habitat", t: "🌍 Épidémio: notion de contage، séjour أو سفر في zone endémique، habitat rural/urbain، présence de chat ou chien" },
+  { k: "atcd_med", l: "Antécédents médicaux", t: "🩺 Antécédents médicaux: HTA، diabète، asthme، allergies، IDM... مع العلاج والمتابعة (أو: لا شيء)" },
+  { k: "atcd_chir", l: "Antécédents chirurgicaux", t: "🔪 Antécédents chirurgicaux: interventions، fractures، traumatismes، hospitalisations antérieures (أو: لا شيء)" },
+  { k: "atcd_fam", l: "Antécédents familiaux", t: "👨‍👩‍👧 Antécédents familiaux: الوالدان أحياء/متوفون وأمراضهم، maladies héréditaires (drépanocytose، diabète، HTA، cancer، épilepsie...)، mariage consanguin، atopie" },
+  { k: "vie", l: "Conditions de vie", t: "🏘 Conditions de vie: type d'habitation (bien/mal équipée)، eau/électricité، revenu mensuel، عدد الأشخاص وعدد الغرف، niveau intellectuel، sportif أم لا" },
+  { k: "tox", l: "Habitudes toxiques / alimentation", t: "🚬 Habitudes toxiques: tabac (paquets/années)، alcool، drogues، café/thé، médicaments (laxatifs، sédatifs)، régime alimentaire" },
+  { k: "rel", l: "Relations avec l'entourage", t: "🤝 Relations avec l'entourage: العائلة، الزوج/ة، الأولاد، العمل، profession stressante؟ (يمكن تخطيه)" },
+  { k: "hdm1", l: "Histoire de la maladie (début)", t: "📅 Histoire de la maladie (1/2): تاريخ بداية الأعراض، mode de début (brutal/progressif)، signes fonctionnels (siège، type، intensité، facteurs déclenchants/calmants/aggravants)" },
+  { k: "hdm2", l: "Histoire de la maladie (évolution)", t: "📅 Histoire de la maladie (2/2): première consultation (من؟)، examens demandés، traitement prescrit، évolution، orientation إلى مصلحتكم، حالة المريض عند الدخول" },
+  { k: "eg", ex: 1, l: "Examen général", t: "🔎 Examen général: état général (bon/mauvais)، conscient/coopérant، orientation temps/espace، TA، FR، FC، T°، taille، poids، BMI" },
+  { k: "resp", ex: 1, l: "Appareil respiratoire", t: "🫁 Appareil respiratoire: signes fonctionnels (dyspnée، douleur thoracique، toux، expectoration، hémoptysie)، inspection، palpation (vibrations vocales)، percussion، auscultation" },
+  { k: "cv", ex: 1, l: "Appareil cardio-vasculaire", t: "❤️ Cardio-vasculaire: signes fonctionnels (dyspnée، douleurs précordiales، palpitations، syncopes)، inspection، palpation (choc de pointe، pouls)، auscultation (B1/B2، souffle)، TA des 2 membres" },
+  { k: "dig", ex: 1, l: "Appareil digestif", t: "🍽 Appareil digestif: signes fonctionnels (anorexie، dysphagie، vomissements، diarrhée، constipation، douleurs، hémorragies digestives)، inspection، palpation، percussion، auscultation، toucher rectal" },
+  { k: "cut", ex: 1, l: "Cutanéo-muqueux", t: "🧴 Cutanéo-muqueux: coloration (pâleur، cyanose، ictère)، éruption، prurit، hémorragies، état d'hydratation" },
+  { k: "orl", ex: 1, l: "ORL / bouche", t: "👄 ORL: gorge (amygdales)، dents، langue، muqueuse buccale، épistaxis، otorrhée، rhinorrhée" },
+  { k: "neuro", ex: 1, l: "Neurologique", t: "🧠 Neurologique: conscience + Glasgow، orientation، langage، mémoire، syndrome méningé، nerfs crâniens، motricité، tonus، ROT، sensibilité، coordination، marche" },
+  { k: "uro", ex: 1, l: "Appareil urinaire", t: "🚽 Appareil urinaire: douleurs، troubles mictionnels، distension hypogastrique، contact lombaire (gros rein)، globe vésical، diurèse" },
+  { k: "lymph", ex: 1, l: "Lympho-ganglionnaire / endocrinien", t: "🧬 Lympho-ganglionnaire (ADP cervicales/axillaires/inguinales، splénomégalie) + Endocrinien (nodules thyroïdiens، goitre)" },
+  { k: "loco", ex: 1, l: "Appareil locomoteur", t: "🦴 Locomoteur: arthralgies، douleurs osseuses، névralgies، lombalgies، Lasègue" },
+  { k: "gen", ex: 1, l: "Appareil génital", t: "⚧ Appareil génital: ما وُجد في الفحص (أو normal / تخطَّ)" },
+  { k: "para", l: "Examens paracliniques", t: "🧪 Examens paracliniques: النتائج (bilan biologique، radio، scanner، écho، ECG...) بالقيم إن وُجدت" },
+  { k: "dx", l: "Diagnostic évoqué", t: "🎯 التشخيص الذي تفكر فيه (إن وُجد، يمكن تخطيه)" },
+];
+
+const obsKey = (chatId, uid) => `obs:${chatId}:${uid}`;
+const obsList = (ans) => OBS_Q.filter((q) => !q.when || q.when(ans));
+
+function obsNextIdx(ans, from, skipEx = false) {
+  for (let i = from; i < OBS_Q.length; i++) {
+    const q = OBS_Q[i];
+    if (q.when && !q.when(ans)) continue;
+    if (skipEx && q.ex) continue;
+    return i;
+  }
+  return -1;
+}
+
+function obsKb(s) {
+  const q = OBS_Q[s.i];
+  const row1 = [{ text: "⏭ تخطي", callback_data: `obs:skip:${s.i}` }];
+  if (q.ex) row1.push({ text: "⏩ الباقي من الفحص normal", callback_data: `obs:norm:${s.i}` });
+  return {
+    inline_keyboard: [
+      row1,
+      [
+        { text: "✅ إنهاء وتوليد", callback_data: "obs:fin" },
+        { text: "❌ إلغاء", callback_data: "obs:cancel" },
+      ],
+    ],
+  };
+}
+
+async function obsAsk(env, chatId, s) {
+  const q = OBS_Q[s.i];
+  const list = obsList(s.ans);
+  await tg(env, "sendMessage", {
+    chat_id: chatId,
+    text: `${OBS_MARK} ${list.indexOf(q) + 1}/${list.length}\n\n${q.t}${q.ex ? OBS_EX : ""}`,
+    reply_markup: obsKb(s),
+  });
+}
+
+// حد يومي: مرة واحدة (المالك والمشترك بلا حدود). consume=true يحتسب المحاولة
+async function obsQuota(env, uid, consume) {
+  const limit = LIMITS.observation;
+  if (!uid || isOwnerId(uid) || limit == null) return true;
+  if (await subUntil(env, uid)) return true;
+  const day = new Date().toISOString().slice(0, 10);
+  const k = `lim:${uid}:observation:${day}`;
+  const used = parseInt((await env.CASES.get(k).catch(() => null)) || "0", 10) || 0;
+  if (used >= limit) return false;
+  if (consume) await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+  return true;
+}
+
+const obsPaywall = (env, chatId) =>
+  tg(env, "sendMessage", {
+    chat_id: chatId,
+    text:
+      `🚫 استعملت الـ observation اليوم (${LIMITS.observation}/${LIMITS.observation}). يتجدد غداً.\n\n` +
+      `💳 أو اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً بلا حدود.`,
+    reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }]] },
+  });
+
+async function doObservation(env, msg, args, reply) {
+  const uid = msg.from?.id;
+  if (!uid) return;
+  const key = obsKey(msg.chat.id, uid);
+  if (/^(stop|cancel|end|إلغاء|الغاء)$/i.test(args.trim())) {
+    await env.CASES.delete(key).catch(() => {});
+    return void (await reply("🛑 أُلغيت جلسة الـ observation."));
+  }
+  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, msg.chat.id));
+
+  const s = { i: 0, ans: {} };
+  await env.CASES.put(key, JSON.stringify(s), { expirationTtl: OBS_TTL });
+  await reply(
+    "📝 سنبني observation كاملة معاً.\n" +
+      "أجب عن كل سؤال برسالة (في المجموعات: رد على رسالة السؤال).\n" +
+      "يمكنك الكتابة بالعربية أو الفرنسية، وتخطي ما لا تعرفه. لن أخترع أي معلومة عن المريض."
+  );
+  await obsAsk(env, msg.chat.id, s);
+}
+
+// تُستدعى لكل نص عادي؛ ترجع true إن كان إجابة لجلسة نشطة
+async function obsMaybeAnswer(env, msg, text) {
+  const key = obsKey(msg.chat.id, msg.from.id);
+  const raw = await env.CASES.get(key);
+  if (!raw) return false;
+  const s = JSON.parse(raw);
+  s.ans[OBS_Q[s.i].k] = trunc(text, 700);
+  await obsAdvance(env, msg.chat.id, msg.from.id, s, s.i + 1);
+  return true;
+}
+
+async function obsAdvance(env, chatId, uid, s, from, skipEx = false) {
+  const n = obsNextIdx(s.ans, from, skipEx);
+  if (n < 0) {
+    await env.CASES.put(obsKey(chatId, uid), JSON.stringify(s), { expirationTtl: OBS_TTL });
+    await tg(env, "sendMessage", { chat_id: chatId, text: "✅ انتهت الأسئلة، جاري كتابة الـ observation..." });
+    return void (await obsGenerate(env, chatId, uid, s));
+  }
+  s.i = n;
+  await env.CASES.put(obsKey(chatId, uid), JSON.stringify(s), { expirationTtl: OBS_TTL });
+  await obsAsk(env, chatId, s);
+}
+
+function obsPrompt(data, missing) {
+  return `Tu es professeur de sémiologie médicale (faculté de médecine, Algérie). Rédige l'OBSERVATION MÉDICALE complète d'un patient, pour un étudiant externe, à partir UNIQUEMENT des réponses ci-dessous (saisies par l'étudiant, en arabe, français ou mélange).
+
+RÈGLES STRICTES:
+- Écris en français médical correct, au style des observations hospitalières algériennes. Traduis les réponses en termes médicaux précis.
+- N'invente AUCUNE donnée du patient (âge, valeur, antécédent, résultat, traitement, date). Une donnée absente est omise ou notée "non précisé". Les rubriques non renseignées sont regroupées en une seule ligne "Non exploré: ..." à la fin de l'examen clinique.
+- Si la réponse d'un appareil est "normal": rédige l'examen normal classique de cet appareil (sémiologie standard), en séparant signes fonctionnels et signes physiques (inspection, palpation, percussion, auscultation) quand c'est pertinent. Exemples: thorax normal, vibrations vocales présentes, murmure vésiculaire bien audible, pas de râles; B1 B2 bien perçus, pas de souffle; abdomen souple, indolore, foie non palpable.
+- Pour les signes positifs donnés par l'étudiant: les décrire avec la sémiologie exacte (siège, type, caractères), sans rien ajouter.
+- Aucune dose ni valeur biologique qui ne soit pas dans les réponses.
+
+STRUCTURE À SUIVRE (dans cet ordre; n'écris que les parties pour lesquelles il y a des données):
+# Observation médicale
+## En-tête  (liste: Service, Nom et prénom, âge, état civil, profession, adresse, date d'entrée, diagnostic)
+## Sommaire de l'observation  (un paragraphe: "Il s'agit de Mr/Mme ..., âgé(e) de ... ans, état civil ..., originaire de ... et demeurant à ..., exerçant la profession de ..., admis(e) dans notre service de ... le ... pour ...")
+## Enquête sociale  (vaccination, chez la femme, prise médicamenteuse, épidémiologie, habitat)
+## Antécédents personnels  (### Médicaux, ### Chirurgicaux)
+## Antécédents familiaux
+## Conditions de vie
+## Habitudes toxiques de vie
+## Relations avec l'entourage
+## Histoire de la maladie  (paragraphe narratif chronologique: début, signes fonctionnels, première consultation, examens, traitement, évolution, orientation, état à l'entrée)
+## Examen clinique
+### I. Examen de l'état général
+### II. Examen de l'appareil respiratoire
+### III. Examen cardio-vasculaire
+### IV. Examen cutanéo-muqueux
+### V. Examen ORL
+### VI. Examen de l'appareil digestif
+### VII. Examen neurologique
+### VIII. Appareil locomoteur
+### IX. Appareil génital
+### X. Examen de l'appareil urinaire
+### XI. Examen lympho-ganglionnaire
+### XII. Examen endocrinien
+## Examens paracliniques
+## Conclusion  (un paragraphe: "Il s'agit de ... âgé(e) de ..., admis(e) dans notre service pour ... (uniquement les signes positifs recueillis), d'où des examens paracliniques ont été demandés et ont révélé ... L'ensemble de cette symptomatologie, l'examen clinique et paracliniques nous amènent à évoquer le diagnostic de ...")
+## Hypothèses diagnostiques  (diagnostic le plus probable avec 2 à 4 arguments tirés des données, puis 2 diagnostics différentiels avec le critère qui les distingue; puis une ligne "Examens complémentaires suggérés:" avec 3 à 5 examens utiles. Ces hypothèses sont des propositions pédagogiques à valider par l'enseignant)
+
+FORMAT (sera converti en PDF): lignes "# ", "## ", "### " pour les titres; "- " pour les listes; phrases simples. Pas de gras, pas d'astérisques, pas d'émojis, pas de tableaux.
+
+RÉPONSES DE L'ÉTUDIANT:
+${data}
+${missing ? `\nRUBRIQUES NON RENSEIGNÉES: ${missing}\n` : ""}`;
+}
+
+async function obsGenerate(env, chatId, uid, s) {
+  const answered = OBS_Q.filter((q) => s.ans[q.k]);
+  if (answered.length < 3) {
+    return void (await tg(env, "sendMessage", { chat_id: chatId, text: "⚠️ أجب عن 3 أسئلة على الأقل قبل التوليد." }));
+  }
+  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, chatId));
+
+  const wait = await tg(env, "sendMessage", { chat_id: chatId, text: "🩺 جاري كتابة الـ observation (قد تستغرق نصف دقيقة)..." });
+  const waitId = wait?.result?.message_id;
+  try {
+    const data = answered.map((q) => `[${q.l}] ${s.ans[q.k]}`).join("\n");
+    const missing = obsList(s.ans).filter((q) => !s.ans[q.k]).map((q) => q.l).join(", ");
+    const md = await askGroq(env, TEXT_SYSTEM, obsPrompt(data, missing), 6000, false, 50000, {
+      temperature: 0.3,
+      effort: "low",
+    });
+
+    const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+    await env.CASES.put(`obsr:${id}`, md, { expirationTtl: 60 * 60 * 24 * 7 });
+    await obsQuota(env, uid, true); // نحتسب المحاولة بعد النجاح فقط
+    await env.CASES.delete(obsKey(chatId, uid)).catch(() => {});
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    const parts = splitMessage(notesToText(md));
+    for (let i = 0; i < parts.length; i++) {
+      await tg(env, "sendMessage", {
+        chat_id: chatId,
+        text: parts[i],
+        ...(i === parts.length - 1
+          ? { reply_markup: { inline_keyboard: [[{ text: "📄 تحويل إلى PDF", callback_data: `obs:pdf:${id}` }]] } }
+          : {}),
+      });
+    }
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}\nأجوبتك محفوظة، اضغط ✅ إنهاء وتوليد على آخر سؤال للمحاولة من جديد.`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await tg(env, "sendMessage", { chat_id: chatId, text: err });
+  }
+}
+
+async function obsCallback(env, cb) {
+  const chatId = cb.message.chat.id;
+  const uid = cb.from.id;
+  const parts = String(cb.data).split(":");
+  const act = parts[1];
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  if (act === "pdf") {
+    const md = await env.CASES.get(`obsr:${parts[2]}`);
+    if (!md) return void (await ack("انتهت صلاحية الـ observation، أنشئ واحدة جديدة", true));
+    await ack("⏳ جاري إنشاء الـ PDF...");
+    try {
+      const bytes = await buildExplainPdf(md, "Observation médicale", "Observation");
+      await sendPdf(env, chatId, bytes, "observation.pdf", "📄 Observation médicale", cb.message.message_id);
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `❌ تعذر إنشاء الـ PDF: ${trunc(e.message, 200)}` });
+    }
+    return;
+  }
+
+  const raw = await env.CASES.get(obsKey(chatId, uid));
+  if (!raw) return void (await ack("لا توجد جلسة نشطة لك. اكتب /observation", true));
+  const s = JSON.parse(raw);
+
+  if (act === "cancel") {
+    await env.CASES.delete(obsKey(chatId, uid)).catch(() => {});
+    await ack("أُلغيت");
+    return void (await tg(env, "sendMessage", { chat_id: chatId, text: "🛑 أُلغيت جلسة الـ observation." }));
+  }
+  if (act === "fin") {
+    await ack("⏳");
+    return void (await obsGenerate(env, chatId, uid, s));
+  }
+
+  // skip / norm: تأكد أن الزر يخص السؤال الحالي (لا أزرار قديمة)
+  if (Number(parts[2]) !== s.i) return void (await ack("هذا سؤال قديم، أجب عن السؤال الأخير", true));
+  await ack();
+  if (act === "skip") return void (await obsAdvance(env, chatId, uid, s, s.i + 1));
+  if (act === "norm") {
+    OBS_Q.forEach((q, idx) => {
+      if (q.ex && idx >= s.i && (!q.when || q.when(s.ans)) && !s.ans[q.k]) s.ans[q.k] = "normal";
+    });
+    return void (await obsAdvance(env, chatId, uid, s, s.i, true));
+  }
+}
+
+
 // ================== /start و /help ==================
 const START_TEXT =
   "👋 أهلاً! أنا بوت مساعد دراسة الطب.\n\n" +
