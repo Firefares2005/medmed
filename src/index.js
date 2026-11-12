@@ -1,5 +1,6 @@
 import { extractText, getDocumentProxy } from "unpdf";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
 import puppeteer from "@cloudflare/puppeteer";
 import { unzipSync, strFromU8 } from "fflate";
 import { agentCommand, agentCallback } from "./agent.js";
@@ -5599,22 +5600,6 @@ async function obsCallback(env, cb) {
     return;
   }
 
-  if (act === "hw") {
-    const f = OBS_HAND[Number(parts[3])];
-    const md = await env.CASES.get(`obsr:${parts[2]}`);
-    if (!md || !f) return void (await ack("انتهت صلاحية الـ observation، أنشئ واحدة جديدة", true));
-    await ack(`⏳ جاري الكتابة بخط ${f.n}...`);
-    try {
-      const pdf = await Promise.race([
-        obsHandPdf(env, obsHandHtml(md, f)),
-        new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، أعد المحاولة")), 30000)),
-      ]);
-      await sendPdf(env, chatId, pdf, `observation-${slugOf(f.n)}.pdf`, `✍️ Observation (${f.n})`, cb.message.message_id);
-    } catch (e) {
-      await tg(env, "sendMessage", { chat_id: chatId, text: `❌ تعذر إنشاء الـ PDF: ${trunc(e.message, 200)}` });
-    }
-    return;
-  }
 
   const raw = await env.CASES.get(obsKey(chatId, uid));
   if (!raw) return void (await ack("لا توجد جلسة نشطة لك. اكتب /observation", true));
@@ -5642,13 +5627,14 @@ async function obsCallback(env, cb) {
   }
 }
 // ---------- PDF بخط اليد (ورقة بيضاء) ----------
+const GF = "https://raw.githubusercontent.com/google/fonts/main/ofl/";
 const OBS_HAND = [
-  { n: "Caveat", q: "Caveat:wght@500", s: 23 },
-  { n: "Reenie Beanie", q: "Reenie+Beanie", s: 27 },
-  { n: "Nothing You Could Do", q: "Nothing+You+Could+Do", s: 18 },
-  { n: "Covered By Your Grace", q: "Covered+By+Your+Grace", s: 20 },
-  { n: "La Belle Aurore", q: "La+Belle+Aurore", s: 21 },
-  { n: "Homemade Apple", q: "Homemade+Apple", s: 15 },
+  { n: "Caveat", s: 17, u: [GF + "caveat/Caveat%5Bwght%5D.ttf"] },
+  { n: "Reenie Beanie", s: 20, u: [GF + "reeniebeanie/ReenieBeanie.ttf"] },
+  { n: "Nothing You Could Do", s: 13, u: [GF + "nothingyoucoulddo/NothingYouCouldDo.ttf", GF + "nothingyoucoulddo/NothingYouCouldDo-Regular.ttf"] },
+  { n: "Covered By Your Grace", s: 15, u: [GF + "coveredbyyourgrace/CoveredByYourGrace.ttf", GF + "coveredbyyourgrace/CoveredByYourGrace-Regular.ttf"] },
+  { n: "La Belle Aurore", s: 15, u: [GF + "labelleaurore/LaBelleAurore.ttf", GF + "labelleaurore/LaBelleAurore-Regular.ttf"] },
+  { n: "Homemade Apple", s: 11, u: [GF + "homemadeapple/HomemadeApple-Regular.ttf", GF + "homemadeapple/HomemadeApple.ttf"] },
 ];
 
 const obsPdfKb = (id) => ({
@@ -5669,60 +5655,114 @@ const obsPdfKb = (id) => ({
   ],
 });
 
-function obsHandHtml(md, f) {
-  const rot = (a) => (Math.random() * 2 * a - a).toFixed(2);
-  const word = (w) =>
-    /^\s+$/.test(w)
-      ? w
-      : `<span class="w" style="transform:translateY(${rot(1.2)}px) rotate(${rot(1.6)}deg);opacity:${(0.88 + Math.random() * 0.12).toFixed(2)}">${escHtml(w)}</span>`;
-  const line = (t) => t.split(/(\s+)/).map(word).join("");
-
-  const body = String(md)
-    .replace(/\r/g, "")
-    .split("\n")
-    .map((ln) => {
-      const t = ln.trim().replace(/\*\*/g, "");
-      if (!t) return `<div class="gap"></div>`;
-      let m;
-      if ((m = t.match(/^#\s+(.+)/))) return `<div class="h1">${line(m[1])}</div>`;
-      if ((m = t.match(/^##\s+(.+)/))) return `<div class="h2">${line(m[1])}</div>`;
-      if ((m = t.match(/^#{3,6}\s+(.+)/))) return `<div class="h3">${line(m[1])}</div>`;
-      if ((m = t.match(/^[-*•]\s+(.+)/))) return `<div class="li">${line("– " + m[1])}</div>`;
-      return `<div class="p">${line(t)}</div>`;
-    })
-    .join("\n");
-
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=${f.q}&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;background:#fff}
-body{font-family:'${f.n}','Segoe Script','Comic Sans MS',cursive;font-size:${f.s}px;line-height:1.5;color:#1a2f8a}
-.w{display:inline-block;white-space:pre}
-.p,.li{margin:2px 0}
-.li{padding-inline-start:18px}
-.gap{height:8px}
-.h1{text-align:center;font-size:1.5em;margin:4px 0 10px;text-decoration:underline;text-decoration-thickness:1.5px}
-.h2{font-size:1.25em;margin:16px 0 4px;text-decoration:underline;text-decoration-thickness:1.5px;page-break-after:avoid}
-.h3{font-size:1.1em;margin:10px 0 2px;page-break-after:avoid}
-</style></head><body>${body}</body></html>`;
+// تحميل ملف الخط مرة واحدة ثم تخزينه في KV
+async function obsFont(env, f) {
+  const key = `font:${slugOf(f.n)}`;
+  try {
+    const c = await env.CASES.get(key, "arrayBuffer");
+    if (c) return new Uint8Array(c);
+  } catch {}
+  let last = 0;
+  for (const u of f.u) {
+    const r = await fetchT(u, {}, 15000).catch(() => null);
+    if (r?.ok) {
+      const buf = new Uint8Array(await r.arrayBuffer());
+      try {
+        await env.CASES.put(key, buf, { expirationTtl: 60 * 60 * 24 * 30 });
+      } catch {}
+      return buf;
+    }
+    last = r?.status || 0;
+  }
+  throw new Error(`تعذر تحميل الخط ${f.n} (${last})`);
 }
 
-async function obsHandPdf(env, html) {
-  const browser = await puppeteer.launch(env.BROWSER);
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
-    await page.evaluate(() => document.fonts.ready).catch(() => {});
-    await new Promise((r) => setTimeout(r, 400));
-    return await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: "16mm", right: "14mm", bottom: "16mm", left: "14mm" },
-    });
-  } finally {
-    await browser.close();
+// رسم الـ observation بخط اليد على ورقة بيضاء، بدون متصفح
+async function obsHandPdf(md, fontBytes, size) {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const font = await pdf.embedFont(fontBytes, { subset: true });
+  const W = 595, H = 842, M = 44, TW = W - 2 * M;
+  const INK = rgb(0.1, 0.18, 0.54);
+  const rr = (a) => Math.random() * 2 * a - a;
+  const clean = (s) =>
+    pdfClean(s)
+      .replace(/[’‘]/g, "'")
+      .replace(/[–—]/g, "-")
+      .replace(/œ/g, "oe")
+      .replace(/Œ/g, "Oe");
+
+  let page, y;
+  const newPage = () => {
+    page = pdf.addPage([W, H]);
+    y = H - M - size;
+  };
+  const ensure = (n) => {
+    if (y - n < M) newPage();
+  };
+  newPage();
+
+  const para = (text, { indent = 0, sz = size, center = false, under = false, before = 0 } = {}) => {
+    y -= before;
+    const words = clean(text).split(/\s+/).filter(Boolean);
+    const sp = font.widthOfTextAtSize(" ", sz);
+    const lines = [];
+    let cur = [], w = 0;
+    for (const wd of words) {
+      const ww = font.widthOfTextAtSize(wd, sz);
+      if (cur.length && w + sp + ww > TW - indent) {
+        lines.push({ a: cur, w });
+        cur = [];
+        w = 0;
+      }
+      w += (cur.length ? sp : 0) + ww;
+      cur.push({ t: wd, w: ww });
+    }
+    if (cur.length) lines.push({ a: cur, w });
+
+    for (const ln of lines) {
+      ensure(sz * 1.55);
+      let x = M + indent + (center ? (TW - indent - ln.w) / 2 : 0) + rr(1.5);
+      const base = y + rr(0.8);
+      for (const k of ln.a) {
+        page.drawText(k.t, {
+          x,
+          y: base + rr(1.3),
+          size: sz * (1 + rr(0.03)),
+          font,
+          color: INK,
+          rotate: degrees(rr(1.5)),
+          opacity: 0.88 + Math.random() * 0.12,
+        });
+        x += k.w + sp * (1 + rr(0.15));
+      }
+      if (under) {
+        page.drawLine({
+          start: { x: M + indent, y: base - 3 },
+          end: { x: M + indent + ln.w, y: base - 3 + rr(1) },
+          thickness: 0.8,
+          color: INK,
+          opacity: 0.8,
+        });
+      }
+      y -= sz * 1.55;
+    }
+  };
+
+  for (const ln of String(md).replace(/\r/g, "").split("\n")) {
+    const t = ln.trim();
+    if (!t) {
+      y -= size * 0.4;
+      continue;
+    }
+    let m;
+    if ((m = t.match(/^#\s+(.+)/))) para(m[1], { sz: size * 1.4, center: true, under: true, before: size * 0.2 });
+    else if ((m = t.match(/^##\s+(.+)/))) para(m[1], { sz: size * 1.2, under: true, before: size * 0.7 });
+    else if ((m = t.match(/^#{3,6}\s+(.+)/))) para(m[1], { sz: size * 1.1, before: size * 0.3 });
+    else if ((m = t.match(/^[-*•]\s+(.+)/))) para("- " + m[1], { indent: 12 });
+    else para(t);
   }
+  return await pdf.save();
 }
 
 // ================== /start و /help ==================
