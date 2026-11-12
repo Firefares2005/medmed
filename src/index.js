@@ -1732,6 +1732,8 @@ async function publishCase(env, chatId, plan, source, found, opts = {}) {
     `ecos:${id}`,
     JSON.stringify({
       answer: c.answer,
+      caseText: c.case,
+      qs: asArr(c.questions).slice(0, 5),
       findings: pick.v?.findings || "",
       credit: pick.credit || "",
       weak: !!weak,
@@ -1742,10 +1744,11 @@ async function publishCase(env, chatId, plan, source, found, opts = {}) {
     { expirationTtl: 60 * 60 * 24 * 7 }
   );
 
-  const qs = (c.questions || []).map((q, i) => `${i + 1}. ${trunc(q, 120)}`).join("\n");
-  const full = `📋 ECOS / QROC\n\n${c.case}${qs ? `\n\n❓ ${qs}` : ""}`;
+  const nq = asArr(c.questions).length;
+  const full = `📋 ECOS / QROC\n\n${c.case}\n\n❓ ${nq} أسئلة، اضغط الزر لتبدأ جلستك الخاصة.`;
   const keyboard = {
     inline_keyboard: [
+      [{ text: "🎯 ابدأ الأسئلة", callback_data: `esx:${id}` }],
       [
         { text: "✅ Réponse", callback_data: `ans:${id}` },
         { text: "🖼 صورة أخرى", callback_data: `img:${id}` },
@@ -1814,6 +1817,8 @@ async function publishTextCase(env, chatId, topic, source, opts = {}) {
     `ecos:${id}`,
     JSON.stringify({
       answer: c.answer,
+      caseText: c.case,
+      qs: asArr(c.questions).slice(0, 5),
       findings: "",
       credit: "",
       weak: false,
@@ -1826,10 +1831,11 @@ async function publishTextCase(env, chatId, topic, source, opts = {}) {
     { expirationTtl: 60 * 60 * 24 * 7 }
   );
 
-  const qs = (c.questions || []).map((q, i) => `${i + 1}. ${trunc(q, 140)}`).join("\n");
-  const full = `📋 ECOS / QROC${opts.plan ? "" : " — sans image"}\n\n${c.case}${qs ? `\n\n❓ ${qs}` : ""}`;
+  const nq = asArr(c.questions).length;
+  const full = `📋 ECOS / QROC${opts.plan ? "" : " — sans image"}\n\n${c.case}\n\n❓ ${nq} أسئلة، اضغط الزر لتبدأ جلستك الخاصة.`;
   const keyboard = {
     inline_keyboard: [
+      [{ text: "🎯 ابدأ الأسئلة", callback_data: `esx:${id}` }],
       [
         { text: "✅ Réponse", callback_data: `ans:${id}` },
         opts.plan
@@ -1914,6 +1920,195 @@ async function sendEcos(env, msg, args, reply) {
   }
 }
 
+
+// ================== جلسة ECOS: سؤال بسؤال (نص أو صوت) لكل شخص جلسته ==================
+const ES_MARK = "🎯 ECOS";
+const ES_TTL = 60 * 60 * 3;
+const esKey = (chatId, uid) => `es:${chatId}:${uid}`;
+const esSave = (env, chatId, s) =>
+  env.CASES.put(esKey(chatId, s.uid), JSON.stringify(s), { expirationTtl: ES_TTL });
+
+const esKb = (uid) => ({
+  inline_keyboard: [
+    [
+      { text: "⏭ تخطي", callback_data: `esk:skip:${uid}` },
+      { text: "✅ إنهاء وتقييم", callback_data: `esk:fin:${uid}` },
+    ],
+    [{ text: "❌ إلغاء", callback_data: `esk:cancel:${uid}` }],
+  ],
+});
+
+async function esAsk(env, chatId, s) {
+  const r = await tg(env, "sendMessage", {
+    chat_id: chatId,
+    text:
+      `${ES_MARK} — ${s.name} (${s.i + 1}/${s.qs.length})\n\n${s.qs[s.i]}\n\n` +
+      `✍️ اكتب إجابتك أو 🎤 سجّلها صوتاً (في المجموعات: رد على هذه الرسالة)`,
+    reply_markup: esKb(s.uid),
+    ...(s.caseMsg ? { reply_parameters: { message_id: s.caseMsg } } : {}),
+  });
+  s.qmsg = r?.result?.message_id || 0;
+}
+
+async function esNext(env, chatId, s) {
+  if (s.qmsg) {
+    await tg(env, "editMessageReplyMarkup", {
+      chat_id: chatId, message_id: s.qmsg, reply_markup: { inline_keyboard: [] },
+    }).catch(() => {});
+  }
+  if (s.i >= s.qs.length) return void (await esFinish(env, chatId, s));
+  await esAsk(env, chatId, s);
+  await esSave(env, chatId, s);
+}
+
+function esEvalPrompt(c, s) {
+  const qa = s.qs
+    .map((q, i) => `Q${i + 1}: ${q}\nRéponse de l'étudiant: ${s.a[i] || "(pas de réponse)"}`)
+    .join("\n\n");
+  return `Tu es examinateur d'ECOS. Évalue les réponses d'un étudiant à une station.
+CAS: ${c.caseText || ""}
+${c.findings ? `CONSTATATIONS D'IMAGERIE: ${c.findings}\n` : ""}
+RÉPONSE DE RÉFÉRENCE (la vérité): ${c.answer}
+
+${qa}
+
+Règles: compare chaque réponse à la référence uniquement; une réponse vide vaut 0; sois précis et bienveillant. Les réponses peuvent être en arabe, français ou mélange (transcription vocale possible, tolère les fautes de transcription).
+Écris les commentaires en arabe simple, en gardant les termes médicaux en français.
+Réponds UNIQUEMENT avec un objet JSON:
+{"items":[{"ok":"oui ou partiel ou non","comment":"ce qui est juste/manquant (max 200 car.)"}],"score":0,"tip":"un conseil en une phrase"}
+(un item par question, dans l'ordre; score = note sur 10)`;
+}
+
+async function esFinish(env, chatId, s) {
+  await env.CASES.delete(esKey(chatId, s.uid)).catch(() => {});
+  if (!s.a.some(Boolean)) {
+    return void (await tg(env, "sendMessage", { chat_id: chatId, text: `${s.name}: لم تجب عن أي سؤال، أُنهيت الجلسة.` }));
+  }
+  const wait = await tg(env, "sendMessage", { chat_id: chatId, text: `🧪 جاري تقييم ${s.name}...` });
+  const waitId = wait?.result?.message_id;
+  try {
+    const raw = await env.CASES.get(`ecos:${s.id}`);
+    if (!raw) throw new Error("انتهت صلاحية الحالة");
+    const c = JSON.parse(raw);
+    const out = await askGroq(env, TEXT_SYSTEM, esEvalPrompt(c, s), 2500, true, 30000, {
+      temperature: 0.2,
+      effort: "medium",
+    });
+    const e = parseJson(out);
+    if (!e) throw new Error("فشل التقييم");
+    const okMap = { oui: "✅", partiel: "🟡", non: "❌" };
+    const items = Array.isArray(e.items) ? e.items : [];
+
+    let txt = `🧪 نتيجة ${s.name}\n⭐ العلامة: ${Number(e.score) || 0}/10\n`;
+    s.qs.forEach((q, i) => {
+      const it = items[i] || {};
+      txt += `\n${okMap[it.ok] || "❔"} ${i + 1}. ${trunc(q, 120)}\n   ✍️ ${trunc(s.a[i] || "(بدون إجابة)", 200)}\n   💬 ${trunc(it.comment || "", 220)}\n`;
+    });
+    if (e.tip) txt += `\n💡 ${trunc(e.tip, 250)}`;
+    txt += `\n\n✅ الحل الصحيح (Réponse)\n\n${c.answer}`;
+    if (c.findings) txt += `\n\n📷 تحليل الصورة (آلي): ${c.findings}`;
+    if (c.weak) txt += `\n⚠️ تطابق الصورة مع التشخيص غير مؤكد تماماً.`;
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+    for (const part of splitMessage(txt)) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: part, ...(s.caseMsg ? { reply_parameters: { message_id: s.caseMsg } } : {}) });
+    }
+  } catch (err) {
+    const m = `❌ خطأ في التقييم: ${trunc(err.message, 200)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: m }).catch(() => {});
+    else await tg(env, "sendMessage", { chat_id: chatId, text: m });
+  }
+}
+
+// تُستدعى لكل رسالة غير أمر؛ ترجع true إن كانت إجابة لجلسة هذا الشخص
+async function esMaybeAnswer(env, msg) {
+  const uid = msg.from?.id;
+  if (!uid) return false;
+  const raw = await env.CASES.get(esKey(msg.chat.id, uid));
+  if (!raw) return false;
+  const s = JSON.parse(raw);
+  // في المجموعات: يجب الرد على رسالة السؤال الخاصة به
+  if (msg.chat.type !== "private" && msg.reply_to_message?.message_id !== s.qmsg) return false;
+
+  let text = (msg.text || "").trim();
+  const a = audioOf(msg);
+  if (!text && a) {
+    try {
+      text = await getAudioText(env, a, "");
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id,
+        text: `🎤 ${trunc(text, 600)}`,
+        reply_parameters: { message_id: msg.message_id },
+      });
+    } catch (e) {
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id,
+        text: `❌ تعذر تفريغ الصوت: ${trunc(e.message, 150)}\nأعد التسجيل أو اكتب إجابتك.`,
+        reply_parameters: { message_id: msg.message_id },
+      });
+      return true;
+    }
+  }
+  if (!text) return false;
+
+  s.a[s.i] = trunc(text, 800);
+  s.i++;
+  await esNext(env, msg.chat.id, s);
+  return true;
+}
+
+async function esCallback(env, cb) {
+  const chatId = cb.message.chat.id;
+  const parts = String(cb.data).split(":");
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  if (parts[0] === "esx") {
+    const id = parts[1];
+    const raw = await env.CASES.get(`ecos:${id}`);
+    if (!raw) return void (await ack("انتهت صلاحية الحالة", true));
+    const c = JSON.parse(raw);
+    if (!c.qs?.length) return void (await ack("هذه حالة قديمة، أنشئ حالة جديدة بـ /ecos", true));
+    await ack();
+    const s = {
+      id, uid: cb.from.id, name: cb.from.first_name || "Student",
+      i: 0, a: [], qs: c.qs, caseMsg: cb.message.message_id, qmsg: 0,
+    };
+    await esAsk(env, chatId, s);
+    return void (await esSave(env, chatId, s));
+  }
+
+  // esk:<act>:<uid>
+  const act = parts[1];
+  if (String(cb.from.id) !== parts[2]) {
+    return void (await ack("🔒 هذه جلسة شخص آخر. اضغط 🎯 ابدأ الأسئلة لتبدأ جلستك", true));
+  }
+  const raw = await env.CASES.get(esKey(chatId, cb.from.id));
+  if (!raw) return void (await ack("انتهت الجلسة", true));
+  const s = JSON.parse(raw);
+
+  if (act === "cancel") {
+    await env.CASES.delete(esKey(chatId, s.uid)).catch(() => {});
+    await ack("أُلغيت");
+    return void (await tg(env, "editMessageReplyMarkup", {
+      chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] },
+    }).catch(() => {}));
+  }
+  if (act === "fin") {
+    await ack("⏳");
+    s.i = s.qs.length;
+    return void (await esNext(env, chatId, s));
+  }
+  if (act === "skip") {
+    await ack();
+    s.a[s.i] = "";
+    s.i++;
+    return void (await esNext(env, chatId, s));
+  }
+  await ack();
+}
+
+
 async function handleCallback(env, cb) {
   const data = cb.data || "";
   const chatId = cb.message?.chat?.id;
@@ -1926,6 +2121,7 @@ async function handleCallback(env, cb) {
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));   if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
   if (data.startsWith("obs:")) return void (await obsCallback(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
+  if (data.startsWith("esx:") || data.startsWith("esk:")) return void (await esCallback(env, cb));
   if (data.startsWith("lsm:") || data.startsWith("lso:") || data.startsWith("lsn:")) {
     return void (await lessonCallback(env, cb));
   }
@@ -5853,6 +6049,13 @@ async function handle(env, msg) {
   const isPrivate = msg.chat.type === "private";
 
   if (!raw.startsWith("/")) {
+    // 0) إجابة سؤال من جلسة ECOS (نص أو صوت)
+    if (msg.from?.id && (raw || audioOf(msg))) {
+      try {
+        if (await esMaybeAnswer(env, msg)) return;
+      } catch {}
+    }
+
     // 1) صور جلسة /addlesson
     if (Array.isArray(msg.photo) && msg.photo.length) {
       try {
