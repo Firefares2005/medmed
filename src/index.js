@@ -5590,7 +5590,7 @@ async function obsCallback(env, cb) {
     await ack(`⏳ جاري الكتابة بخط ${f.n}...`);
     try {
       const pdf = await Promise.race([
-        obsHandPdf(env, obsHandHtml(md, f)),
+        (async () => obsHandPdf(md, await obsFont(env, f), f.s))(),
         new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، أعد المحاولة")), 30000)),
       ]);
       await sendPdf(env, chatId, pdf, `observation-${slugOf(f.n)}.pdf`, `✍️ Observation (${f.n})`, cb.message.message_id);
