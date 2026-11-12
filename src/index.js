@@ -1922,8 +1922,8 @@ async function handleCallback(env, cb) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
     return void (await sendPayLink(env, chatId, cb.from.id, cb.message.message_id));
   }
-  if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));
-  if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
+  if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));   if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
+  if (data.startsWith("obs:")) return void (await obsCallback(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
   if (data.startsWith("lsm:") || data.startsWith("lso:") || data.startsWith("lsn:")) {
     return void (await lessonCallback(env, cb));
