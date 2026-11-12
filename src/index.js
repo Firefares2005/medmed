@@ -5551,9 +5551,7 @@ async function obsGenerate(env, chatId, uid, s) {
       await tg(env, "sendMessage", {
         chat_id: chatId,
         text: parts[i],
-        ...(i === parts.length - 1
-          ? { reply_markup: { inline_keyboard: [[{ text: "📄 تحويل إلى PDF", callback_data: `obs:pdf:${id}` }]] } }
-          : {}),
+        ...(i === parts.length - 1 ? { reply_markup: obsPdfKb(id) } : {}),
       });
     }
   } catch (e) {
@@ -5578,6 +5576,23 @@ async function obsCallback(env, cb) {
     try {
       const bytes = await buildExplainPdf(md, "Observation médicale", "Observation");
       await sendPdf(env, chatId, bytes, "observation.pdf", "📄 Observation médicale", cb.message.message_id);
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `❌ تعذر إنشاء الـ PDF: ${trunc(e.message, 200)}` });
+    }
+    return;
+  }
+
+  if (act === "hw") {
+    const f = OBS_HAND[Number(parts[3])];
+    const md = await env.CASES.get(`obsr:${parts[2]}`);
+    if (!md || !f) return void (await ack("انتهت صلاحية الـ observation، أنشئ واحدة جديدة", true));
+    await ack(`⏳ جاري الكتابة بخط ${f.n}...`);
+    try {
+      const pdf = await Promise.race([
+        obsHandPdf(env, obsHandHtml(md, f)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، أعد المحاولة")), 30000)),
+      ]);
+      await sendPdf(env, chatId, pdf, `observation-${slugOf(f.n)}.pdf`, `✍️ Observation (${f.n})`, cb.message.message_id);
     } catch (e) {
       await tg(env, "sendMessage", { chat_id: chatId, text: `❌ تعذر إنشاء الـ PDF: ${trunc(e.message, 200)}` });
     }
