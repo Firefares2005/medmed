@@ -5248,6 +5248,12 @@ const bonusAdd = async (env, uid, n) => {
 async function bonusTake(env, uid) {
   const v = await bonusGet(env, uid);
   if (v <= 0) return false;
+  // إن كان قد أخذ رصيد القناة، يجب أن يبقى مشتركاً لاستعمال الرصيد
+  if (await env.CASES.get(`chbonus:${uid}`)) {
+    const r = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: uid });
+    const st = r?.result?.status;
+    if (r?.ok && !["member", "administrator", "creator"].includes(st)) return false;
+  }
   await env.CASES.put(bonusKey(uid), String(v - 1));
   return true;
 }
