@@ -5376,10 +5376,11 @@ async function doQuota(env, msg, reply) {
   const used = await Promise.all(
     entries.map(async ([k]) => parseInt((await env.CASES.get(`lim:${uid}:${k}:${day}`).catch(() => null)) || "0", 10) || 0)
   );
-  const lines = entries.map(([k, limit], i) => `/${k} ← ${Math.max(limit - used[i], 0)} من ${limit}`);
+    const lines = entries.map(([k, limit], i) => `/${k} ← ${Math.max(limit - used[i], 0)} من ${limit}`);
+  const bonus = await bonusGet(env, uid);
   await tg(env, "sendMessage", {
     chat_id: msg.chat.id,
-    text: "📊 حصتك المتبقية:\n\n" + lines.join("\n") + "\n\nالأوامر الأخرى (qbank, lessons, top, me...) بلا حد.",
+    text: "📊 حصتك المتبقية:\n\n" + lines.join("\n") + `\n\n💰 رصيدك الإضافي: ${bonus}` + "\n\nالأوامر الأخرى (qbank, lessons, top, me...) بلا حد.",
     reply_markup: { inline_keyboard: [[{ text: `💳 اشترك بلا حدود (${SUB_PRICE} دج)`, callback_data: "pay:go" }]] },
     reply_parameters: { message_id: msg.message_id },
   });
