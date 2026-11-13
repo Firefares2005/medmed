@@ -5905,9 +5905,8 @@ async function obsFont(env, f) {
 async function obsHandPdf(md, fontBytes, size) {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(fontBytes, { subset: false }); // subset:true يحذف حروفاً في بعض الخطوط
+  const font = await pdf.embedFont(fontBytes, { subset: false });
   const W = 595, H = 842, M = 44, TW = W - 2 * M;
-  const INK = rgb(0.1, 0.18, 0.54);
   const rr = (a) => Math.random() * 2 * a - a;
   const clean = (s) =>
     pdfClean(s)
@@ -5926,6 +5925,34 @@ async function obsHandPdf(md, fontBytes, size) {
   };
   newPage();
 
+  // لون الحبر نفسه مع تفاوت بسيط جداً في كل حرف
+  const inkAt = (k) =>
+    rgb(
+      Math.min(1, Math.max(0, 0.1 + k)),
+      Math.min(1, Math.max(0, 0.18 + k)),
+      Math.min(1, Math.max(0, 0.54 + k * 0.6))
+    );
+  const INK = inkAt(0);
+
+  // يرسم كلمة حرفاً حرفاً بتفاوت صغير في الحجم والميلان وخط الأساس
+  const drawWord = (t, x, base, sz, slant) => {
+    let cx = x;
+    for (const ch of t) {
+      const cw = font.widthOfTextAtSize(ch, sz);
+      page.drawText(ch, {
+        x: cx + rr(0.35),
+        y: base + rr(0.7),
+        size: sz * (1 + rr(0.05)),
+        font,
+        color: inkAt(rr(0.035)),
+        rotate: degrees(slant + rr(2.2)),
+        opacity: 0.84 + Math.random() * 0.16,
+      });
+      cx += cw * (1 + rr(0.02));
+    }
+    return cx - x;
+  };
+
   const para = (text, { indent = 0, sz = size, center = false, under = false, before = 0 } = {}) => {
     y -= before;
     const words = clean(text).split(/\s+/).filter(Boolean);
@@ -5934,7 +5961,7 @@ async function obsHandPdf(md, fontBytes, size) {
     let cur = [], w = 0;
     for (const wd of words) {
       const ww = font.widthOfTextAtSize(wd, sz);
-      if (cur.length && w + sp + ww > TW - indent) {
+      if (cur.length && w + sp + ww > TW - indent - 6) {
         lines.push({ a: cur, w });
         cur = [];
         w = 0;
@@ -5947,23 +5974,20 @@ async function obsHandPdf(md, fontBytes, size) {
     for (const ln of lines) {
       ensure(sz * 1.55);
       let x = M + indent + (center ? (TW - indent - ln.w) / 2 : 0) + rr(1.5);
-      const base = y + rr(0.8);
+      const lineSlope = rr(0.012);       // ميلان خفيف للسطر كله
+      const lineSlant = rr(1.2);         // ميلان عام للحروف في هذا السطر
+      let drift = 0;
       for (const k of ln.a) {
-        page.drawText(k.t, {
-          x,
-          y: base + rr(1.3),
-          size: sz * (1 + rr(0.03)),
-          font,
-          color: INK,
-          rotate: degrees(rr(1.5)),
-          opacity: 0.88 + Math.random() * 0.12,
-        });
-        x += k.w + sp * (1 + rr(0.15));
+        drift += rr(0.25);               // انجراف بطيء لخط الأساس
+        drift = Math.max(-1.6, Math.min(1.6, drift));
+        const base = y + drift + (x - M) * lineSlope;
+        const adv = drawWord(k.t, x, base, sz * (1 + rr(0.03)), lineSlant);
+        x += adv + sp * (1 + rr(0.2));
       }
       if (under) {
         page.drawLine({
-          start: { x: M + indent, y: base - 3 },
-          end: { x: M + indent + ln.w, y: base - 3 + rr(1) },
+          start: { x: M + indent, y: y - 3 },
+          end: { x: M + indent + ln.w, y: y - 3 + rr(1) },
           thickness: 0.8,
           color: INK,
           opacity: 0.8,
