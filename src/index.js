@@ -60,6 +60,12 @@ const LIMITS = {
 const SUB_PRICE = 200; // دينار جزائري
 const SUB_DAYS = 30;
 const CHARGILY_API = "https://pay.chargily.net/api/v2"; // Live
+// ================== رصيد إضافي (قناة + دعوة) ==================
+const CHANNEL = "@Eaglists";
+const CHANNEL_URL = "https://t.me/Eaglists";
+const CH_BONUS = 10;   // رصيد الاشتراك في القناة (مرة واحدة)
+const REF_BONUS = 15;  // رصيد لكل صديق جديد يدخل بالرابط
+const REF_MAX = 20;    // أقصى عدد دعوات تُحتسب لكل شخص
 
 // ربط اسم الأمر بمفتاح الحد
 const CMD_KEY = {
