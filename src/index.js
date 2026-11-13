@@ -5232,6 +5232,91 @@ ${spreadSample(text, 20000)}`;
 
 // ================== نظام الحصص (المالك بلا حدود) ==================
 // يُستدعى قبل تنفيذ كل أمر. يرجع true إن كان مسموحاً.
+const bonusKey = (uid) => `bonus:${uid}`;
+const bonusGet = async (env, uid) =>
+  parseInt((await env.CASES.get(bonusKey(uid)).catch(() => null)) || "0", 10) || 0;
+const bonusAdd = async (env, uid, n) => {
+  const v = (await bonusGet(env, uid)) + n;
+  await env.CASES.put(bonusKey(uid), String(v));
+  return v;
+};
+async function bonusTake(env, uid) {
+  const v = await bonusGet(env, uid);
+  if (v <= 0) return false;
+  await env.CASES.put(bonusKey(uid), String(v - 1));
+  return true;
+}
+
+function limitKb(uid, botLink) {
+  const inv = `${botLink}?start=ref_${uid}`;
+  return {
+    inline_keyboard: [
+      [{ text: `💳 اشترك بلا حدود (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }],
+      [
+        { text: "📢 افتح القناة", url: CHANNEL_URL },
+        { text: `✅ تحققت (+${CH_BONUS})`, callback_data: "bn:ch" },
+      ],
+      [
+        {
+          text: `👥 ادعُ صديقاً (+${REF_BONUS})`,
+          url: `https://t.me/share/url?url=${encodeURIComponent(inv)}&text=${encodeURIComponent("بوت مساعد لدراسة الطب 🩺")}`,
+        },
+      ],
+    ],
+  };
+}
+
+const limitExtra =
+  `\n\n🎁 أو احصل على رصيد إضافي مجاناً:\n` +
+  `📢 اشترك في القناة ← +${CH_BONUS}\n` +
+  `👥 ادعُ صديقاً ← +${REF_BONUS} لكل صديق`;
+
+async function bonusCallback(env, cb) {
+  const uid = cb.from.id;
+  const chatId = cb.message.chat.id;
+  const act = String(cb.data).split(":")[1];
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  if (act === "ch") {
+    if (await env.CASES.get(`chbonus:${uid}`)) return void (await ack("✅ استلمت رصيد القناة من قبل", true));
+    const r = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: uid });
+    if (!["member", "administrator", "creator"].includes(r?.result?.status)) {
+      return void (await ack("📢 اشترك في القناة أولاً ثم اضغط تحققت", true));
+    }
+    await env.CASES.put(`chbonus:${uid}`, "1");
+    const total = await bonusAdd(env, uid, CH_BONUS);
+    await ack(`🎉 +${CH_BONUS} رصيد`);
+    return void (await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text: `🎉 شكراً لاشتراكك! أُضيف لك ${CH_BONUS} رصيد.\n💰 رصيدك الإضافي: ${total}\nأعد إرسال الأمر الآن.`,
+    }));
+  }
+  await ack();
+}
+
+// دعوة صديق: /start ref_<uid>
+async function refHandle(env, msg, args) {
+  const uid = msg.from?.id;
+  const m = String(args).match(/^ref_(\d+)$/);
+  if (!uid || !m || msg.chat.type !== "private") return;
+  const inviter = Number(m[1]);
+  if (inviter === uid) return;
+  if (await env.CASES.get(`refd:${uid}`)) return; // دُعي سابقاً
+  if (await env.CASES.get(`seen:${uid}`)) return; // ليس مستخدماً جديداً
+  await env.CASES.put(`refd:${uid}`, String(inviter));
+  const cKey = `refcnt:${inviter}`;
+  const cnt = parseInt((await env.CASES.get(cKey)) || "0", 10) || 0;
+  if (cnt >= REF_MAX) return;
+  await env.CASES.put(cKey, String(cnt + 1));
+  const total = await bonusAdd(env, inviter, REF_BONUS);
+  await tg(env, "sendMessage", {
+    chat_id: inviter,
+    text: `🎉 صديقك ${msg.from.first_name || ""} انضم عبر رابطك!\n+${REF_BONUS} رصيد 💰 رصيدك الإضافي: ${total}`,
+  }).catch(() => {});
+}
+
+// يُستدعى قبل تنفيذ كل أمر. يرجع true إن كان مسموحاً.
 async function quotaGate(env, msg, cmd, args, reply) {
   const key = CMD_KEY[cmd];
   if (!key) return true;
