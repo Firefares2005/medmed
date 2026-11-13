@@ -2120,6 +2120,8 @@ async function handleCallback(env, cb) {
   const chatId = cb.message?.chat?.id;
   if (!chatId) return;
 
+    
+  if (data.startsWith("bn:")) return void (await bonusCallback(env, cb));
   if (data === "pay:go") {
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
     return void (await sendPayLink(env, chatId, cb.from.id, cb.message.message_id));
@@ -6254,7 +6256,15 @@ async function handle(env, msg) {
       reply_parameters: { message_id: msg.message_id },
     });
 
-  if (cmd === "/start" || cmd === "/help") return void (await sendStart(env, msg));
+    if (cmd === "/start" || cmd === "/help") {
+    if (cmd === "/start" && msg.from?.id) {
+      try {
+        await refHandle(env, msg, args);
+        await env.CASES.put(`seen:${msg.from.id}`, "1");
+      } catch {}
+    }
+    return void (await sendStart(env, msg));
+  }
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
 
   // الحصص: المالك بلا حدود، والباقي حسب جدول LIMITS
