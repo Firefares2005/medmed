@@ -3632,13 +3632,16 @@ async function qbQuotaOk(env, uid, chatId) {
     const day = new Date().toISOString().slice(0, 10);
     const k = `lim:${uid}:qbank:${day}`;
     const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
-    if (used >= limit) {
+        if (used >= limit) {
+      if (await bonusTake(env, uid)) return true;
+      const link = await botUrl(env);
       await tg(env, "sendMessage", {
         chat_id: chatId,
         text:
           `🚫 وصلت إلى حدك اليومي في بنك الأسئلة (${limit}/${limit} سؤالاً).\n` +
-          `يتجدد غداً، أو اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً بلا حدود.`,
-        reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }]] },
+          `يتجدد غداً، أو اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً بلا حدود.` +
+          limitExtra,
+        reply_markup: limitKb(uid, link),
       });
       return false;
     }
