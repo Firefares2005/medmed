@@ -5339,13 +5339,16 @@ async function quotaGate(env, msg, cmd, args, reply) {
         const day = new Date().toISOString().slice(0, 10);
     const k = `lim:${uid}:${key}:${day}`;
     const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
-    if (used >= limit) {
+        if (used >= limit) {
+      if (await bonusTake(env, uid)) return true; // استهلك من الرصيد الإضافي
+      const link = await botUrl(env);
       await tg(env, "sendMessage", {
         chat_id: msg.chat.id,
         text:
           `🚫 استنفدت حصتك من الأمر ${cmd} (${limit}/${limit}).\n\n` +
-          `💳 اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً وتخلّص من كل الحدود.`,
-        reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }]] },
+          `💳 اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً وتخلّص من كل الحدود.` +
+          limitExtra,
+        reply_markup: limitKb(uid, link),
         reply_parameters: { message_id: msg.message_id },
       });
       return false;
