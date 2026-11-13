@@ -5715,18 +5715,19 @@ async function obsQuota(env, uid, consume) {
   const day = new Date().toISOString().slice(0, 10);
   const k = `lim:${uid}:observation:${day}`;
   const used = parseInt((await env.CASES.get(k).catch(() => null)) || "0", 10) || 0;
-  if (used >= limit) return false;
+    if (used >= limit) return consume ? await bonusTake(env, uid) : (await bonusGet(env, uid)) > 0;
   if (consume) await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
   return true;
 }
 
-const obsPaywall = (env, chatId) =>
+const obsPaywall = async (env, chatId, uid) =>
   tg(env, "sendMessage", {
     chat_id: chatId,
     text:
       `🚫 استعملت الـ observation اليوم (${LIMITS.observation}/${LIMITS.observation}). يتجدد غداً.\n\n` +
-      `💳 أو اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً بلا حدود.`,
-    reply_markup: { inline_keyboard: [[{ text: `💳 اشترك الآن (${SUB_PRICE} دج / شهر)`, callback_data: "pay:go" }]] },
+      `💳 أو اشترك بـ ${SUB_PRICE} دج لمدة ${SUB_DAYS} يوماً بلا حدود.` +
+      limitExtra,
+    reply_markup: limitKb(uid, await botUrl(env)),
   });
 
 async function doObservation(env, msg, args, reply) {
@@ -5737,8 +5738,7 @@ async function doObservation(env, msg, args, reply) {
     await env.CASES.delete(key).catch(() => {});
     return void (await reply("🛑 أُلغيت جلسة الـ observation."));
   }
-  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, msg.chat.id));
-
+  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, chatId, uid));
   const s = { i: 0, ans: {} };
   await env.CASES.put(key, JSON.stringify(s), { expirationTtl: OBS_TTL });
   await reply(
