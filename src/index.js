@@ -51,6 +51,7 @@ const LIMITS = {
   notes: 3,
   stt: 10,
   asum: 5,
+  table: 2,
   qbank: 10,      // جديد
   lessons: 10,    // جديد
   addlesson: 5,   // جديد
@@ -77,6 +78,7 @@ const CMD_KEY = {
   "/notes": "notes", "/note": "notes",
   "/transcribe": "stt", "/tr": "stt", "/stt": "stt",
   "/audiosum": "asum",
+  "/table": "table", "/tbl": "table",
   "/lessons": "lessons", "/lesson": "lessons",
   "/addlesson": "addlesson",
 };
@@ -87,6 +89,7 @@ const CMD_NEEDS = {
   quiz: "src", cours: "src", explain: "src", session: "src", sos: "src", schema: "src",
   ask: "src+args", vs: "args", browse: "args", song: "args", agent: "args",
   notes: "src",
+  table: "src",
   stt: "src", asum: "src",
   addlesson: "args",   // لا يُحسب إن نسي كتابة اسم الدرس
   // qbank و lessons غير مذكورين = يُحسبان في كل استعمال
@@ -5098,6 +5101,221 @@ async function doNotes(env, msg, args, reply) {
   }
 }
 
+
+// ================== /table : جدول ملخص احترافي للدرس كاملاً (PDF) ==================
+const TABLE_CHUNK = 5500;
+const TABLE_MAX_PARTS = 8;
+
+function tablePrompt(chunk, idx, total, lang) {
+  return `You are an expert medical teacher building a SUMMARY TABLE of a lesson for revision. This is part ${idx} of ${total} of the DOCUMENT.
+${langRule(lang)}
+
+GOAL: turn this part into table rows that cover EVERYTHING important, so the student can revise the whole lesson from the table alone.
+
+RULES:
+- Follow the order of the document. Cover every definition, classification, sign, number, criterion, drug, cause, complication, and treatment. Add nothing that is not in the document (no invented doses, values or criteria).
+- Group the rows into sections that follow the structure of the document (e.g. Définition, Épidémiologie, Physiopathologie, Clinique, Examens, Diagnostic, Traitement, Complications).
+- Each row has:
+  "topic": the item or sub-topic (max 70 characters).
+  "details": the key information, concise, with the exact numbers and terms of the document (max 330 characters). Use " ; " to separate several facts in the same cell.
+  "key": the one thing to remember or an exam tip, or "" if none (max 130 characters).
+- Do not use double quotes inside texts. No Markdown, no emojis.
+
+Reply ONLY with a JSON object:
+{"title":"short lesson title","sections":[{"name":"section name","rows":[{"topic":"...","details":"...","key":"..."}]}]}
+
+DOCUMENT (part ${idx}/${total}):
+${chunk}`;
+}
+
+// يدمج الأقسام ذات الاسم المتشابه القادمة من أجزاء مختلفة
+function tableMerge(list) {
+  const out = [];
+  const idx = new Map();
+  for (const sec of list) {
+    const name = String(sec?.name || "").trim();
+    const rows = (Array.isArray(sec?.rows) ? sec.rows : [])
+      .map((r) => ({
+        topic: String(r?.topic || "").trim(),
+        details: String(r?.details || "").trim(),
+        key: String(r?.key || "").trim(),
+      }))
+      .filter((r) => r.topic && r.details);
+    if (!rows.length) continue;
+    const k = norm(name);
+    if (k && idx.has(k)) out[idx.get(k)].rows.push(...rows);
+    else {
+      idx.set(k, out.length);
+      out.push({ name: name || "—", rows });
+    }
+  }
+  return out;
+}
+
+function tableHtml(title, sections, rtl, o) {
+  const T = THEMES[o.theme];
+  const L = rtl
+    ? { topic: "المحور", details: "أهم المعلومات", key: "للحفظ", sub: "جدول ملخص الدرس" }
+    : { topic: "Rubrique", details: "Informations essentielles", key: "À retenir", sub: "Tableau récapitulatif du cours" };
+  const total = sections.reduce((n, s) => n + s.rows.length, 0);
+  const dirOf = (s) =>
+    (String(s).match(/[\u0600-\u06ff]/g) || []).length > (String(s).match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr";
+  const cell = (s) => `<span dir="${dirOf(s)}">${escHtml(s).replace(/ ; /g, "<br>• ").replace(/^/, s.includes(" ; ") ? "• " : "")}</span>`;
+
+  const body = sections
+    .map((sec, si) => {
+      const col = T.acc[si % T.acc.length];
+      return (
+        `<tbody style="--c:${col}"><tr class="sec"><td colspan="3"><span class="num">${si + 1}</span>${escHtml(sec.name)}</td></tr>` +
+        sec.rows
+          .map(
+            (r) =>
+              `<tr class="row"><td class="t">${cell(r.topic)}</td><td class="d">${cell(r.details)}</td>` +
+              `<td class="k">${r.key ? "★ " + cell(r.key) : ""}</td></tr>`
+          )
+          .join("") +
+        `</tbody>`
+      );
+    })
+    .join("");
+
+  return `<!doctype html><html dir="${rtl ? "rtl" : "ltr"}" lang="${rtl ? "ar" : "fr"}"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=${o.font.q}&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12.5px;line-height:1.6}
+.hero{background:${T.hero};color:${T.heroInk};border-radius:12px;padding:16px 24px;margin-bottom:14px}
+.hero h1{margin:0;font-size:22px;line-height:1.35}
+.hero span{font-size:12px;opacity:.88}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+thead{display:table-header-group}
+thead th{background:${T.hero};color:${T.heroInk};padding:8px 10px;font-size:13px;text-align:start}
+thead th:nth-child(1){width:22%}
+thead th:nth-child(2){width:56%}
+thead th:nth-child(3){width:22%}
+tbody{page-break-inside:auto}
+tr{page-break-inside:avoid}
+tr.sec td{background:var(--c);color:#fff;font-weight:800;font-size:14px;padding:7px 12px}
+tr.sec .num{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;background:#fff;color:var(--c);font-size:12px;margin-inline-end:8px}
+tr.row td{padding:7px 10px;border-bottom:1px solid #dfe6ea;vertical-align:top;word-wrap:break-word}
+tr.row:nth-child(odd) td{background:#f7fafb}
+td.t{font-weight:700;color:var(--c);border-inline-end:3px solid var(--c)}
+td.k{background:#fff7e6!important;color:#7a4a00;font-weight:600}
+</style></head><body>
+<div class="hero"><h1>${escHtml(title)}</h1><span>${L.sub} • ${total} ${rtl ? "عنصر" : "rubriques"}</span></div>
+<table><thead><tr><th>${L.topic}</th><th>${L.details}</th><th>${L.key}</th></tr></thead>${body}</table>
+</body></html>`;
+}
+
+async function tablePdf(env, html) {
+  const browser = await puppeteer.launch(env.BROWSER);
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready).catch(() => {});
+    await new Promise((r) => setTimeout(r, 300));
+    return await page.pdf({
+      format: "A4",
+      landscape: true,
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: "<span></span>",
+      footerTemplate:
+        '<div style="width:100%;text-align:center;font-size:8px;color:#888"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+      margin: { top: "10mm", right: "9mm", bottom: "13mm", left: "9mm" },
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function doTable(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  if (!f && !(rt?.text || rt?.caption)) {
+    return void (await reply(
+      "↩️ رد على ملف أو صورة أو نص ثم اكتب:\n/table ← جدول ملخص احترافي للدرس كاملاً في PDF\nأضف fr أو ar لفرض اللغة، وأحد الألوان: " +
+        Object.keys(THEMES).join(" ")
+    ));
+  }
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  const lang = /\bfr\b|français|فرنسي/i.test(args) ? "fr" : AR_FLAG.test(args) ? "ar" : "auto";
+  const o = schemaOpts(args);
+  // الورق أبيض: نتجنب الثيمات الداكنة
+  if (o.theme === "night" || o.theme === "graphite") o.theme = "ocean";
+
+  const wait = await reply("📊 جاري قراءة الدرس وبناء الجدول...");
+  const waitId = wait.result?.message_id;
+  const t0 = Date.now();
+  const step = (t) =>
+    waitId ? tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: t }).catch(() => {}) : null;
+
+  try {
+    const full = await getSource(env, rt);
+    if (!full) throw new Error("لا يوجد نص");
+
+    let parts = chunkText(full, TABLE_CHUNK);
+    let note = "";
+    if (parts.length > TABLE_MAX_PARTS) {
+      parts = parts.slice(0, TABLE_MAX_PARTS);
+      note = `\n⚠️ الدرس طويل جداً، لُخّصت أول ${TABLE_MAX_PARTS} أجزاء فقط. أرسل الباقي كملف منفصل.`;
+    }
+    const n = parts.length;
+
+    const results = new Array(n).fill(null);
+    const run = async (i) => {
+      for (let a = 0; a < 2 && !results[i]; a++) {
+        try {
+          const out = await askGroq(env, SYSTEM, tablePrompt(parts[i], i + 1, n, lang), 5000, true, 55000, {
+            temperature: 0.2,
+            effort: "low",
+          });
+          const j = parseJson(out);
+          if (Array.isArray(j?.sections) && j.sections.length) results[i] = j;
+        } catch {}
+      }
+    };
+    for (let i = 0; i < n; i += 2) {
+      await step(`📊 جاري تلخيص الأجزاء ${i + 1}–${Math.min(i + 2, n)} من ${n} (${Math.round((Date.now() - t0) / 1000)}s)`);
+      await Promise.all([run(i), i + 1 < n ? run(i + 1) : null]);
+    }
+
+    const ok = results.filter(Boolean);
+    if (!ok.length) throw new Error("فشل بناء الجدول، أعد المحاولة");
+    const sections = tableMerge(ok.flatMap((j) => j.sections));
+    const title = String(ok[0].title || f?.name?.replace(/\.[a-z0-9]+$/i, "") || "Tableau récapitulatif").trim();
+    const failed = n - ok.length;
+
+    const rtl = lang === "ar" || isArabicText(JSON.stringify(sections));
+    await step("📊 جاري رسم الـ PDF...");
+    const pdf = await Promise.race([
+      tablePdf(env, tableHtml(title, sections, rtl, o)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، أعد المحاولة")), 30000)),
+    ]);
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+    const rows = sections.reduce((s, x) => s + x.rows.length, 0);
+    await sendPdf(
+      env,
+      chatId,
+      pdf,
+      `${slugOf(title)}-table.pdf`,
+      `📊 جدول الملخص: ${sections.length} أقسام، ${rows} عنصراً${failed ? `\n⚠️ تعذر تلخيص ${failed} من ${n} أجزاء، أعد المحاولة لإكمالها` : ""}${note}`,
+      msg.message_id
+    );
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+
 // ================== الصوت: /transcribe و /audiosum ==================
 const AUDIO_MODEL = "whisper-large-v3";
 const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|oga|opus|flac|webm|mp4|mpeg|mpga|aac|amr)$/i;
@@ -5524,6 +5742,7 @@ const FM_ACTIONS = {
   co: "/cours",
   nt: "/notes",
   nx: "/notes text",
+  tb: "/table",
   sc: "/schema",
   sos: "/sos",
   qe: "/quiz easy",
@@ -5546,6 +5765,7 @@ const FM_ROWS = [
   [["📝 ملخص نصي", "et"], ["📖 شرح الدرس فر/عر", "co"]],
   [["📋 نقاط الدرس PDF", "nt"], ["📋 نقاط الدرس رسائل", "nx"]],
   [["🗺 خريطة ذهنية", "sc"], ["🆘 مراجعة طوارئ", "sos"]],
+  [["📊 جدول ملخص PDF", "tb"]],
   [["━━ ❓ اختبارات ━━", "noop"]],
   [["🟢 سهل", "qe"], ["🟡 متوسط", "qm"], ["🔴 صعب", "qh"]],
   [["🩺 حالة سريرية + QCM", "qc"], ["📚 جلسة 10 أسئلة", "ss"]],
@@ -6131,6 +6351,7 @@ const START_TEXT =
   "/cours ← شرح كامل بالفرنسية والعربية في PDF (/cours text للنص)\n" +
   "/notes ← نقاط الدرس كاملاً سطراً سطراً في PDF (/notes text ← رسائل مباشرة)\n" +
   "/schema ← خريطة ذهنية (صورة + PDF)، أضف dark أو ar\n" +
+  "/table ← جدول ملخص احترافي للدرس كاملاً في PDF\n" +
   "/sos ← خطة مراجعة طوارئ (/sos 90 ← 90 دقيقة)\n" +
   "/vs مرض1 vs مرض2 ← جدول فروق\n" +
   "/ask سؤالك ← اسأل الدرس\n\n" +
@@ -6300,6 +6521,7 @@ async function handle(env, msg) {
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
   if (cmd === "/cours" || cmd === "/lecon") return void (await doCours(env, msg, args, reply));
   if (cmd === "/notes" || cmd === "/note") return void (await doNotes(env, msg, args, reply));
+  if (cmd === "/table" || cmd === "/tbl") return void (await doTable(env, msg, args, reply));
   if (cmd === "/transcribe" || cmd === "/tr" || cmd === "/stt") return void (await doAudio(env, msg, args, reply, false));
   if (cmd === "/audiosum") return void (await doAudio(env, msg, args, reply, true));
   if (cmd === "/mute") return void (await doMute(env, msg, args, reply, true));
