@@ -36,7 +36,7 @@ const isOwnerId = (id) => Number(id) === BOT_OWNER_ID;
 const LIMITS = {
   cours: 1,
   quiz: 13,
-  explain: 4,
+  explain: 3,
   session: 3,
   ask: 10,
   sos: 3,
@@ -45,14 +45,14 @@ const LIMITS = {
   thorax: 3,
   vs: 4,
   patient: 3,
-  browse: 3,
+  browse: 2,
   song: 3,
   agent: 2,
   notes: 3,
   stt: 10,
   asum: 5,
   qbank: 10,      // جديد
-  lessons: 20,    // جديد
+  lessons: 10,    // جديد
   addlesson: 5,   // جديد
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
 };
