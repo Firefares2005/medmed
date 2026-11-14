@@ -3763,6 +3763,17 @@ async function qbPollAnswer(env0, pa) {
     await env.CASES.put(dk, "1", { expirationTtl: 60 * 60 * 24 * 30 });
     const ok = m.ans.length > 0 && chosen.length === m.ans.length && chosen.every((x, i) => x === m.ans[i]);
     await recordAnswer(env, tg, m.chatId, user, ok);
+
+    // نتيجة فورية للأسئلة متعددة الإجابات (تلجرام لا يعرضها بنفسه)
+    const name = user.first_name || "";
+    await tg(env, "sendMessage", {
+      chat_id: m.chatId,
+      text: ok
+        ? `🎉✅ ${name}: إجابة صحيحة! أحسنت 👏`
+        : `❌ ${name}: إجابة خاطئة.\nاضغط 👁 «الجواب والشرح» تحت السؤال لتعرف الصحيح.`,
+      reply_parameters: { message_id: m.msgId },
+      disable_notification: true,
+    }).catch(() => {});
   }
   return true;
 }
