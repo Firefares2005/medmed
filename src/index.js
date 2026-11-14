@@ -57,10 +57,10 @@ const LIMITS = {
   addlesson: 5,   // جديد
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
 };
-// ================== الاشتراك (Chargily Pay) ==================
+// ================== الاشتراك (DzWallet) ==================
 const SUB_PRICE = 200; // دينار جزائري
 const SUB_DAYS = 30;
-const CHARGILY_API = "https://pay.chargily.net/api/v2"; // Live
+const DZ_BASE = "https://dzwallet.app";
 // ================== رصيد إضافي (قناة + دعوة) ==================
 const CHANNEL = "@Eaglists";
 const CHANNEL_URL = "https://t.me/Eaglists";
@@ -5631,7 +5631,7 @@ async function doResetQuota(env, msg, args, reply) {
   await reply(`✅ أُعيدت حصة ${t.name} كاملة.`);
 }
 
-// ================== الاشتراك والدفع (Chargily Pay) ==================
+// ================== الاشتراك والدفع (DzWallet) ==================
 const subKey = (uid) => `sub:${uid}`;
 const fmtDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 
@@ -5651,29 +5651,39 @@ async function botUrl(env) {
 }
 
 async function createCheckout(env, uid, chatId) {
-  if (!env.CHARGILY_KEY) throw new Error("الدفع غير مفعّل بعد");
-  const home = await botUrl(env);
-  const res = await fetchT(`${CHARGILY_API}/checkouts`, {
+  if (!env.DZ_PUBLIC_KEY) throw new Error("الدفع غير مفعّل بعد");
+  const test = env.DZ_MODE !== "live";
+  // معرّف فريد (حد أقصى 20 حرفاً)
+  const identifier = ("SUB" + crypto.randomUUID().replace(/-/g, "").slice(0, 12)).toUpperCase();
+  const form = new URLSearchParams({
+    public_key: env.DZ_PUBLIC_KEY,
+    amount: String(SUB_PRICE),
+    currency: "DZD",
+    identifier,
+    details: `Abonnement ${SUB_DAYS} jours - MedStudyBot`,
+    site_name: "MedStudyBot",
+    ipn_url: `${env.ORIGIN}/dzwallet`,
+    success_url: `${env.ORIGIN}/dz-return`,
+    cancel_url: `${env.ORIGIN}/dz-return`,
+    "customer[first_name]": "Telegram",
+    "customer[last_name]": String(uid),
+    "customer[email]": `${uid}@example.com`,
+    "customer[mobile]": "0555000000",
+    "gateway_methods[]": "Satim",
+  });
+  const res = await fetchT(`${DZ_BASE}${test ? "/test" : ""}/payment/initiate`, {
     method: "POST",
-    headers: { authorization: `Bearer ${env.CHARGILY_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      amount: SUB_PRICE,
-      currency: "dzd",
-      description: `اشتراك ${SUB_DAYS} يوماً - بوت الدراسة`,
-      locale: "ar",
-      success_url: home,
-      failure_url: home,
-      webhook_endpoint: `${env.ORIGIN}/chargily`,
-    }),
+    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
   }, 15000);
   const j = await res.json().catch(() => null);
-  if (!res.ok || !j?.checkout_url || !j?.id) {
-    throw new Error(`Chargily ${res.status} ${trunc(JSON.stringify(j), 150)}`);
+  if (!res.ok || j?.status !== "success" || !j?.redirect_url) {
+    throw new Error(`DzWallet ${res.status} ${trunc(JSON.stringify(j), 150)}`);
   }
-  await env.CASES.put(`pay:${j.id}`, JSON.stringify({ uid, chatId, thread: env.THREAD || null }), {
+  await env.CASES.put(`pay:${identifier}`, JSON.stringify({ uid, chatId, thread: env.THREAD || null }), {
     expirationTtl: 60 * 60 * 24 * 3,
   });
-  return j.checkout_url;
+  return j.redirect_url;
 }
 
 async function sendPayLink(env, chatId, uid, replyTo) {
@@ -5702,36 +5712,81 @@ async function doSubscribe(env, msg, reply) {
   await sendPayLink(env, msg.chat.id, uid, msg.message_id);
 }
 
-// يستقبل إشعار Chargily بعد الدفع ويفعّل الاشتراك
-async function chargilyWebhook(req, env0) {
-  const body = await req.text();
-  const sig = req.headers.get("signature") || "";
-  if (!env0.CHARGILY_KEY || !sig) return new Response("forbidden", { status: 403 });
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(env0.CHARGILY_KEY),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
-  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (hex !== sig) return new Response("bad signature", { status: 403 });
-
-  let ev;
-  try {
-    ev = JSON.parse(body);
-  } catch {
-    return new Response("OK");
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function safeEq(a, b) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+function parseForm(raw) {
+  const out = {};
+  for (const [k, v] of new URLSearchParams(raw)) {
+    const m = k.match(/^([^\[\]]+)\[([^\[\]]*)\]$/);
+    if (m) (out[m[1]] ||= {})[m[2]] = v;
+    else out[k] = v;
   }
-  if (ev.type !== "checkout.paid") return new Response("OK");
+  return out;
+}
 
-  const id = ev.data?.id;
-  const raw = id && (await env0.CASES.get(`pay:${id}`));
+// يستقبل إشعار DzWallet (IPN) ويفعّل الاشتراك
+async function dzWebhook(req, env0) {
+  const body = await req.text();
+  const secret = env0.DZ_SECRET_KEY;
+  if (!secret || !env0.DZ_PUBLIC_KEY) return new Response("forbidden", { status: 403 });
+
+  const p = parseForm(body);
+  const identifier = String(p.identifier || "");
+  const header = req.headers.get("x-dzwallet-signature") || "";
+  let ok = false;
+  if (header) {
+    // التوقيع الجديد: t=<unix>,v1=<hex> على النص "<t>.<raw body>"
+    let t = 0;
+    const sigs = [];
+    for (const part of header.split(",")) {
+      const [k, ...r] = part.split("=");
+      const v = r.join("=").trim();
+      if (k.trim() === "t") t = parseInt(v, 10) || 0;
+      else if (k.trim() === "v1") sigs.push(v.toLowerCase());
+    }
+    if (t && Math.abs(Date.now() / 1000 - t) <= 300) {
+      const exp = await hmacHex(secret, `${t}.${body}`);
+      ok = sigs.some((s) => safeEq(exp, s));
+    }
+  } else {
+    // التوقيع القديم: UPPER(HMAC(data.amount + identifier))
+    const exp = (await hmacHex(secret, `${p.data?.amount ?? ""}${identifier}`)).toUpperCase();
+    ok = safeEq(exp, String(p.signature || "").toUpperCase());
+  }
+  if (!ok) return new Response("bad signature", { status: 403 });
+  if (p.status !== "success" || !identifier) return new Response("OK");
+  if (Math.abs(parseFloat(p.data?.amount) - SUB_PRICE) > 0.005) return new Response("OK");
+
+  const raw = await env0.CASES.get(`pay:${identifier}`);
   if (!raw) return new Response("OK");
+
+  // تأكيد من خادم DzWallet أن الدفع نجح فعلاً
+  let st;
+  try {
+    const sres = await fetchT(`${DZ_BASE}/api/payment/status`, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ public_key: env0.DZ_PUBLIC_KEY, identifier }).toString(),
+    }, 15000);
+    const sj = await sres.json().catch(() => null);
+    st = { ...sj, ...(sj?.data || {}) }.payment_status;
+  } catch {
+    return new Response("retry", { status: 500 });
+  }
+  if (st !== "success") return new Response("OK");
+
   const { uid, chatId, thread } = JSON.parse(raw);
-  await env0.CASES.delete(`pay:${id}`); // يمنع التفعيل مرتين
+  await env0.CASES.delete(`pay:${identifier}`); // يمنع التفعيل مرتين
 
   const until = Math.max(await subUntil(env0, uid), Date.now()) + SUB_DAYS * 86400000;
   await env0.CASES.put(subKey(uid), String(until), {
@@ -6615,8 +6670,10 @@ async function handle(env, msg) {
 
 export default {
   async fetch(req, env0, ctx) {
+    const path = new URL(req.url).pathname;
+    if (path === "/dz-return") return Response.redirect(await botUrl(env0), 302);
     if (req.method !== "POST") return new Response("OK");
-    if (new URL(req.url).pathname === "/chargily") return chargilyWebhook(req, env0);
+    if (path === "/dzwallet") return dzWebhook(req, env0);
 
     let update;
     try {
