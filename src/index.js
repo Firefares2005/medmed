@@ -5663,8 +5663,8 @@ async function createCheckout(env, uid, chatId) {
     details: `Abonnement ${SUB_DAYS} jours - MedStudyBot`,
     site_name: "MedStudyBot",
     ipn_url: `${env.ORIGIN}/dzwallet`,
-    success_url: `${env.ORIGIN}/dz-success/${identifier}`,
-    cancel_url: `${env.ORIGIN}/dz-cancel/${identifier}`,
+    success_url: `${env.ORIGIN}/dz-return`,
+    cancel_url: `${env.ORIGIN}/dz-return`,
     "customer[first_name]": "Telegram",
     "customer[last_name]": String(uid),
     "customer[email]": `${uid}@example.com`,
@@ -5732,28 +5732,6 @@ function parseForm(raw) {
     else out[k] = v;
   }
   return out;
-}
-
-// عودة العميل من صفحة الدفع: رسالة قصيرة له ثم تحويل إلى البوت
-async function dzReturn(req, env0, path) {
-  const kind = path.startsWith("/dz-cancel/") ? "cancel" : path.startsWith("/dz-success/") ? "success" : "";
-  const id = path.split("/")[2] || "";
-  if (kind && /^SUB[A-Z0-9]{12}$/.test(id)) {
-    try {
-      const raw = await env0.CASES.get(`pay:${id}`); // يُحذف عند التفعيل، فلا نرسل بعد نجاحه
-      const seen = raw && (await env0.CASES.get(`payn:${id}:${kind}`));
-      if (raw && !seen) {
-        await env0.CASES.put(`payn:${id}:${kind}`, "1", { expirationTtl: 3600 }); // مرة واحدة فقط
-        const { chatId, thread } = JSON.parse(raw);
-        const text =
-          kind === "cancel"
-            ? "❌ لم تتم عملية الدفع ولم يُخصم أي مبلغ.\nيمكنك المحاولة من جديد بـ /subscribe (جرّب بطاقة أخرى إن كان الرصيد غير كافٍ)."
-            : "⏳ جارٍ التحقق من دفعتك…\nسيصلك تأكيد التفعيل خلال ثوانٍ.";
-        await tg({ ...env0, THREAD: thread }, "sendMessage", { chat_id: chatId, text }).catch(() => {});
-      }
-    } catch {}
-  }
-  return Response.redirect(await botUrl(env0), 302);
 }
 
 // يستقبل إشعار DzWallet (IPN) ويفعّل الاشتراك
@@ -6693,7 +6671,7 @@ async function handle(env, msg) {
 export default {
   async fetch(req, env0, ctx) {
     const path = new URL(req.url).pathname;
-    if (path === "/dz-return" || path.startsWith("/dz-success/") || path.startsWith("/dz-cancel/")) return dzReturn(req, env0, path);
+    if (path === "/dz-return") return Response.redirect(await botUrl(env0), 302);
     if (req.method !== "POST") return new Response("OK");
     if (path === "/dzwallet") return dzWebhook(req, env0);
 
