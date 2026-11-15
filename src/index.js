@@ -6443,8 +6443,7 @@ const TLT_TEMPLATE = `INTERPRÉTATION D'UNE RADIOGRAPHIE THORACIQUE (TLT)
 
 1. Identification et qualité du cliché :
 
-Il s'agit d'une radiographie thoracique de face (incidence postéro-antérieure ou antéro-postérieure), éventuellement complétée par un profil. Le cliché est de [bonne / mauvaise] qualité technique, [correctement / mal] centré, [symétrique / avec rotation du patient], avec une inspiration [suffisante / insuffisante], une pénétration [correcte / insuffisante / excessive] et des omoplates [dégagées / projetées sur] les champs pulmonaires.
-
+Il s'agit d'une radiographie thoracique de face (incidence postéro-antérieure ou antéro-postérieure), éventuellement complétée par un profil. Le cliché est de [bonne / mauvaise] qualité technique, [correctement / mal] centré, [symétrique / avec rotation du patient], avec une inspiration [suffisante / insuffisante], une pénétration [correcte / insuffisante / excessive] et des omoplates [dégagées des / projetées sur] les champs pulmonaires.
 2. Analyse radiologique :
 
 La trachée est [centrée / déviée vers la droite / déviée vers la gauche], et la silhouette cardiaque est de taille [normale / augmentée], avec un index cardio-thoracique [inférieur / supérieur] à 0,5 (si incidence postéro-antérieure). Les hiles pulmonaires sont d'aspect [normal / augmenté de volume / anormal]. Les champs pulmonaires montrent la présence d'une opacité [unique / multiple / diffuse], de siège [droit / gauche / bilatéral], localisée au niveau de [l'apex / la région sus-claviculaire / rétro-claviculaire / sous-claviculaire / axillaire / péri-hilaire / hilaire / sus-hilaire / para-cardiaque / l'angle cardio-phrénique]. Cette opacité est de forme [arrondie / ovalaire], de dimensions approximatives de [...] cm, de densité [faible / moyenne / élevée], de structure [homogène / hétérogène], avec ou sans composante cavitaire, calcifications ou niveau hydro-aérique. Ses limites sont étudiées dans les quatre directions : la limite supérieure est [nette / floue / non individualisable], la limite inférieure est [nette / floue / non individualisable], la limite interne (médiale) est [nette / floue / non individualisable], [en contact avec / à distance du] médiastin, de la silhouette cardiaque ou du hile pulmonaire, tandis que la limite externe (latérale) est [nette / floue / non individualisable], [en contact avec / à distance de] la paroi thoracique ou de la plèvre. Les limites sont donc globalement [bien / mal] définies. Les contours sont [réguliers / irréguliers / lobulés / spiculés]. L'opacité est de localisation [centrale / périphérique], [juxta-médiastinale / juxta-pleurale / para-cardiaque / péri-hilaire], avec ou sans signe de la silhouette, sans ou avec rétraction pulmonaire, déplacement des structures médiastinales ou autres anomalies pulmonaires associées. Les culs-de-sac costo-diaphragmatiques sont [libres / comblés], les coupoles diaphragmatiques sont [normales / surélevées / abaissées], sans ou avec épanchement pleural ou pneumothorax. Enfin, les structures osseuses visibles et les parties molles pariétales sont d'aspect [normal / anormal].
@@ -6461,7 +6460,49 @@ async function tgDownload(env, f) {
 }
 
 async function tltModel(env, f) {
-  const key = `tltm2:${f.file_unique_id}`;
+const TLT_OBS_PROMPT = `Tu es radiologue expert. Analyse cette radiographie thoracique de face. Observe séparément le poumon DROIT du patient (à gauche de l'image) et le poumon GAUCHE du patient (à droite de l'image), du sommet aux bases, puis hiles, médiastin, cœur, plèvre, diaphragme, os.
+RÈGLES:
+- Décris ce que tu VOIS, sans te presser vers un diagnostic. Ne dis "normal" que si c'est clairement normal. En cas de doute écris "incertain".
+- Liste CHAQUE groupe d'opacités distinct dans "opacites" (ex: une opacité arrondie sous-claviculaire gauche, plusieurs opacités nodulaires péri-hilaires bilatérales, opacités basales...). Ne fusionne pas des lésions différentes.
+- Ne dis pas "homogène", "limites nettes" ou "contours réguliers" par défaut: juge chaque opacité.
+- Vérifie la taille des hiles et la netteté des contours hilaires.
+Réponds UNIQUEMENT en JSON:
+{"qualite":{"incidence":"PA/AP/incertain","centrage":"","rotation":"","inspiration":"","penetration":"","omoplates":"degagees/projetees"},
+"trachee":"centree/deviee droite/deviee gauche",
+"coeur":{"taille":"normale/augmentee","ict":"<0.5 / >0.5 / incertain"},
+"hiles":{"droit":"taille et aspect","gauche":"taille et aspect"},
+"distribution":"unilaterale/bilaterale, predominance, resume en une phrase",
+"opacites":[{"cote":"droit/gauche/bilateral","siege":"apex/sus-claviculaire/retro-claviculaire/sous-claviculaire/axillaire/peri-hilaire/hilaire/sus-hilaire/para-cardiaque/angle cardio-phrenique/bases","nombre":"unique/multiples/diffuses","forme":"arrondie/ovalaire/irreguliere","taille":"ex: 2 cm / 5 mm a 1 cm","densite":"faible/moyenne/elevee","structure":"homogene/heterogene; cavitaire oui/non; calcifications oui/non; niveau hydro-aerique oui/non","limite_sup":"nette/floue","limite_inf":"nette/floue","limite_interne":"nette/floue; contact avec","limite_externe":"nette/floue; contact avec","contours":"reguliers/irreguliers/lobules/spicules","rapports":"centrale/peripherique; juxta-mediastinale/juxta-pleurale/para-cardiaque/peri-hilaire; signe de la silhouette oui/non; retraction ou deplacement mediastinal oui/non"}],
+"autres_anomalies":"autres anomalies pulmonaires ou aucune",
+"plevre":{"culs_de_sac":"libres/combles","coupoles":"normales/surelevees/abaissees","epanchement":"oui/non","pneumothorax":"oui/non"},
+"os_parties_molles":"normaux/anomalies",
+"diagnostics":["le plus probable","2e","3e"]}`;
+
+function tltFillPrompt(obs) {
+  return `Tu es professeur de radiologie. Rédige la réponse modèle d'un étudiant en remplissant le GABARIT, à partir UNIQUEMENT de l'OBSERVATION JSON ci-dessous (tirée de l'image).
+
+RÈGLES:
+- Reproduis EXACTEMENT la forme du gabarit: titre, puis "1. Identification et qualité du cliché :", "2. Analyse radiologique :", "3. Conclusion :", chacune suivie d'une ligne vide et de paragraphes en phrases continues. Aucune liste à puces, aucun sous-titre, aucune numérotation interne.
+- Remplace chaque crochet [ ... / ... ] par UNE seule option tirée de l'observation. Supprime les crochets. Si une info manque: "non évaluable sur ce cliché".
+- Si "incidence" est PA, écris "postéro-antérieure" seulement; si AP, "antéro-postérieure"; sinon garde les deux. Supprime "éventuellement complétée par un profil" et "(si incidence postéro-antérieure)" quand l'incidence est connue.
+- ACCORD GRAMMATICAL: s'il y a plusieurs opacités, écris tout au pluriel ("des opacités multiples", "ces opacités sont de forme...", "leurs limites", "leurs contours").
+- S'il y a plusieurs groupes d'opacités, décris-les un par un dans la partie 2 (siège, forme, taille, densité, structure, limites, contours, rapports pour chacun), en phrases continues. Ne dis jamais "homogène", "nettes" ou "réguliers" pour un groupe sauf si l'observation le dit.
+- Cohérence: la conclusion doit reprendre exactement le siège, le côté et le nombre décrits en partie 2. Aucune contradiction (pas "apex" si l'observation dit bases, etc.).
+- Hiles: reprends fidèlement leur taille/aspect observés.
+- Corrige les contractions: "dégagées des champs pulmonaires", "projetées sur les champs pulmonaires".
+- Si aucune opacité: décris des champs pulmonaires normaux et conclus "radiographie thoracique sans anomalie décelable".
+- Diagnostic en conclusion: le plus probable parmi "diagnostics" avec 1 ou 2 diagnostics à discuter, formulé au conditionnel prudent ("évoque principalement ... à discuter ..."). Ne pas affirmer.
+- Français médical, pas de Markdown, ne cite aucune valeur non présente dans l'observation.
+
+GABARIT:
+${TLT_TEMPLATE}
+
+OBSERVATION:
+${JSON.stringify(obs)}`;
+}
+
+async function tltModel(env, f) {
+  const key = `tltm3:${f.file_unique_id}`;
   try {
     const c = await env.CASES.get(key);
     if (c) return c;
@@ -6469,36 +6510,37 @@ async function tltModel(env, f) {
   const blob = imgBlob(await tgDownload(env, f), f.name, f.mime);
   if (blob.size > VISION_MAX_BYTES) throw new Error("الصورة كبيرة (أكثر من 3MB)، أرسلها كصورة عادية مضغوطة");
   const dataUrl = await blobToDataUrl(blob);
-  const prompt = `Tu es professeur de radiologie. Remplis le gabarit ci-dessous pour CETTE radiographie thoracique, comme réponse modèle d'étudiant.
-RÈGLES:
-- Reproduis EXACTEMENT la forme du gabarit: le titre, puis les 3 parties "1. Identification et qualité du cliché :", "2. Analyse radiologique :", "3. Conclusion :", chacune suivie d'une ligne vide et de paragraphes rédigés en phrases continues. Aucune liste à puces, aucun sous-titre (pas de A/B/C/D), aucune numérotation interne.
-- Remplace chaque crochet [ ... / ... ] par UNE seule option, celle réellement visible sur l'image. Supprime les crochets. N'invente rien; si un élément n'est pas évaluable écris "non évaluable sur ce cliché".
-- Les formules "avec ou sans", "sans ou avec" doivent être tranchées selon l'image (ex: "sans composante cavitaire").
-- Si l'image ne montre aucune opacité, décris des champs pulmonaires normaux et adapte la conclusion (radiographie thoracique sans anomalie décelable).
-- Français médical, pas de Markdown (pas de ** ni #).
-- Dimensions en cm seulement si mesurable de façon raisonnable.
-- Conclusion: commence par "Au total, il s'agit d'une radiographie thoracique de face montrant ..." et finit par la phrase sur la confrontation clinique et la TDM.
 
-GABARIT:
-${TLT_TEMPLATE}`;
+  // المرحلة 1: وصف منظم من الصورة
+  let obs = null;
   let lastErr = new Error("لا يوجد موديل رؤية");
   for (const model of VISION_MODELS) {
     try {
       const out = await groqChat(env, {
         model,
-        maxTokens: 3500,
-        temperature: 0.2,
+        maxTokens: 3000,
+        temperature: 0.1,
+        json: true,
         timeoutMs: 40000,
-        messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }] }],
+        messages: [{ role: "user", content: [{ type: "text", text: TLT_OBS_PROMPT }, { type: "image_url", image_url: { url: dataUrl } }] }],
       });
-      try { await env.CASES.put(key, out, { expirationTtl: 60 * 60 * 24 * 7 }); } catch {}
-      return out;
+      obs = parseJson(out);
+      if (obs && Array.isArray(obs.opacites)) break;
+      lastErr = new Error("وصف الصورة غير مفهوم");
     } catch (e) {
       lastErr = e;
       if (!/Groq (404|403|401)/.test(e.message)) break;
     }
   }
-  throw lastErr;
+  if (!obs) throw lastErr;
+
+  // المرحلة 2: ملء القالب بموديل نصي أقوى من الوصف فقط
+  const out = await askGroq(env, TEXT_SYSTEM, tltFillPrompt(obs), 3500, false, 45000, {
+    temperature: 0.2,
+    effort: "medium",
+  });
+  try { await env.CASES.put(key, out, { expirationTtl: 60 * 60 * 24 * 7 }); } catch {}
+  return out;
 }
 
 function tltEvalPrompt(model, student) {
