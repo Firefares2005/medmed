@@ -6440,14 +6440,18 @@ const TLT_TTL = 60 * 60 * 3;
 const tltKey = (chatId, uid) => `tlt:${chatId}:${uid}`;
 
 const TLT_TEMPLATE = `INTERPRÉTATION D'UNE RADIOGRAPHIE THORACIQUE (TLT)
-1. Identification et qualité du cliché: incidence (face PA/AP, profil), qualité technique (centrage, symétrie/rotation, inspiration, pénétration, omoplates dégagées ou projetées).
-2. Analyse radiologique
-A. Structures anatomiques: trachée (centrée/déviée), silhouette cardiaque (taille, index cardio-thoracique <> 0,5 si PA), hiles (normaux/augmentés/anormaux).
-B. Champs pulmonaires: opacité(s) (unique/multiple/diffuse), siège (droit/gauche/bilatéral; apex, sus/rétro/sous-claviculaire, axillaire, péri-hilaire, hilaire, sus-hilaire, para-cardiaque, angle cardio-phrénique). Pour chaque opacité: 1 Nombre; 2 Forme (arrondie/ovalaire); 3 Dimensions (petite/moyenne/grande, cm si mesurable); 4 Densité (faible/moyenne/élevée; hydrique/calcique/graisseuse/aérique); 5 Structure interne (homogène/hétérogène, cavitaire, calcifications, niveau hydro-aérique); 6 Limites (supérieure, inférieure, interne, externe: nette/floue/non visible; globalement bien/mal définies); 7 Contours (réguliers/irréguliers/lobulés/spiculés); 8 Rapports et signes associés (centrale/périphérique, juxta-médiastinale/juxta-pleurale/para-cardiaque/péri-hilaire, signe de la silhouette, rétraction/déplacement médiastinal, autres anomalies).
-C. Plèvre et diaphragme: culs-de-sac libres/comblés, coupoles (normales/surélevées/abaissées), épanchement pleural, pneumothorax.
-D. Os et parties molles: normaux/anomalies.
-3. Conclusion: "Au total, il s'agit d'une radiographie thoracique de face montrant ..." puis "L'aspect radiologique évoque principalement ... à confronter aux données cliniques et aux examens complémentaires (TDM thoracique si nécessaire)."`;
 
+1. Identification et qualité du cliché :
+
+Il s'agit d'une radiographie thoracique de face (incidence postéro-antérieure ou antéro-postérieure), éventuellement complétée par un profil. Le cliché est de [bonne / mauvaise] qualité technique, [correctement / mal] centré, [symétrique / avec rotation du patient], avec une inspiration [suffisante / insuffisante], une pénétration [correcte / insuffisante / excessive] et des omoplates [dégagées / projetées sur] les champs pulmonaires.
+
+2. Analyse radiologique :
+
+La trachée est [centrée / déviée vers la droite / déviée vers la gauche], et la silhouette cardiaque est de taille [normale / augmentée], avec un index cardio-thoracique [inférieur / supérieur] à 0,5 (si incidence postéro-antérieure). Les hiles pulmonaires sont d'aspect [normal / augmenté de volume / anormal]. Les champs pulmonaires montrent la présence d'une opacité [unique / multiple / diffuse], de siège [droit / gauche / bilatéral], localisée au niveau de [l'apex / la région sus-claviculaire / rétro-claviculaire / sous-claviculaire / axillaire / péri-hilaire / hilaire / sus-hilaire / para-cardiaque / l'angle cardio-phrénique]. Cette opacité est de forme [arrondie / ovalaire], de dimensions approximatives de [...] cm, de densité [faible / moyenne / élevée], de structure [homogène / hétérogène], avec ou sans composante cavitaire, calcifications ou niveau hydro-aérique. Ses limites sont étudiées dans les quatre directions : la limite supérieure est [nette / floue / non individualisable], la limite inférieure est [nette / floue / non individualisable], la limite interne (médiale) est [nette / floue / non individualisable], [en contact avec / à distance du] médiastin, de la silhouette cardiaque ou du hile pulmonaire, tandis que la limite externe (latérale) est [nette / floue / non individualisable], [en contact avec / à distance de] la paroi thoracique ou de la plèvre. Les limites sont donc globalement [bien / mal] définies. Les contours sont [réguliers / irréguliers / lobulés / spiculés]. L'opacité est de localisation [centrale / périphérique], [juxta-médiastinale / juxta-pleurale / para-cardiaque / péri-hilaire], avec ou sans signe de la silhouette, sans ou avec rétraction pulmonaire, déplacement des structures médiastinales ou autres anomalies pulmonaires associées. Les culs-de-sac costo-diaphragmatiques sont [libres / comblés], les coupoles diaphragmatiques sont [normales / surélevées / abaissées], sans ou avec épanchement pleural ou pneumothorax. Enfin, les structures osseuses visibles et les parties molles pariétales sont d'aspect [normal / anormal].
+
+3. Conclusion :
+
+Au total, il s'agit d'une radiographie thoracique de face montrant une opacité [unique / multiple], située au niveau [localisation et côté], de forme [arrondie / ovalaire], de densité [...], de structure [homogène / hétérogène], à limites [nettes / floues] et à contours [réguliers / irréguliers / spiculés]. Cet aspect radiologique évoque principalement [diagnostic à discuter], à confronter aux données cliniques et biologiques et à compléter, si nécessaire, par une TDM thoracique.`;
 async function tgDownload(env, f) {
   const info = await tg(env, "getFile", { file_id: f.file_id });
   if (!info.ok) throw new Error("تعذر الحصول على الصورة");
@@ -6457,7 +6461,7 @@ async function tgDownload(env, f) {
 }
 
 async function tltModel(env, f) {
-  const key = `tltm:${f.file_unique_id}`;
+  const key = `tltm2:${f.file_unique_id}`;
   try {
     const c = await env.CASES.get(key);
     if (c) return c;
