@@ -596,26 +596,23 @@ async function groqChat(
 
 
 // ---------- رؤية: Gemini أولاً ثم Groq/Qwen كاحتياط ----------
-async function geminiVision(env, { prompt, dataUrl, maxTokens, json, timeoutMs }) {
+// Gemini (واجهة OpenAI المتوافقة). يُستعمل لأمر /tlt فقط، وبلا رجوع صامت إلى Qwen
+async function geminiChat(env, { prompt, dataUrl, maxTokens = 3000, json = false, timeoutMs = 45000 }) {
   const keys = String(env.GEMINI_API_KEY || "").split(",").map((k) => k.trim()).filter(Boolean);
-  if (!keys.length) throw new Error("لا يوجد مفتاح Gemini");
-  const key = keys[Math.floor(Math.random() * keys.length)];
-  const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : GEMINI_MODELS;
+  if (!keys.length) throw new Error("GEMINI_API_KEY غير مضبوط في كلاود فلار");
+  const model = env.GEMINI_MODEL || GEMINI_MODEL;
+  const content = dataUrl
+    ? [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }]
+    : prompt;
+  const start = Math.floor(Math.random() * keys.length);
   let lastErr = "";
-  for (const model of models) {
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[(start + i) % keys.length];
     const body = {
       model,
-      max_tokens: maxTokens + 1500, // نماذج Gemini تحسب التفكير ضمن الحد
+      max_tokens: maxTokens + 2000, // التفكير يُحسب ضمن الحد
       temperature: 0.1,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: prompt },
-            { type: "image_url", image_url: { url: dataUrl } },
-          ],
-        },
-      ],
+      messages: [{ role: "user", content }],
     };
     if (json) body.response_format = { type: "json_object" };
     try {
@@ -628,16 +625,17 @@ async function geminiVision(env, { prompt, dataUrl, maxTokens, json, timeoutMs }
       if (res.ok) {
         const data = await res.json();
         const c = stripThink(data.choices?.[0]?.message?.content);
-        if (c) return c;
-        lastErr = "رد فارغ من Gemini";
-        continue;
+        if (!c) throw new Error("رد فارغ من Gemini");
+        console.log("TLT via Gemini:", model);
+        return c;
       }
-      lastErr = `Gemini ${res.status} ${trunc(await res.text().catch(() => ""), 120)}`;
-    } catch {
-      lastErr = "Gemini timeout";
+      lastErr = `Gemini ${res.status} (${model}) ${trunc(await res.text().catch(() => ""), 150)}`;
+      if (res.status === 400 || res.status === 404) break; // اسم النموذج أو الطلب خاطئ
+    } catch (e) {
+      lastErr = e.message === "رد فارغ من Gemini" ? e.message : "Gemini timeout";
     }
   }
-  throw new Error(lastErr || "فشل Gemini");
+  throw new Error(lastErr || "فشل الاتصال بـ Gemini");
 }
 
 async function visionChat(env, { prompt, dataUrl, maxTokens, json = false, timeoutMs = 25000 }) {
