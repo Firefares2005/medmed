@@ -1607,34 +1607,11 @@ async function gatherCandidates(plan, tried, stats, B, pass) {
 // ---------- التحقق بالرؤية (فحص أعمى) + تحكيم ----------
 async function visionDescribe(env, blob) {
   if (blob.size > VISION_MAX_BYTES) throw new Error("كبيرة للفحص");
-  const dataUrl = await blobToDataUrl(blob);
-  let lastErr = new Error("لا يوجد موديل رؤية");
-  for (const model of VISION_MODELS) {
-    try {
-      const out = await groqChat(env, {
-        model,
-        maxTokens: 2000,
-        temperature: 0.1,
-        timeoutMs: 12000,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: VISION_PROMPT },
-              { type: "image_url", image_url: { url: dataUrl } },
-            ],
-          },
-        ],
-      });
-      const v = parseJson(out);
-      if (v) return v;
-      lastErr = new Error("رد رؤية غير مفهوم");
-    } catch (e) {
-      lastErr = e;
-      if (!/Groq (404|403|401)/.test(e.message)) break;
-    }
-  }
-  throw lastErr;
+    const dataUrl = await blobToDataUrl(blob);
+  const out = await visionChat(env, { prompt: VISION_PROMPT, dataUrl, maxTokens: 2000, timeoutMs: 15000 });
+  const v = parseJson(out);
+  if (!v) throw new Error("رد رؤية غير مفهوم");
+  return v;
 }
 
 function normMod(m) {
