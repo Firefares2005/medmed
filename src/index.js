@@ -6498,7 +6498,7 @@ RÈGLES:
 - Vérifie la taille des hiles et la netteté des contours hilaires.
 - Estime la taille de chaque opacité par rapport à la largeur de l'hémithorax. Pour les limites, juge chaque côté séparément (une limite peut être nette et les autres floues). Cherche toujours des signes de rétraction (trachée, scissure, coupole).
 Réponds UNIQUEMENT en JSON:
-{"qualite":{"incidence":"PA/AP/incertain","rotation":"oui/non: comparer les extrémités internes des clavicules et l'épineuse","inspiration":"nombre de côtes postérieures visibles au-dessus de la coupole (9 ou plus = suffisante)","penetration":"vertèbres visibles derrière le coeur oui/non","omoplates":"degagees/projetees"},
+{"qualite":{"support":"film/numerique/photo d'un film sur negatoscope","incidence":"face; PA ou AP seulement si certain, sinon non precisee","centrage":{"tiers_abdomen_inclus":"oui/non","cou_visible":"oui/non","deux_articulations_visibles":"oui/non"},"symetrie":"oui/non: la ligne des epineuses vertebrales et la ligne reliant les extremites internes des clavicules forment un angle droit","penetration":"oui/non: au moins les 4 premieres vertebres dorsales sont visibles","omoplates":"degagees/projetees sur les champs pulmonaires","inspiration":"suffisante/insuffisante: au moins 6 arcs costaux anterieurs visibles (compter et ecrire le nombre)"},
 "perte_de_volume":"oui/non: déviation trachéale, ascension de la coupole, hémithorax plus petit, côtes rapprochées",
 "trachee":"centree/deviee droite/deviee gauche",
 "coeur":{"taille":"normale/augmentee","ict":"<0.5 / >0.5 / incertain"},
