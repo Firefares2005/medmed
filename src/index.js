@@ -6535,7 +6535,7 @@ ${JSON.stringify(obs)}`;
 }
 
 async function tltModel(env, f) {
-  const key = `tltm6g:${f.file_unique_id}`;
+  const key = `tltm7g:${f.file_unique_id}`;
   try {
     const c = await env.CASES.get(key);
     if (c) return c;
@@ -6551,13 +6551,18 @@ async function tltModel(env, f) {
   
 
   // المرحلة 2: ملء القالب بموديل نصي أقوى من الوصف فقط
-  const out = await askGroq(env, TEXT_SYSTEM, tltFillPrompt(obs), 3500, false, 45000, {
-    temperature: 0.2,
-    effort: "medium",
-  });
+  // المرحلة 2: ملء القالب (حد أكبر + إعادة محاولة إن جاء الرد ناقصاً)
+  let out = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    out = await askGroq(env, TEXT_SYSTEM, tltFillPrompt(obs), 7000, false, 55000, {
+      temperature: 0.2,
+      effort: "low",
+    });
+    if (/3\.\s*Conclusion/i.test(out)) break; // الرد كامل
+  }
+  if (!/3\.\s*Conclusion/i.test(out)) throw new Error("الرد ناقص، أعد المحاولة");
   try { await env.CASES.put(key, out, { expirationTtl: 60 * 60 * 24 * 7 }); } catch {}
   return out;
-}
 
 function tltEvalPrompt(model, student) {
   return `Tu es examinateur de radiologie. Compare la réponse d'un étudiant à la RÉPONSE MODÈLE (la vérité, établie à partir de l'image) pour une interprétation de télé-thorax.
