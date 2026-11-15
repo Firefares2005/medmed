@@ -9,8 +9,9 @@ import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.j
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
-  "qwen/qwen3.6-27b",
+  "meta-models/muse-spark-open",
   "qwen/qwen3.8-27b",
+  "qwen/qwen3.6-27b",
 ];
 const MAX_CHARS = 12000;
 const PDF_STORE_CHARS = 120000; // أقصى نص يُخزَّن من الملف لاختيار أجزاء عشوائية منه
