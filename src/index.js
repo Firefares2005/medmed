@@ -1,4 +1,4 @@
-import { extractText, getDocumentProxy } from "unpdf";
+pimport { extractText, getDocumentProxy } from "unpdf";
 import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import puppeteer from "@cloudflare/puppeteer";
@@ -13,6 +13,8 @@ const VISION_MODELS = [
   "qwen/qwen3.8-27b",
   "qwen/qwen3.6-27b",
 ];
+// نماذج Gemini للرؤية (تُجرَّب بالترتيب). تحقق من الأسماء في AI Studio، ويمكن فرض اسم واحد بالمتغير GEMINI_MODEL
+const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-2.5-flash"];
 const MAX_CHARS = 12000;
 const PDF_STORE_CHARS = 120000; // أقصى نص يُخزَّن من الملف لاختيار أجزاء عشوائية منه
 const QUIZ_WINDOW = 7000; // حجم الجزء العشوائي المرسل لصناعة الأسئلة
