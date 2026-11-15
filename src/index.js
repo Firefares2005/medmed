@@ -56,6 +56,8 @@ const LIMITS = {
   lessons: 10,    // جديد
   addlesson: 5,   // جديد
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
+  tlt: 5,
+};
 };
 // ================== الاشتراك (DzWallet) ==================
 const SUB_PRICE = 200; // دينار جزائري
@@ -81,6 +83,7 @@ const CMD_KEY = {
   "/table": "table", "/tbl": "table",
   "/lessons": "lessons", "/lesson": "lessons",
   "/addlesson": "addlesson",
+  "/tlt": "tlt", "/rxt": "tlt",
 };
 
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
@@ -92,6 +95,7 @@ const CMD_NEEDS = {
   table: "src",
   stt: "src", asum: "src",
   addlesson: "args",   // لا يُحسب إن نسي كتابة اسم الدرس
+  tlt: "src",
   // qbank و lessons غير مذكورين = يُحسبان في كل استعمال
 };
 
@@ -6425,6 +6429,223 @@ async function obsHandPdf(md, fontBytes, size) {
     else para(t);
   }
   return await pdf.save();
+}
+
+
+// ================== /tlt : تفسير télé-thorax حسب القالب (جرّب أولاً أو النموذجية مباشرة) ==================
+const TLT_TTL = 60 * 60 * 3;
+const tltKey = (chatId, uid) => `tlt:${chatId}:${uid}`;
+
+const TLT_TEMPLATE = `INTERPRÉTATION D'UNE RADIOGRAPHIE THORACIQUE (TLT)
+1. Identification et qualité du cliché: incidence (face PA/AP, profil), qualité technique (centrage, symétrie/rotation, inspiration, pénétration, omoplates dégagées ou projetées).
+2. Analyse radiologique
+A. Structures anatomiques: trachée (centrée/déviée), silhouette cardiaque (taille, index cardio-thoracique <> 0,5 si PA), hiles (normaux/augmentés/anormaux).
+B. Champs pulmonaires: opacité(s) (unique/multiple/diffuse), siège (droit/gauche/bilatéral; apex, sus/rétro/sous-claviculaire, axillaire, péri-hilaire, hilaire, sus-hilaire, para-cardiaque, angle cardio-phrénique). Pour chaque opacité: 1 Nombre; 2 Forme (arrondie/ovalaire); 3 Dimensions (petite/moyenne/grande, cm si mesurable); 4 Densité (faible/moyenne/élevée; hydrique/calcique/graisseuse/aérique); 5 Structure interne (homogène/hétérogène, cavitaire, calcifications, niveau hydro-aérique); 6 Limites (supérieure, inférieure, interne, externe: nette/floue/non visible; globalement bien/mal définies); 7 Contours (réguliers/irréguliers/lobulés/spiculés); 8 Rapports et signes associés (centrale/périphérique, juxta-médiastinale/juxta-pleurale/para-cardiaque/péri-hilaire, signe de la silhouette, rétraction/déplacement médiastinal, autres anomalies).
+C. Plèvre et diaphragme: culs-de-sac libres/comblés, coupoles (normales/surélevées/abaissées), épanchement pleural, pneumothorax.
+D. Os et parties molles: normaux/anomalies.
+3. Conclusion: "Au total, il s'agit d'une radiographie thoracique de face montrant ..." puis "L'aspect radiologique évoque principalement ... à confronter aux données cliniques et aux examens complémentaires (TDM thoracique si nécessaire)."`;
+
+async function tgDownload(env, f) {
+  const info = await tg(env, "getFile", { file_id: f.file_id });
+  if (!info.ok) throw new Error("تعذر الحصول على الصورة");
+  const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
+  if (!res.ok) throw new Error("فشل تحميل الصورة");
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function tltModel(env, f) {
+  const key = `tltm:${f.file_unique_id}`;
+  try {
+    const c = await env.CASES.get(key);
+    if (c) return c;
+  } catch {}
+  const blob = imgBlob(await tgDownload(env, f), f.name, f.mime);
+  if (blob.size > VISION_MAX_BYTES) throw new Error("الصورة كبيرة (أكثر من 3MB)، أرسلها كصورة عادية مضغوطة");
+  const dataUrl = await blobToDataUrl(blob);
+  const prompt = `Tu es professeur de radiologie. Remplis le gabarit ci-dessous pour CETTE radiographie thoracique, comme réponse modèle d'étudiant.
+RÈGLES:
+- Choisis UNIQUEMENT parmi les options du gabarit ce qui est réellement visible sur l'image. N'invente rien; si un élément n'est pas évaluable écris "non évaluable sur ce cliché".
+- Si l'image ne montre aucune opacité, écris que les champs pulmonaires sont normaux et saute les 8 caractéristiques de l'opacité.
+- Garde la structure et la numérotation du gabarit. Français médical, phrases claires, pas de Markdown (pas de ** ni #), tirets autorisés.
+- Dimensions en cm seulement si mesurable de façon raisonnable.
+- Conclusion: diagnostic évoqué principalement, à confronter à la clinique.
+
+GABARIT:
+${TLT_TEMPLATE}`;
+  let lastErr = new Error("لا يوجد موديل رؤية");
+  for (const model of VISION_MODELS) {
+    try {
+      const out = await groqChat(env, {
+        model,
+        maxTokens: 3500,
+        temperature: 0.2,
+        timeoutMs: 40000,
+        messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }] }],
+      });
+      try { await env.CASES.put(key, out, { expirationTtl: 60 * 60 * 24 * 7 }); } catch {}
+      return out;
+    } catch (e) {
+      lastErr = e;
+      if (!/Groq (404|403|401)/.test(e.message)) break;
+    }
+  }
+  throw lastErr;
+}
+
+function tltEvalPrompt(model, student) {
+  return `Tu es examinateur de radiologie. Compare la réponse d'un étudiant à la RÉPONSE MODÈLE (la vérité, établie à partir de l'image) pour une interprétation de télé-thorax.
+Règles: juge le fond (structures, siège, forme, densité, structure, limites, contours, plèvre, conclusion), tolère le style, l'ordre, les fautes d'orthographe et le mélange arabe/français (transcription vocale possible). Ce qui n'est pas dit = manquant. Sois précis et bienveillant. Commentaires en arabe simple, termes médicaux en français.
+
+RÉPONSE MODÈLE:
+${model}
+
+RÉPONSE DE L'ÉTUDIANT:
+${student}
+
+Réponds UNIQUEMENT avec un objet JSON:
+{"items":[{"part":"Qualité | Structures | Opacité: siège | Opacité: forme/densité/structure | Opacité: limites/contours | Plèvre/diaphragme | Os/parties molles | Conclusion","ok":"oui ou partiel ou non","comment":"max 200 car."}],"missed":["éléments importants oubliés"],"errors":["affirmations fausses de l'étudiant"],"score":0,"tip":"un conseil en une phrase"}
+(score sur 10)`;
+}
+
+async function tltSendModel(env, chatId, f, replyTo, intro = "📋 الإجابة النموذجية") {
+  const m = await tltModel(env, f);
+  const txt = `${intro}\n\n${m}\n\n⚠️ تحليل آلي للصورة، راجعه مع أستاذك.`;
+  for (const part of splitMessage(txt)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: part, ...(replyTo ? { reply_parameters: { message_id: replyTo } } : {}) });
+  }
+}
+
+async function doTlt(env, msg, args, reply) {
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  if (!f || f.kind !== "image") {
+    return void (await reply("↩️ رد على صورة télé-thorax بالأمر /tlt\nستختار: تجرّب بنفسك ثم أقيّمك، أو أعطيك النموذجية مباشرة."));
+  }
+  await env.CASES.put(`tltf:${f.file_unique_id}`, JSON.stringify(f), { expirationTtl: 60 * 60 * 24 * 3 });
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text: "🩻 TLT: كيف تريد؟",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "✍️ سأجرّب أولاً", callback_data: `tl:t:${f.file_unique_id}` }],
+        [{ text: "📋 النموذجية مباشرة", callback_data: `tl:m:${f.file_unique_id}` }],
+      ],
+    },
+    reply_parameters: { message_id: rt.message_id },
+  });
+}
+
+async function tltCallback(env, cb) {
+  const chatId = cb.message.chat.id;
+  const [, act, id] = String(cb.data).split(":");
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  if (act === "x") {
+    await env.CASES.delete(tltKey(chatId, cb.from.id)).catch(() => {});
+    await ack("أُلغيت");
+    return void (await tg(env, "editMessageReplyMarkup", {
+      chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] },
+    }).catch(() => {}));
+  }
+
+  const raw = await env.CASES.get(`tltf:${id}`);
+  if (!raw) return void (await ack("انتهت الصلاحية، أعد إرسال /tlt", true));
+  const f = JSON.parse(raw);
+
+  if (act === "m") {
+    await ack("⏳ جاري تحليل الصورة...");
+    await env.CASES.delete(tltKey(chatId, cb.from.id)).catch(() => {});
+    try {
+      await tltSendModel(env, chatId, f, cb.message.message_id);
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `❌ خطأ: ${trunc(e.message, 250)}` });
+    }
+    return;
+  }
+
+  if (act === "t") {
+    await ack();
+    const r = await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text:
+        "✍️ اكتب تفسيرك للصورة حسب القالب (الجودة ← البنيات ← الظلة: الموضع/الشكل/الكثافة/البنية/الحدود/الحواف ← الجنبة والحجاب ← العظام ← الخلاصة)\n" +
+        "🎤 أو سجّله صوتاً. في المجموعات: رد على هذه الرسالة.",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "📋 أظهر النموذجية", callback_data: `tl:m:${id}` }, { text: "❌ إلغاء", callback_data: `tl:x:${id}` }],
+        ],
+      },
+    });
+    await env.CASES.put(
+      tltKey(chatId, cb.from.id),
+      JSON.stringify({ f, name: cb.from.first_name || "Student", qmsg: r?.result?.message_id || 0 }),
+      { expirationTtl: TLT_TTL }
+    );
+  }
+}
+
+// تُستدعى لكل رسالة غير أمر؛ ترجع true إن كانت محاولة طالب في جلسة TLT
+async function tltMaybeAnswer(env, msg) {
+  const uid = msg.from?.id;
+  if (!uid) return false;
+  const raw = await env.CASES.get(tltKey(msg.chat.id, uid));
+  if (!raw) return false;
+  const s = JSON.parse(raw);
+  if (msg.chat.type !== "private" && msg.reply_to_message?.message_id !== s.qmsg) return false;
+
+  let text = (msg.text || "").trim();
+  const a = audioOf(msg);
+  if (!text && a) {
+    try {
+      text = await getAudioText(env, a, "");
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id, text: `🎤 ${trunc(text, 600)}`, reply_parameters: { message_id: msg.message_id },
+      });
+    } catch (e) {
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id, text: `❌ تعذر تفريغ الصوت: ${trunc(e.message, 150)}\nأعد التسجيل أو اكتب إجابتك.`,
+        reply_parameters: { message_id: msg.message_id },
+      });
+      return true;
+    }
+  }
+  if (!text) return false;
+  if (text.length < 20) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: "✍️ أجبتك قصيرة جداً، اكتب تفسيراً أكمل.", reply_parameters: { message_id: msg.message_id } });
+    return true;
+  }
+
+  await env.CASES.delete(tltKey(msg.chat.id, uid)).catch(() => {});
+  const wait = await tg(env, "sendMessage", { chat_id: msg.chat.id, text: `🧪 جاري تقييم ${s.name}...`, reply_parameters: { message_id: msg.message_id } });
+  const waitId = wait?.result?.message_id;
+  try {
+    const model = await tltModel(env, s.f);
+    const out = await askGroq(env, TEXT_SYSTEM, tltEvalPrompt(model, trunc(text, 3000)), 2500, true, 30000, {
+      temperature: 0.2, effort: "medium",
+    });
+    const e = parseJson(out);
+    if (!e) throw new Error("فشل التقييم");
+    const okMap = { oui: "✅", partiel: "🟡", non: "❌" };
+    const items = Array.isArray(e.items) ? e.items : [];
+    let txt = `🧪 نتيجة ${s.name}\n⭐ العلامة: ${Number(e.score) || 0}/10\n`;
+    for (const it of items) txt += `\n${okMap[it.ok] || "❔"} ${trunc(it.part, 60)}: ${trunc(it.comment, 220)}`;
+    const missed = asArr(e.missed), errs = asArr(e.errors);
+    if (missed.length) txt += `\n\n❓ نسيته:\n${missed.map((x) => "- " + trunc(x, 160)).join("\n")}`;
+    if (errs.length) txt += `\n\n⚠️ أخطاء:\n${errs.map((x) => "- " + trunc(x, 160)).join("\n")}`;
+    if (e.tip) txt += `\n\n💡 ${trunc(e.tip, 250)}`;
+    txt += `\n\n✅ الإجابة النموذجية\n\n${model}\n\n⚠️ تحليل آلي للصورة، راجعه مع أستاذك.`;
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: msg.chat.id, message_id: waitId }).catch(() => {});
+    for (const part of splitMessage(txt)) {
+      await tg(env, "sendMessage", { chat_id: msg.chat.id, text: part, reply_parameters: { message_id: msg.message_id } });
+    }
+  } catch (err) {
+    const m = `❌ خطأ في التقييم: ${trunc(err.message, 200)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: msg.chat.id, message_id: waitId, text: m }).catch(() => {});
+    else await tg(env, "sendMessage", { chat_id: msg.chat.id, text: m });
+  }
+  return true;
 }
 
 // ================== /start و /help ==================
