@@ -6471,11 +6471,13 @@ async function tltModel(env, f) {
   const dataUrl = await blobToDataUrl(blob);
   const prompt = `Tu es professeur de radiologie. Remplis le gabarit ci-dessous pour CETTE radiographie thoracique, comme réponse modèle d'étudiant.
 RÈGLES:
-- Choisis UNIQUEMENT parmi les options du gabarit ce qui est réellement visible sur l'image. N'invente rien; si un élément n'est pas évaluable écris "non évaluable sur ce cliché".
-- Si l'image ne montre aucune opacité, écris que les champs pulmonaires sont normaux et saute les 8 caractéristiques de l'opacité.
-- Garde la structure et la numérotation du gabarit. Français médical, phrases claires, pas de Markdown (pas de ** ni #), tirets autorisés.
+- Reproduis EXACTEMENT la forme du gabarit: le titre, puis les 3 parties "1. Identification et qualité du cliché :", "2. Analyse radiologique :", "3. Conclusion :", chacune suivie d'une ligne vide et de paragraphes rédigés en phrases continues. Aucune liste à puces, aucun sous-titre (pas de A/B/C/D), aucune numérotation interne.
+- Remplace chaque crochet [ ... / ... ] par UNE seule option, celle réellement visible sur l'image. Supprime les crochets. N'invente rien; si un élément n'est pas évaluable écris "non évaluable sur ce cliché".
+- Les formules "avec ou sans", "sans ou avec" doivent être tranchées selon l'image (ex: "sans composante cavitaire").
+- Si l'image ne montre aucune opacité, décris des champs pulmonaires normaux et adapte la conclusion (radiographie thoracique sans anomalie décelable).
+- Français médical, pas de Markdown (pas de ** ni #).
 - Dimensions en cm seulement si mesurable de façon raisonnable.
-- Conclusion: diagnostic évoqué principalement, à confronter à la clinique.
+- Conclusion: commence par "Au total, il s'agit d'une radiographie thoracique de face montrant ..." et finit par la phrase sur la confrontation clinique et la TDM.
 
 GABARIT:
 ${TLT_TEMPLATE}`;
