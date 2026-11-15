@@ -2135,6 +2135,7 @@ async function handleCallback(env, cb) {
   }
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));   if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
   if (data.startsWith("obs:")) return void (await obsCallback(env, cb));
+  if (data.startsWith("tl:")) return void (await tltCallback(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
   if (data.startsWith("esx:") || data.startsWith("esk:")) return void (await esCallback(env, cb));
   if (data.startsWith("lsm:") || data.startsWith("lso:") || data.startsWith("lsn:")) {
