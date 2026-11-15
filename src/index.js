@@ -6521,6 +6521,7 @@ RÈGLES:
 - S'il y a plusieurs groupes d'opacités, décris-les un par un dans la partie 2 (siège, forme, taille, densité, structure, limites, contours, rapports pour chacun), en phrases continues. Ne dis jamais "homogène", "nettes" ou "réguliers" pour un groupe sauf si l'observation le dit.
 - Cohérence: la conclusion doit reprendre exactement le siège, le côté et le nombre décrits en partie 2. Aucune contradiction (pas "apex" si l'observation dit bases, etc.).
 - Hiles: reprends fidèlement leur taille/aspect observés.
+- PARTIE 1 (critères du cours): centrage = tiers de l'abdomen inclus, cou visible, deux articulations visibles; symétrie = ligne des épineuses et ligne des extrémités internes des clavicules à angle droit; pénétration = au moins les 4 premières vertèbres dorsales visibles; omoplates dégagées; inspiration = au moins 6 arcs costaux antérieurs. Écris "bonne qualité technique" UNIQUEMENT si tous ces critères sont satisfaits; sinon écris "qualité technique moyenne" ou "insuffisante" et cite le ou les critères non satisfaits. Si "support" est une photo d'un film, signale-le. N'affirme pas l'incidence si elle est "non precisee".
 - Corrige les contractions: "dégagées des champs pulmonaires", "projetées sur les champs pulmonaires".
 - Si aucune opacité: décris des champs pulmonaires normaux et conclus "radiographie thoracique sans anomalie décelable".
 - Diagnostic en conclusion: le plus probable parmi "diagnostics" avec 1 ou 2 diagnostics à discuter, formulé au conditionnel prudent ("évoque principalement ... à discuter ..."). Ne pas affirmer.
