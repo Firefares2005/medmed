@@ -6459,7 +6459,6 @@ async function tgDownload(env, f) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-async function tltModel(env, f) {
 const TLT_OBS_PROMPT = `Tu es radiologue expert. Analyse cette radiographie thoracique de face. Observe séparément le poumon DROIT du patient (à gauche de l'image) et le poumon GAUCHE du patient (à droite de l'image), du sommet aux bases, puis hiles, médiastin, cœur, plèvre, diaphragme, os.
 RÈGLES:
 - Décris ce que tu VOIS, sans te presser vers un diagnostic. Ne dis "normal" que si c'est clairement normal. En cas de doute écris "incertain".
