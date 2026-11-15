@@ -9,7 +9,7 @@ import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.j
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
-  "meta-models/muse-spark-open",
+
   "qwen/qwen3.8-27b",
   "qwen/qwen3.6-27b",
 ];
