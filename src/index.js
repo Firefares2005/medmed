@@ -6717,6 +6717,13 @@ async function handle(env, msg) {
       } catch {}
     }
 
+        // 0.5) محاولة طالب في جلسة /tlt (نص أو صوت)
+    if (msg.from?.id && (raw || audioOf(msg))) {
+      try {
+        if (await tltMaybeAnswer(env, msg)) return;
+      } catch {}
+    }
+
     // 1) صور جلسة /addlesson
     if (Array.isArray(msg.photo) && msg.photo.length) {
       try {
@@ -6818,6 +6825,7 @@ async function handle(env, msg) {
   if (cmd === "/schema") return void (await doSchema(env, msg, args, reply));
   if (cmd === "/ecos") return void (await sendEcos(env, msg, args, reply));
   if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
+  if (cmd === "/tlt" || cmd === "/rxt") return void (await doTlt(env, msg, args, reply));
   if (cmd === "/session") return void (await doSession(env, msg, args, reply));
   if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
   if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
