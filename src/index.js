@@ -6543,9 +6543,8 @@ async function tltModel(env, f) {
   if (blob.size > VISION_MAX_BYTES) throw new Error("الصورة كبيرة (أكثر من 3MB)، أرسلها كصورة عادية مضغوطة");
   const dataUrl = await blobToDataUrl(blob);
 
-  // المرحلة 1: وصف منظم من الصورة
-    // المرحلة 1: وصف منظم من الصورة
-  const out1 = await visionChat(env, { prompt: TLT_OBS_PROMPT, dataUrl, maxTokens: 3000, json: true, timeoutMs: 40000 });
+    // المرحلة 1: وصف منظم من الصورة (Gemini)
+  const out1 = await geminiChat(env, { prompt: TLT_OBS_PROMPT, dataUrl, maxTokens: 3000, json: true, timeoutMs: 40000 });
   const obs = parseJson(out1);
   if (!obs || !Array.isArray(obs.opacites)) throw new Error("وصف الصورة غير مفهوم");
   
