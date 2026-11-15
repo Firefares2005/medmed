@@ -407,31 +407,8 @@ async function ocrImage(env, blob) {
   if (blob.size > VISION_MAX_BYTES) {
     throw new Error("الصورة كبيرة (أكثر من 3MB). أرسلها كصورة عادية (مضغوطة) وليس كملف");
   }
-  const dataUrl = await blobToDataUrl(blob);
-  let lastErr = new Error("لا يوجد موديل رؤية");
-  for (const model of VISION_MODELS) {
-    try {
-      return await groqChat(env, {
-        model,
-        maxTokens: 3000,
-        temperature: 0.1,
-        timeoutMs: 25000,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: OCR_PROMPT },
-              { type: "image_url", image_url: { url: dataUrl } },
-            ],
-          },
-        ],
-      });
-    } catch (e) {
-      lastErr = e;
-      if (!/Groq (404|403|401)/.test(e.message)) break;
-    }
-  }
-  throw lastErr;
+    const dataUrl = await blobToDataUrl(blob);
+  return await visionChat(env, { prompt: OCR_PROMPT, dataUrl, maxTokens: 3000, timeoutMs: 25000 });
 }
 
 // يستخرج النص حسب نوع الملف
