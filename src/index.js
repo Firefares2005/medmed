@@ -6544,25 +6544,24 @@ async function tltModel(env, f) {
   if (blob.size > VISION_MAX_BYTES) throw new Error("الصورة كبيرة (أكثر من 3MB)، أرسلها كصورة عادية مضغوطة");
   const dataUrl = await blobToDataUrl(blob);
 
-    // المرحلة 1: وصف منظم من الصورة (Gemini)
+  // المرحلة 1: Gemini يقرأ الصورة ويكتب وصفاً منظماً
   const out1 = await geminiChat(env, { prompt: TLT_OBS_PROMPT, dataUrl, maxTokens: 3000, json: true, timeoutMs: 40000 });
   const obs = parseJson(out1);
   if (!obs || !Array.isArray(obs.opacites)) throw new Error("وصف الصورة غير مفهوم");
-  
 
-  // المرحلة 2: ملء القالب بموديل نصي أقوى من الوصف فقط
-  // المرحلة 2: ملء القالب (حد أكبر + إعادة محاولة إن جاء الرد ناقصاً)
+  // المرحلة 2: Groq يكتب الإجابة بالقالب (حد أكبر + إعادة محاولة إن جاء الرد ناقصاً)
   let out = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     out = await askGroq(env, TEXT_SYSTEM, tltFillPrompt(obs), 7000, false, 55000, {
       temperature: 0.2,
       effort: "low",
     });
-    if (/3\.\s*Conclusion/i.test(out)) break; // الرد كامل
+    if (/3\.\s*Conclusion/i.test(out)) break;
   }
   if (!/3\.\s*Conclusion/i.test(out)) throw new Error("الرد ناقص، أعد المحاولة");
   try { await env.CASES.put(key, out, { expirationTtl: 60 * 60 * 24 * 7 }); } catch {}
   return out;
+}
 
 function tltEvalPrompt(model, student) {
   return `Tu es examinateur de radiologie. Compare la réponse d'un étudiant à la RÉPONSE MODÈLE (la vérité, établie à partir de l'image) pour une interprétation de télé-thorax.
