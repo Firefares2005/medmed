@@ -6552,27 +6552,11 @@ async function tltModel(env, f) {
   const dataUrl = await blobToDataUrl(blob);
 
   // المرحلة 1: وصف منظم من الصورة
-  let obs = null;
-  let lastErr = new Error("لا يوجد موديل رؤية");
-  for (const model of VISION_MODELS) {
-    try {
-      const out = await groqChat(env, {
-        model,
-        maxTokens: 3000,
-        temperature: 0.1,
-        json: true,
-        timeoutMs: 40000,
-        messages: [{ role: "user", content: [{ type: "text", text: TLT_OBS_PROMPT }, { type: "image_url", image_url: { url: dataUrl } }] }],
-      });
-      obs = parseJson(out);
-      if (obs && Array.isArray(obs.opacites)) break;
-      lastErr = new Error("وصف الصورة غير مفهوم");
-    } catch (e) {
-      lastErr = e;
-      if (!/Groq (404|403|401)/.test(e.message)) break;
-    }
-  }
-  if (!obs) throw lastErr;
+    // المرحلة 1: وصف منظم من الصورة
+  const out1 = await visionChat(env, { prompt: TLT_OBS_PROMPT, dataUrl, maxTokens: 3000, json: true, timeoutMs: 40000 });
+  const obs = parseJson(out1);
+  if (!obs || !Array.isArray(obs.opacites)) throw new Error("وصف الصورة غير مفهوم");
+  
 
   // المرحلة 2: ملء القالب بموديل نصي أقوى من الوصف فقط
   const out = await askGroq(env, TEXT_SYSTEM, tltFillPrompt(obs), 3500, false, 45000, {
