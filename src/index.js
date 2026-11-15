@@ -642,13 +642,6 @@ async function geminiVision(env, { prompt, dataUrl, maxTokens, json, timeoutMs }
 
 async function visionChat(env, { prompt, dataUrl, maxTokens, json = false, timeoutMs = 25000 }) {
   let lastErr = new Error("لا يوجد موديل رؤية");
-  if (env.GEMINI_API_KEY) {
-    try {
-      return await geminiVision(env, { prompt, dataUrl, maxTokens, json, timeoutMs });
-    } catch (e) {
-      lastErr = e;
-    }
-  }
   for (const model of VISION_MODELS) {
     try {
       return await groqChat(env, {
