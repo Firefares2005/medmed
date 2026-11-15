@@ -6466,8 +6466,10 @@ RÈGLES:
 - Liste CHAQUE groupe d'opacités distinct dans "opacites" (ex: une opacité arrondie sous-claviculaire gauche, plusieurs opacités nodulaires péri-hilaires bilatérales, opacités basales...). Ne fusionne pas des lésions différentes.
 - Ne dis pas "homogène", "limites nettes" ou "contours réguliers" par défaut: juge chaque opacité.
 - Vérifie la taille des hiles et la netteté des contours hilaires.
+- Estime la taille de chaque opacité par rapport à la largeur de l'hémithorax. Pour les limites, juge chaque côté séparément (une limite peut être nette et les autres floues). Cherche toujours des signes de rétraction (trachée, scissure, coupole).
 Réponds UNIQUEMENT en JSON:
-{"qualite":{"incidence":"PA/AP/incertain","centrage":"","rotation":"","inspiration":"","penetration":"","omoplates":"degagees/projetees"},
+{"qualite":{"incidence":"PA/AP/incertain","rotation":"oui/non: comparer les extrémités internes des clavicules et l'épineuse","inspiration":"nombre de côtes postérieures visibles au-dessus de la coupole (9 ou plus = suffisante)","penetration":"vertèbres visibles derrière le coeur oui/non","omoplates":"degagees/projetees"},
+"perte_de_volume":"oui/non: déviation trachéale, ascension de la coupole, hémithorax plus petit, côtes rapprochées",
 "trachee":"centree/deviee droite/deviee gauche",
 "coeur":{"taille":"normale/augmentee","ict":"<0.5 / >0.5 / incertain"},
 "hiles":{"droit":"taille et aspect","gauche":"taille et aspect"},
@@ -6484,8 +6486,8 @@ function tltFillPrompt(obs) {
 RÈGLES:
 - Reproduis EXACTEMENT la forme du gabarit: titre, puis "1. Identification et qualité du cliché :", "2. Analyse radiologique :", "3. Conclusion :", chacune suivie d'une ligne vide et de paragraphes en phrases continues. Aucune liste à puces, aucun sous-titre, aucune numérotation interne.
 - Remplace chaque crochet [ ... / ... ] par UNE seule option tirée de l'observation. Supprime les crochets. Si une info manque: "non évaluable sur ce cliché".
-- Si "incidence" est PA, écris "postéro-antérieure" seulement; si AP, "antéro-postérieure"; sinon garde les deux. Supprime "éventuellement complétée par un profil" et "(si incidence postéro-antérieure)" quand l'incidence est connue.
-- ACCORD GRAMMATICAL: s'il y a plusieurs opacités, écris tout au pluriel ("des opacités multiples", "ces opacités sont de forme...", "leurs limites", "leurs contours").
+- Si "incidence" est PA, écris "postéro-antérieure" seulement; si AP, "antéro-postérieure"; sinon garde les deux. Supprime "éventuellement complétée par un profil" et "(si incidence postéro-antérieure)" quand l'incidence est connue.- ACCORD GRAMMATICAL: s'il y a plusieurs opacités, écris tout au pluriel ("des opacités multiples", "ces opacités sont de forme...", "leurs limites", "leurs contours").
+- COHÉRENCE: si rotation, n'écris jamais "correctement centré" ni "symétrique". Écris la partie 1 en phrases fluides sans contradiction. Reprends "perte_de_volume" dans l'analyse: si "oui", écris que la trachée est déviée et qu'il y a une rétraction, et ne dis jamais "sans rétraction".
 - S'il y a plusieurs groupes d'opacités, décris-les un par un dans la partie 2 (siège, forme, taille, densité, structure, limites, contours, rapports pour chacun), en phrases continues. Ne dis jamais "homogène", "nettes" ou "réguliers" pour un groupe sauf si l'observation le dit.
 - Cohérence: la conclusion doit reprendre exactement le siège, le côté et le nombre décrits en partie 2. Aucune contradiction (pas "apex" si l'observation dit bases, etc.).
 - Hiles: reprends fidèlement leur taille/aspect observés.
@@ -6502,7 +6504,7 @@ ${JSON.stringify(obs)}`;
 }
 
 async function tltModel(env, f) {
-  const key = `tltm3:${f.file_unique_id}`;
+  const key = `tltm4:${f.file_unique_id}`;
   try {
     const c = await env.CASES.get(key);
     if (c) return c;
