@@ -5850,6 +5850,7 @@ const FM_ACTIONS = {
   tra: "/transcribe ar",
   trf: "/transcribe fr",
   as: "/audiosum",
+  tlt: "/tlt",
 };
 
 const FM_ROWS = [
