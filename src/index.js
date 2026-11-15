@@ -616,6 +616,88 @@ async function groqChat(
   throw new Error(lastErr || "فشل الاتصال بـ Groq");
 }
 
+
+// ---------- رؤية: Gemini أولاً ثم Groq/Qwen كاحتياط ----------
+async function geminiVision(env, { prompt, dataUrl, maxTokens, json, timeoutMs }) {
+  const keys = String(env.GEMINI_API_KEY || "").split(",").map((k) => k.trim()).filter(Boolean);
+  if (!keys.length) throw new Error("لا يوجد مفتاح Gemini");
+  const key = keys[Math.floor(Math.random() * keys.length)];
+  const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : GEMINI_MODELS;
+  let lastErr = "";
+  for (const model of models) {
+    const body = {
+      model,
+      max_tokens: maxTokens + 1500, // نماذج Gemini تحسب التفكير ضمن الحد
+      temperature: 0.1,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ],
+        },
+      ],
+    };
+    if (json) body.response_format = { type: "json_object" };
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const c = stripThink(data.choices?.[0]?.message?.content);
+        if (c) return c;
+        lastErr = "رد فارغ من Gemini";
+        continue;
+      }
+      lastErr = `Gemini ${res.status} ${trunc(await res.text().catch(() => ""), 120)}`;
+    } catch {
+      lastErr = "Gemini timeout";
+    }
+  }
+  throw new Error(lastErr || "فشل Gemini");
+}
+
+async function visionChat(env, { prompt, dataUrl, maxTokens, json = false, timeoutMs = 25000 }) {
+  let lastErr = new Error("لا يوجد موديل رؤية");
+  if (env.GEMINI_API_KEY) {
+    try {
+      return await geminiVision(env, { prompt, dataUrl, maxTokens, json, timeoutMs });
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  for (const model of VISION_MODELS) {
+    try {
+      return await groqChat(env, {
+        model,
+        maxTokens,
+        temperature: 0.1,
+        json,
+        timeoutMs,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: prompt },
+              { type: "image_url", image_url: { url: dataUrl } },
+            ],
+          },
+        ],
+      });
+    } catch (e) {
+      lastErr = e;
+      if (!/Groq (404|403|401)/.test(e.message)) break;
+    }
+  }
+  throw lastErr;
+}
+
+
 function askGroq(env, system, user, maxTokens, json = false, timeoutMs = 20000, extra = {}) {
   return groqChat(env, {
     model: MODEL,
