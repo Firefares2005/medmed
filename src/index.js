@@ -6989,6 +6989,39 @@ async function handle(env, msg) {
   }
 }
 
+// ---------- الاشتراك الإجباري في القناة ----------
+async function channelMember(env, uid) {
+  if (!uid || isOwnerId(uid)) return true;
+  try {
+    if (await env.CASES.get(`chm:${uid}`)) return true;
+  } catch {}
+  const r = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: uid });
+  if (!r?.ok) {
+    console.log("channelMember error:", r?.description);
+    return true; // البوت ليس مشرفاً في القناة: لا نحجب الجميع
+  }
+  const st = r.result?.status;
+  const ok = ["member", "administrator", "creator"].includes(st) || (st === "restricted" && r.result?.is_member);
+  if (ok) await env.CASES.put(`chm:${uid}`, "1", { expirationTtl: 600 }).catch(() => {});
+  return !!ok;
+}
+
+async function channelGate(env, chatId, replyTo) {
+  await tg(env, "sendMessage", {
+    chat_id: chatId,
+    text:
+      "🔒 للاستفادة من البوت يجب الاشتراك في قناتنا أولاً.\n\n" +
+      "1️⃣ اضغط «افتح القناة» واشترك\n2️⃣ ثم اضغط «تحققت» وأعد إرسال طلبك",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "📢 افتح القناة", url: CHANNEL_URL }],
+        [{ text: "✅ تحققت", callback_data: "bn:ch" }],
+      ],
+    },
+    ...(replyTo ? { reply_parameters: { message_id: replyTo } } : {}),
+  }).catch(() => {});
+}
+
 export default {
   async fetch(req, env0, ctx) {
     const path = new URL(req.url).pathname;
@@ -7005,22 +7038,59 @@ export default {
 
     const chatId = update.message?.chat?.id || update.callback_query?.message?.chat?.id;
 
-    // رقم التوبيك (للمجموعات ذات Topics): نسخة env خاصة بهذا الطلب فقط، فلا يختلط مع طلبات أخرى
     const srcMsg = update.message || update.callback_query?.message;
     const threadId = srcMsg?.is_topic_message ? srcMsg.message_thread_id : null;
     const env = { ...env0, THREAD: threadId, ORIGIN: new URL(req.url).origin };
 
     const job = (async () => {
       try {
+        // ===== بوابة القناة =====
+        if (update.message) {
+          const m = update.message;
+          const uid = m.from?.id;
+          const t = (m.text || "").trim();
+          const isCmd = t.startsWith("/");
+          if (uid && (isCmd || m.chat.type === "private") && !(await channelMember(env, uid))) {
+            // لا نضيّع رابط الدعوة: نسجّله قبل الحجب
+            if (/^\/start(@\w+)?(\s|$)/i.test(t)) {
+              try {
+                await refHandle(env, m, t.split(/\s+/).slice(1).join(" "));
+                await env.CASES.put(`seen:${uid}`, "1");
+              } catch {}
+            }
+            await channelGate(env, m.chat.id, m.message_id);
+            return;
+          }
+        }
+        if (update.callback_query) {
+          const cb = update.callback_query;
+          const uid = cb.from?.id;
+          if (cb.data === "bn:ch") {
+            // زر «تحققت»: تحقق فقط بلا أي رصيد
+            const ok = await channelMember(env, uid);
+            await tg(env, "answerCallbackQuery", {
+              callback_query_id: cb.id,
+              text: ok ? "✅ تم التحقق، أعد إرسال طلبك" : "📢 لم تشترك بعد! اشترك ثم اضغط تحققت",
+              show_alert: !ok,
+            });
+            return;
+          }
+          if (uid && !(await channelMember(env, uid))) {
+            await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: "🔒 اشترك في القناة أولاً", show_alert: true });
+            if (cb.message?.chat?.id) await channelGate(env, cb.message.chat.id, cb.message.message_id);
+            return;
+          }
+        }
+        // ===== نهاية البوابة =====
+
         if (update.poll_answer) {
           const pu = update.poll_answer.user?.id;
-          if (pu && !isOwnerId(pu) && (await npHas(env, pu).catch(() => false))) return; // ممنوع من الاستفتاءات
+          if (pu && !isOwnerId(pu) && (await npHas(env, pu).catch(() => false))) return;
           const done = await qbPollAnswer(env, update.poll_answer);
           if (!done) await onPollAnswer(env, tg, update.poll_answer);
         } else if (update.message) await handle(env, update.message);
         else if (update.callback_query) await handleCallback(env, update.callback_query);
       } catch (e) {
-        // أظهر الخطأ للمستخدم بدل ابتلاعه
         if (chatId) {
           await tg(env, "sendMessage", {
             chat_id: chatId,
