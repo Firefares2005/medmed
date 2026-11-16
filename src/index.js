@@ -7076,14 +7076,25 @@ export default {
         if (update.callback_query) {
           const cb = update.callback_query;
           const uid = cb.from?.id;
-          if (cb.data === "bn:ch") {
+                    if (cb.data === "bn:ch") {
             // زر «تحققت»: تحقق فقط بلا أي رصيد
             const ok = await channelMember(env, uid);
             await tg(env, "answerCallbackQuery", {
               callback_query_id: cb.id,
-              text: ok ? "✅ تم التحقق، أعد إرسال طلبك" : "📢 لم تشترك بعد! اشترك ثم اضغط تحققت",
+              text: ok ? "✅ تم التحقق" : "📢 لم تشترك بعد! اشترك ثم اضغط تحققت",
               show_alert: !ok,
             });
+            if (ok && cb.message?.chat?.id) {
+              // نحذف رسالة البوابة (إن أمكن) ثم نرسل رسالة التأكيد
+              await tg(env, "deleteMessage", {
+                chat_id: cb.message.chat.id,
+                message_id: cb.message.message_id,
+              }).catch(() => {});
+              await tg(env, "sendMessage", {
+                chat_id: cb.message.chat.id,
+                text: `✅ تم التحقق من اشتراكك في القناة ${CHANNEL}\nيمكنك الآن استعمال البوت، أرسل طلبك.`,
+              });
+            }
             return;
           }
           if (uid && !(await channelMember(env, uid))) {
