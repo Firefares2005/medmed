@@ -6890,6 +6890,20 @@ async function handle(env, msg) {
       (b.ok && b.result.status === "administrator" ? "✅ الإعداد سليم" : "⚠️ اجعل البوت مشرفاً في القناة")
     ));
   }
+    if (cmd === "/whois") {
+    if (!isOwnerId(msg.from?.id)) return;
+    const id = args.match(/\d{6,}/)?.[0];
+    if (!id) return void (await reply("اكتب: /whois 123456789"));
+    const r = await tg(env, "getChat", { chat_id: Number(id) });
+    if (!r?.ok) return void (await reply(`❌ ${r?.description}`));
+    const c = r.result;
+    return void (await reply(
+      `👤 ${[c.first_name, c.last_name].filter(Boolean).join(" ") || "-"}\n` +
+      `🔗 ${c.username ? "@" + c.username : "بلا username"}\n` +
+      `🆔 ${c.id}\n` +
+      `رابط: tg://user?id=${c.id}`
+    ));
+  }
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
 
   // الحصص: المالك بلا حدود، والباقي حسب جدول LIMITS
