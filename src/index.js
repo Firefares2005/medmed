@@ -7013,7 +7013,7 @@ async function channelMember(env, uid) {
   }
   const st = r.result?.status;
   const ok = ["member", "administrator", "creator"].includes(st) || (st === "restricted" && r.result?.is_member);
-  if (ok) await env.CASES.put(`chm:${uid}`, "1", { expirationTtl: 600 }).catch(() => {});
+    if (ok) await env.CASES.put(`chm:${uid}`, "1", { expirationTtl: 60 }).catch(() => {});
   return !!ok;
 }
 
