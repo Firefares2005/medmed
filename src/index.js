@@ -6878,6 +6878,17 @@ async function handle(env, msg) {
       } catch {}
     }
     return void (await sendStart(env, msg));
+  }  if (cmd === "/gate") {
+    if (!isOwnerId(msg.from?.id)) return;
+    const me = await tg(env, "getMe", {});
+    const b = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: me.result.id });
+    const u = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: msg.from.id });
+    return void (await reply(
+      `القناة: ${CHANNEL}\n` +
+      `البوت في القناة: ${b.ok ? b.result.status : "❌ " + b.description}\n` +
+      `حسابك: ${u.ok ? u.result.status : "❌ " + u.description}\n` +
+      (b.ok && b.result.status === "administrator" ? "✅ الإعداد سليم" : "⚠️ اجعل البوت مشرفاً في القناة")
+    ));
   }
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
 
@@ -6995,10 +7006,10 @@ async function channelMember(env, uid) {
   try {
     if (await env.CASES.get(`chm:${uid}`)) return true;
   } catch {}
-  const r = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: uid });
+    const r = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: uid });
   if (!r?.ok) {
     console.log("channelMember error:", r?.description);
-    return true; // البوت ليس مشرفاً في القناة: لا نحجب الجميع
+    return false; // الفشل = منع (حتى تكتشف المشكلة بنفسك)
   }
   const st = r.result?.status;
   const ok = ["member", "administrator", "creator"].includes(st) || (st === "restricted" && r.result?.is_member);
