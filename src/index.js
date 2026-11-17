@@ -3675,7 +3675,7 @@ async function qbQuotaOk(env, uid, chatId) {
     const k = `lim:${uid}:qbank:${day}`;
     const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
         if (used >= limit) {
-      if (await bonusTake(env, uid)) return true;
+      if (await bonusTake(env, uid, "qbank")) return true;
       const link = await botUrl(env);
       await tg(env, "sendMessage", {
         chat_id: chatId,
