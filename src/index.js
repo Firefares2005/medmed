@@ -5618,7 +5618,7 @@ async function quotaGate(env, msg, cmd, args, reply) {
     const k = `lim:${uid}:${key}:${day}`;
     const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
         if (used >= limit) {
-      if (await bonusTake(env, uid)) return true; // استهلك من الرصيد الإضافي
+      if (await bonusTake(env, uid, key)) return true;
       const link = await botUrl(env);
       await tg(env, "sendMessage", {
         chat_id: msg.chat.id,
