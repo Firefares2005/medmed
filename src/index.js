@@ -5545,7 +5545,7 @@ function limitKb(uid, botLink) {
 }
 
 const limitExtra =
-  `\n\n🎁 أو احصل على رصيد إضافي مجاناً:\n` +
+  `\n\n🎁 أو احصل على رصيد إضافي مجاناً (يصلح لـ ask, quiz, explain, vs, qbank):\n` +
   `📢 اشترك في القناة ← +${CH_BONUS}\n` +
   `👥 ادعُ صديقاً ← +${REF_BONUS} لكل صديق`;
 
