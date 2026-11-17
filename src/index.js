@@ -6072,7 +6072,7 @@ async function obsQuota(env, uid, consume) {
   const day = new Date().toISOString().slice(0, 10);
   const k = `lim:${uid}:observation:${day}`;
   const used = parseInt((await env.CASES.get(k).catch(() => null)) || "0", 10) || 0;
-    if (used >= limit) return consume ? await bonusTake(env, uid) : (await bonusGet(env, uid)) > 0;
+    if (used >= limit) return BONUS_KEYS.has("observation") && (consume ? await bonusTake(env, uid, "observation") : (await bonusGet(env, uid)) > 0);
   if (consume) await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
   return true;
 }
