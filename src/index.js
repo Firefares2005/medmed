@@ -5511,7 +5511,8 @@ const bonusAdd = async (env, uid, n) => {
   await env.CASES.put(bonusKey(uid), String(v));
   return v;
 };
-async function bonusTake(env, uid) {
+async function bonusTake(env, uid, key) {
+  if (!BONUS_KEYS.has(key)) return false;
   const v = await bonusGet(env, uid);
   if (v <= 0) return false;
   // إن كان قد أخذ رصيد القناة، يجب أن يبقى مشتركاً لاستعمال الرصيد
