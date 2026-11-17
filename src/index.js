@@ -7105,9 +7105,12 @@ export default {
                 message_id: cb.message.message_id,
               }).catch(() => {});
               await tg(env, "sendMessage", {
-                chat_id: cb.message.chat.id,
-                text: `✅ تم التحقق من اشتراكك في القناة ${CHANNEL}\nيمكنك الآن استعمال البوت، أرسل طلبك.`,
-              });
+  chat_id: cb.message.chat.id,
+  text: `✅ تم التحقق من اشتراكك في القناة ${CHANNEL}\n🎉 أهلاً بك! هذه قائمة كل ما يستطيعه البوت:`,
+});
+// نفس قائمة /start مباشرة
+await sendStart(env, { chat: cb.message.chat, from: cb.from });
+try { await env.CASES.put(`seen:${uid}`, "1"); } catch {}
             }
             return;
           }
