@@ -80,7 +80,8 @@ const BONUS_KEYS = new Set(["ask", "quiz", "explain", "vs", "qbank"]);
 // ربط اسم الأمر بمفتاح الحد
 const CMD_KEY = {
   "/cours": "cours", "/lecon": "cours",
-  "/quiz": "quiz", "/explain": "explain", "/session": "session", "/ask": "ask",
+  "/quiz": "quiz", "/quiz_cc": "quiz", "/quizcc": "quiz", "/quiz-cc": "quiz",
+  "/explain": "explain", "/session": "session", "/ask": "ask",
   "/sos": "sos", "/schema": "schema", "/ecos": "ecos",
   "/thorax": "thorax", "/telethorax": "thorax",
   "/vs": "vs", "/patient": "patient", "/browse": "browse", "/song": "song", "/agent": "agent",
@@ -999,11 +1000,11 @@ const DIFF = {
   },
   medium: {
     icon: "🟡",
-    rule: "MEDIUM: understanding and application (mechanism, cause and effect, comparison, typical indication). Wrong options are plausible and belong to the same category as the correct one, and each is wrong because of one precise detail.",
+    rule: "MEDIUM (real exam level, never plain recall): a mini clinical situation (age, context, 1 or 2 findings) or a question that forces the student to APPLY a rule, mechanism or criterion of the document to a specific situation, or to tell apart two close concepts. Never ask a bare definition. Wrong options belong to the same category as the correct one, each is wrong because of one precise detail, and at least 2 of them must tempt a student who only half-knows the lesson.",
   },
   hard: {
     icon: "🔴",
-    rule: "HARD: short clinical vignette (age, context, 2-3 findings) or multi-step reasoning, exceptions, subtle distinctions between close concepts. Wrong options are very plausible and differ from the correct one by one key detail stated in the document. Use numbers or thresholds only if they appear in the document.",
+    rule: "HARD (residency / concours level): a COMPACT clinical vignette (max 230 characters, telegraphic style: age, terrain, history, 3 or more findings with values) that requires TWO-STEP reasoning: first deduce the diagnosis, mechanism or stage WITHOUT it being named, THEN answer about the consequence (next investigation, complication, treatment, contraindication, interpretation of a value). Both steps must be supported by the document. Other allowed forms: exceptions, contraindications, special terrains, subtle differences between close entities, thresholds. Never ask direct recall of one isolated fact. Every wrong option must be highly plausible and be the right answer for a neighbouring disease, stage or situation of the same chapter, so that only precise knowledge of the lesson separates it from the correct one.",
   },
 };
 
@@ -2312,8 +2313,9 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
   } catch {}
 
   // الدالة التي تنادي Groq
+  const effort = diff === "hard" ? "high" : diff === "medium" ? "medium" : "low";
   const callLLM = (prompt, o = {}) =>
-    askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.4 });
+    askGroq(env, SYSTEM, prompt, 6000, !!o.json, 40000, { temperature: o.temperature ?? 0.4, effort });
 
   const quiz = await buildQuiz(callLLM, { n: num, diff, avoid, text: full });
   if (!quiz.length) throw new Error("لم أستطع توليد سؤال جيد من هذا الملف، أعد المحاولة");
@@ -4663,12 +4665,21 @@ function ccPickSegment(full, used) {
   return { chunk, idx, reset };
 }
 
+const CC_DIFF = {
+  easy:
+    "EASY: the case points to ONE classic entity. Questions: recognise the diagnosis from the typical signs, or recall one key feature or first-line step of the document. Wrong options are clearly different but still on topic.",
+  medium:
+    "MEDIUM (real exam level): the case has 1 or 2 findings that must be interpreted. Questions need APPLICATION: what the findings mean, which investigation to request and what to expect, which complication to look for, which treatment fits THIS patient. No bare definitions. At least 2 wrong options must tempt a student who half-knows the lesson.",
+  hard:
+    "HARD (residency level): the case contains a subtle element (atypical presentation, a special terrain such as age, pregnancy, comorbidity or drug, an exception, a borderline value) and the diagnosis is NEVER named. Questions must be a CHAIN of reasoning on the same case: Q1 deduce the diagnosis, stage or mechanism from the clues; Q2 the most useful next investigation and the finding expected; Q3 a complication, severity criterion or contraindication specific to this patient; Q4 the treatment adapted to the terrain. Every wrong option must be the correct answer for a neighbouring disease, stage or situation of the same chapter. All answers must still be supported by the document.",
+};
+
 function ccPrompt(n, diff, avoidFacts, avoidDx, seed, angles, text) {
   return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE realistic clinical case (cas clinique) followed by ${n} multiple-choice questions about that same case.
 
 LANGUAGE (mandatory): write everything in EXACTLY the language of the DOCUMENT (French → French, English → English, Arabic → Arabic). Never translate.
 
-DIFFICULTY: ${DIFF[diff].rule}
+DIFFICULTY: ${CC_DIFF[diff]}
 
 SCOPE: stay strictly inside the DOCUMENT. Every fact tested must come from it. Never contradict it and never add facts, doses or thresholds that are not in it.
 
@@ -4734,8 +4745,9 @@ async function doQuizCC(env, msg, args, reply) {
       }
     } catch {}
 
+    const effort = diff === "hard" ? "high" : diff === "medium" ? "medium" : "low";
     const callLLM = (prompt, o = {}) =>
-      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 30000, { temperature: o.temperature ?? 0.2 });
+      askGroq(env, SYSTEM, prompt, 6000, !!o.json, 40000, { temperature: o.temperature ?? 0.2, effort });
 
     let best = null;
     let fallback = null;
@@ -4755,7 +4767,7 @@ async function doQuizCC(env, msg, args, reply) {
           5500,
           true,
           30000,
-          { temperature: 0.6 }
+          { temperature: 0.6, effort }
         );
         j = safeJSON(raw);
       } catch {
@@ -5918,7 +5930,7 @@ const FM_ACTIONS = {
   qe: "/quiz easy",
   qm: "/quiz medium",
   qh: "/quiz hard",
-  qc: "/quiz cc",
+  qc: "/quiz_cc",
   ss: "/session 10",
   pt: "/patient",
   ec: "/ecos",
@@ -7284,7 +7296,7 @@ const START_TEXT =
   "/ask سؤالك ← اسأل الدرس\n\n" +
   "❓ اختبارات\n" +
   "/quiz ← سؤال متوسط، وكذلك easy أو hard، و/quiz hard 3 ← 3 أسئلة (الحد 5)\n" +
-  "/quiz cc ← حالة سريرية + أسئلة عنها\n" +
+  "/quiz_cc ← حالة سريرية + أسئلة عنها (مثال: /quiz_cc 4 hard)\n" +
   "/session 10 ← 10 أسئلة تغطي الملف كله (الحد 20)\n" +
   "/qbank ← بنك الأسئلة (كلية ← سنة ← مادة ← درس)، و/qbank كلمة للبحث\n" +
   "/challenge ← تحدي امتحان جماعي برابط (Mini App) بوقت محدد وترتيب للمشاركين\n\n" +
@@ -7478,6 +7490,9 @@ async function handle(env, msg) {
 
   if (cmd === "/quiz" && /^cc\b/i.test(args)) {
     return void (await doQuizCC(env, msg, args.replace(/^cc\s*/i, ""), reply));
+  }
+  if (cmd === "/quiz_cc" || cmd === "/quizcc" || cmd === "/quiz-cc") {
+    return void (await doQuizCC(env, msg, args, reply));
   }
   if (cmd === "/agent") return void (await agentCommand(env, AGENT_DEPS, msg, args, reply));
   if (cmd === "/challenge" || cmd === "/tahadi" || cmd === "/defi") return void (await doChallenge(env, msg, args, reply));
