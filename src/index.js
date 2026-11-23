@@ -1027,12 +1027,24 @@ function parseDiff(a) {
   return "medium";
 }
 
+function docLang(t) {
+  const raw = String(t).slice(0, 4000);
+  const s = " " + norm(raw) + " ";
+  const c = (arr) => arr.reduce((n, w) => n + (s.split(` ${w} `).length - 1), 0);
+  const fr = c(["le", "la", "les", "des", "du", "est", "une", "un", "et", "dans", "pour", "par", "sur", "que", "qui", "au", "aux"]);
+  const en = c(["the", "of", "and", "is", "in", "to", "for", "with", "that", "are", "on", "by", "as", "an"]);
+  const ar = (raw.match(/[\u0600-\u06ff]/g) || []).length;
+  if (ar > 200 && ar > fr && ar > en) return "Arabic";
+  return fr >= en ? "French" : "English";
+}
+
+
 // ---------- البرومبت ----------
 function quizPrompt(n, diff, angles, avoid, text) {
   return `You are a senior medical-school examiner writing high-quality MCQs (QCM) from ONE source document.
 Generate ${n} DIFFERENT multiple-choice question(s).
 
-LANGUAGE (mandatory): detect the language of the DOCUMENT and write every question, option and explanation in EXACTLY that language (French → French, English → English, Arabic → Arabic). Keep medical terms as they appear in the document. Never translate.
+LANGUAGE (mandatory): the DOCUMENT is written in ${docLang(text)}. Write EVERY question, option, explanation and the "fact" field in ${docLang(text)} ONLY. Never use English unless the document itself is English. Keep medical terms as they appear in the document. Never translate.
 
 DIFFICULTY: ${DIFF[diff].rule}
 
@@ -4677,7 +4689,7 @@ const CC_DIFF = {
 function ccPrompt(n, diff, avoidFacts, avoidDx, seed, angles, text) {
   return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE realistic clinical case (cas clinique) followed by ${n} multiple-choice questions about that same case.
 
-LANGUAGE (mandatory): write everything in EXACTLY the language of the DOCUMENT (French → French, English → English, Arabic → Arabic). Never translate.
+LANGUAGE (mandatory): the DOCUMENT is written in ${docLang(text)}. Write the case, the questions, the options and the explanations in ${docLang(text)} ONLY. Never use English unless the document itself is English. Never translate.
 
 DIFFICULTY: ${CC_DIFF[diff]}
 
