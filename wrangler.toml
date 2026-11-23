@@ -6,7 +6,7 @@ browser = { binding = "BROWSER" }
 
 [vars]
 DZ_MODE = "live"
-HF_TOKEN = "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"
+
 [[kv_namespaces]]
 binding = "CASES"
 id = "6c0e3b19c780497082af895561e29a86"

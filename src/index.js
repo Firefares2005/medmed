@@ -598,24 +598,24 @@ async function groqChat(
 }
 
 // ---------- Hugging Face Inference Providers ----------
-async function hfChat(env, { model, messages, maxTokens = 2000, temperature = 0.4, json = false, timeoutMs = 40000 }) {
-  if (!env.HF_TOKEN) throw new Error("HF_TOKEN غير مضبوط");
+async function hfChat(env, { model, messages, maxTokens = 2000, temperature = 0.4, json = false, timeoutMs = 50000 }) {
+  if (!env.OR_KEY) throw new Error("OR_KEY غير مضبوط");
   const body = {
-    model: model || env.HF_MODEL || "openai/gpt-oss-120b",
+    model: model || env.OR_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free",
     messages,
     max_tokens: maxTokens,
     temperature,
   };
   if (json) body.response_format = { type: "json_object" };
-  const res = await fetch("https://router.huggingface.co/v1/chat/completions", {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
-    headers: { authorization: `Bearer ${env.HF_TOKEN}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${env.OR_KEY}`, "content-type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new Error(`HF ${res.status} ${trunc(await res.text().catch(() => ""), 200)}`);
+  if (!res.ok) throw new Error(`OR ${res.status} ${trunc(await res.text().catch(() => ""), 200)}`);
   const c = stripThink((await res.json()).choices?.[0]?.message?.content);
-  if (!c) throw new Error("رد فارغ من HF");
+  if (!c) throw new Error("رد فارغ من OpenRouter");
   return c;
 }
 
@@ -698,7 +698,7 @@ function askGroq(env, system, user, maxTokens, json = false, timeoutMs = 20000, 
     { role: "user", content: user },
   ];
   return groqChat(env, { model: MODEL, maxTokens, json, timeoutMs, ...extra, messages }).catch((e) =>
-    env.HF_TOKEN
+    env.OR_KEY
       ? hfChat(env, { messages, maxTokens, json, temperature: extra.temperature ?? 0.4 })
       : Promise.reject(e)
   );
