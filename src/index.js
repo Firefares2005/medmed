@@ -6746,7 +6746,6 @@ async function tltMaybeAnswer(env, msg) {
 
 // ================== /challenge : تحدي امتحان جماعي (Mini App) ==================
 const CH_MINS = [15, 30, 45, 60, 90, 120];
-const CH_COUNTS = [20, 40, 60, 100];
 const CH_GRACE = 5000; // سماح بالمللي ثانية لتأخر الشبكة
 const CH_TTL = 60 * 60 * 3;
 let chReady = false;
@@ -6900,14 +6899,15 @@ async function chApi(req, env) {
   }
 
   if (b.act === "result") {
-    if (!st.final) return j({ final: false, total: st.total, done: st.done });
+    const myDone = !!me && chDone(ch, me, now);
+    if (!myDone && !st.final) return j({ final: false, total: st.total, done: st.done });
     const board = chBoard(ch, qs, players);
     const idx = board.findIndex((x) => Number(x.uid) === user.id);
     const mine = idx >= 0 ? board[idx] : null;
     return j({
-      final: true, nq: qs.length, total: board.length,
-      board: board.slice(0, 50).map((x) => ({ name: x.name, score: x.score, ms: x.ms, me: Number(x.uid) === user.id })),
-      myRank: idx + 1,
+      final: st.final, done: st.done, nq: qs.length, total: st.total,
+      board: st.final ? board.slice(0, 50).map((x) => ({ name: x.name, score: x.score, ms: x.ms, me: Number(x.uid) === user.id })) : [],
+      myRank: st.final ? idx + 1 : 0,
       my: mine ? { score: mine.score, ms: mine.ms } : null,
       review: mine ? qs.map((q, i) => ({ q: q.q, o: q.o, a: q.a, mine: mine.ans[i] || [], ex: q.ex, img: q.img })) : null,
     });
@@ -7010,8 +7010,8 @@ const CH_TITLES = {
   year: "📅 اختر السنة الدراسية",
   subject: "📘 اختر المادة",
   lesson: "📖 اختر الدروس (اضغط للتحديد / الإلغاء)",
+  wilaya: "🌍 اختر الولاية",
   time: "⏱ اختر مدة الحل",
-  count: "❓ اختر عدد الأسئلة",
 };
 
 const chSave = (env, sid, s) => env.CASES.put(`chs:${sid}`, JSON.stringify(s), { expirationTtl: CH_TTL });
@@ -7020,11 +7020,46 @@ async function chLoadS(env, sid) {
   return r ? JSON.parse(r) : null;
 }
 
+// يجلب كل الصفوف بالتقسيم إلى صفحات (حد Supabase 1000 صف للطلب)
+async function sbAll(env, path, max = 5000) {
+  const out = [];
+  for (let o = 0; o < max; o += 1000) {
+    const r = await sb(env, `${path}&limit=1000&offset=${o}`);
+    out.push(...r);
+    if (r.length < 1000) break;
+  }
+  return out;
+}
+const chIn = (arr) => encodeURIComponent(`(${arr.map((x) => `"${x}"`).join(",")})`);
+const wilOf = (x) => String(x ?? "").replace(/^ولاية\s+/, "").trim();
+
 async function chItems(env, s) {
   if (s.step === "time") return CH_MINS.map((m) => ({ label: `⏱ ${m} دقيقة`, val: m }));
-  if (s.step === "count") return CH_COUNTS.map((n) => ({ label: `❓ ${n} سؤالاً`, val: n }));
+
+  if (s.step === "wilaya") {
+    const rows = await sbAll(env, `all_questions?select=state&lesson_id=in.${chIn(Object.keys(s.sel))}&order=id.asc`);
+    const m = new Map();
+    for (const r of rows) {
+      const w = wilOf(r.state);
+      if (w) m.set(w, (m.get(w) || 0) + 1);
+    }
+    const list = [...m].sort((a, b) => a[0].localeCompare(b[0], "ar"));
+    return [
+      { label: `🌍 كل الولايات (${rows.length})`, val: null, all: true },
+      ...list.map(([v, n]) => ({ label: `${v} (${n})`, val: v })),
+    ];
+  }
+
   const it = await qbItems(env, s);
-  return s.step === "lesson" ? it.filter((x) => !x.all) : it;
+  if (s.step !== "lesson") return it;
+  const ls = it.filter((x) => !x.all);
+  if (!ls.length) return [];
+  const rows = await sbAll(env, `all_questions?select=lesson_id&lesson_id=in.${chIn(ls.map((x) => x.val.id))}&order=id.asc`);
+  const cnt = {};
+  for (const r of rows) cnt[r.lesson_id] = (cnt[r.lesson_id] || 0) + 1;
+  return ls
+    .filter((x) => cnt[x.val.id])
+    .map((x) => ({ label: `${x.label} (${cnt[x.val.id]})`, val: { ...x.val, n: cnt[x.val.id] } }));
 }
 
 function chView(sid, s) {
@@ -7042,16 +7077,17 @@ function chView(sid, s) {
     rows.push(nav);
   }
   const n = Object.keys(s.sel).length;
+  const total = Object.keys(s.sel).reduce((a, id) => a + (s.cnt?.[id] || 0), 0);
   if (s.step === "lesson") {
     rows.push([
       { text: "☑️ كل دروس المادة", callback_data: `ch:${sid}:all` },
       { text: "➕ مادة أخرى", callback_data: `ch:${sid}:more` },
     ]);
-    rows.push([{ text: `✔️ متابعة (${n} درس)`, callback_data: `ch:${sid}:go` }]);
+    rows.push([{ text: `✔️ متابعة (${n} درس • ${total} سؤال)`, callback_data: `ch:${sid}:go` }]);
   }
   if (s.step !== "faculty") rows.push([{ text: "⬅️ رجوع", callback_data: `ch:${sid}:b` }]);
-  const path = [s.fac?.name, s.dept?.name, s.subj?.name].filter(Boolean).join(" › ");
-  const picked = n ? `\n\n✅ المحدد (${n}): ${trunc(Object.values(s.sel).join(" • "), 400)}` : "";
+  const path = [s.fac?.name, s.dept?.name, s.subj?.name, s.wil].filter(Boolean).join(" › ");
+  const picked = n ? `\n\n✅ المحدد (${n} درس • ${total} سؤال): ${trunc(Object.values(s.sel).join(" • "), 400)}` : "";
   return {
     text: `🏆 تحدي جديد\n${CH_TITLES[s.step]}${path ? `\n${path}` : ""}${s.items.length ? "" : "\n\n😕 لا يوجد شيء هنا"}${picked}`,
     reply_markup: { inline_keyboard: rows },
@@ -7063,7 +7099,7 @@ async function doChallenge(env, msg, args, reply) {
   if (!(await isGroupAdmin(env, msg.chat, msg.from.id))) return void (await reply("🔒 إنشاء التحدي للمشرفين فقط في المجموعات."));
   try {
     const sid = qbNewSid();
-    const s = { uid: msg.from.id, step: "faculty", items: [], page: 0, sel: {} };
+    const s = { uid: msg.from.id, step: "faculty", items: [], page: 0, sel: {}, cnt: {}, wil: null };
     s.items = await chItems(env, s);
     await chSave(env, sid, s);
     const v = chView(sid, s);
@@ -7085,6 +7121,7 @@ async function chCallback(env, cb) {
   const s = await chLoadS(env, sid);
   if (!s) return void (await ack("انتهت الجلسة، اكتب /challenge من جديد", true));
   if (cb.from.id !== s.uid) return void (await ack("🔒 هذه جلسة صاحب التحدي", true));
+  s.cnt ||= {};
 
   const render = async () => {
     const v = chView(sid, s);
@@ -7092,6 +7129,12 @@ async function chCallback(env, cb) {
   };
   const move = async (step) => {
     s.step = step; s.page = 0; s.items = await chItems(env, s);
+    if (step === "wilaya") {
+      s.skipWil = s.items.filter((x) => !x.all).length < 2;
+      if (s.skipWil) {
+        s.wil = null; s.step = "time"; s.items = await chItems(env, s);
+      }
+    }
     await chSave(env, sid, s); await render();
   };
 
@@ -7101,34 +7144,36 @@ async function chCallback(env, cb) {
       await chSave(env, sid, s); return void (await render());
     }
     if (act === "b") {
-      const prev = { lesson: "subject", subject: "year", year: "faculty", time: "lesson", count: "time" }[s.step];
+      if (s.step === "wilaya" || s.step === "time") s.wil = null;
+      const prev = { lesson: "subject", subject: "year", year: "faculty", wilaya: "lesson", time: s.skipWil ? "lesson" : "wilaya" }[s.step];
       await ack(); return prev ? void (await move(prev)) : undefined;
     }
     if (act === "more") { await ack(); return void (await move("subject")); }
     if (act === "all") {
       await ack("☑️");
-      for (const it of s.items) s.sel[it.val.id] = it.val.name;
+      for (const it of s.items) { s.sel[it.val.id] = it.val.name; s.cnt[it.val.id] = it.val.n; }
       await chSave(env, sid, s); return void (await render());
     }
     if (act === "go") {
       if (!Object.keys(s.sel).length) return void (await ack("اختر درساً واحداً على الأقل", true));
-      await ack(); return void (await move("time"));
+      await ack(); return void (await move("wilaya"));
     }
     if (act[0] === "i") {
       const it = s.items[Number(act.slice(1))];
       if (!it) return void (await ack("انتهت القائمة، اكتب /challenge من جديد", true));
       if (s.step === "lesson") {
         await ack();
-        if (s.sel[it.val.id]) delete s.sel[it.val.id]; else s.sel[it.val.id] = it.val.name;
+        if (s.sel[it.val.id]) { delete s.sel[it.val.id]; delete s.cnt[it.val.id]; }
+        else { s.sel[it.val.id] = it.val.name; s.cnt[it.val.id] = it.val.n; }
         await chSave(env, sid, s); return void (await render());
       }
       if (s.step === "faculty") { await ack(); s.fac = it.val; return void (await move("year")); }
       if (s.step === "year") { await ack(); s.dept = it.val; return void (await move("subject")); }
       if (s.step === "subject") { await ack(); s.subj = it.val; return void (await move("lesson")); }
-      if (s.step === "time") { await ack(); s.mins = it.val; return void (await move("count")); }
-      if (s.step === "count") {
+      if (s.step === "wilaya") { await ack(); s.wil = it.all ? null : it.val; return void (await move("time")); }
+      if (s.step === "time") {
         await ack("⏳ جاري إنشاء التحدي...");
-        s.count = it.val;
+        s.mins = it.val;
         const ok = await chCreate(env, chatId, s);
         if (ok) {
           await env.CASES.delete(`chs:${sid}`).catch(() => {});
@@ -7160,26 +7205,14 @@ async function chCreate(env, chatId, s) {
   }
 
   const lids = Object.keys(s.sel);
-  const inList = (arr) => encodeURIComponent(`(${arr.map((x) => `"${x}"`).join(",")})`);
-  const idRows = await sb(env, `all_questions?select=id&lesson_id=in.${inList(lids)}&limit=${QB_MAX_IDS}`);
-  const ids = shuffle(idRows.map((r) => r.id));
-  if (!ids.length) {
-    await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لا توجد أسئلة في الدروس المختارة." });
-    return false;
-  }
-  const want = Math.min(s.count, ids.length);
-  const pool = ids.slice(0, Math.min(ids.length, Math.ceil(want * 1.4) + 5));
-  const det = [];
-  for (let i = 0; i < pool.length; i += 50) {
-    det.push(...(await sb(env,
-      `all_questions?select=id,question_text,options,answer_indices,max_selections,image_url,explanation,subject,chapter&id=in.${inList(pool.slice(i, i + 50))}`
-    )));
-  }
-  const byId = new Map(det.map((q) => [String(q.id), q]));
+  const rows = await sbAll(
+    env,
+    `all_questions?select=id,question_text,options,answer_indices,max_selections,image_url,explanation,subject,chapter,state&lesson_id=in.${chIn(lids)}&order=id.asc`,
+    2000
+  );
   const qs = [];
-  for (const id of pool) {
-    const q = byId.get(String(id));
-    if (!q) continue;
+  for (const q of shuffle(rows)) {
+    if (s.wil && wilOf(q.state) !== s.wil) continue;
     const all = qbOptions(q);
     const opts = all.slice(0, 10);
     const ans = qbAnswers(q, all.length).filter((x) => x < opts.length);
@@ -7191,7 +7224,6 @@ async function chCreate(env, chatId, s) {
       img: q.image_url || "", ex: String(q.explanation || "").trim(),
       sub: [q.subject, q.chapter].filter(Boolean).join(" • "),
     });
-    if (qs.length >= want) break;
   }
   if (!qs.length) {
     await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لم أجد أسئلة صالحة (بخيارات وإجابات) في هذه الدروس." });
@@ -7199,7 +7231,10 @@ async function chCreate(env, chatId, s) {
   }
 
   const id = (Math.random().toString(36) + "000000").slice(2, 8);
-  const title = trunc(Object.values(s.sel).slice(0, 3).join(" + ") + (lids.length > 3 ? ` +${lids.length - 3}` : ""), 80);
+  const title = trunc(
+    Object.values(s.sel).slice(0, 3).join(" + ") + (lids.length > 3 ? ` +${lids.length - 3}` : "") + (s.wil ? ` • ${s.wil}` : ""),
+    80
+  );
   await env.CASES.put(`chq:${id}`, JSON.stringify(qs), { expirationTtl: 60 * 60 * 24 * 30 });
   await env.DB.prepare("INSERT INTO challenges (id, owner, title, minutes, nq, join_open, ended, created) VALUES (?, ?, ?, ?, ?, 1, 0, ?)")
     .bind(id, s.uid, title, s.mins, qs.length, Date.now()).run();

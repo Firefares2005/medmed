@@ -94,7 +94,8 @@ details .in{padding:0 14px 12px}
 
 <div id="s-res" class="scr">
   <div class="card center"><div class="mut">ترتيبك</div><div class="big" id="r-rank"></div>
-  <div style="margin-top:10px;font-weight:700" id="r-sc"></div><div class="mut" id="r-tm"></div></div>
+  <div style="margin-top:10px;font-weight:700" id="r-sc"></div><div class="mut" id="r-tm"></div>
+  <div class="mut" id="r-note" style="margin-top:8px;line-height:1.8"></div></div>
   <h1 style="font-size:19px">🏆 لوحة المتصدرين</h1><div id="r-lb"></div>
   <h1 style="font-size:19px;margin-top:22px">📖 مراجعة إجاباتك</h1><div id="r-rv"></div>
 </div>
@@ -213,22 +214,27 @@ function toWait() {
 function checkRes() {
   api("result").then(function (r) {
     if (r.err) return;
-    if (!r.final) { $("w-done").textContent = r.done; $("w-tot").textContent = r.total; $("w-txt").textContent = "بانتظار بقية المشاركين وانتهاء الوقت…"; return; }
-    clearInterval(poll); results(r);
+    if (!r.my && !r.final) { $("w-done").textContent = r.done; $("w-tot").textContent = r.total; $("w-txt").textContent = "بانتظار بقية المشاركين وانتهاء الوقت…"; return; }
+    results(r);
+    if (r.final) clearInterval(poll);
   });
 }
+var RV = 0;
 function results(r) {
   var m = ["🥇", "🥈", "🥉"];
+  $("r-note").textContent = r.final ? "" : "⏳ بانتظار بقية المشاركين (" + r.done + " / " + r.total + " أنهوا). يظهر ترتيبك ولوحة المتصدرين عند انتهاء الجميع.";
   if (r.my) {
-    $("r-rank").textContent = r.myRank + " / " + r.total;
+    $("r-rank").textContent = r.final ? (r.myRank + " / " + r.total) : "⏳";
     $("r-sc").textContent = r.my.score + " من " + r.nq + " إجابة صحيحة";
     $("r-tm").textContent = "⏱ " + mmss(r.my.ms);
   } else { $("r-rank").textContent = "—"; $("r-sc").textContent = "لم تشارك في هذا التحدي"; $("r-tm").textContent = ""; }
   var h = "";
-  r.board.forEach(function (x, i) {
+  (r.board || []).forEach(function (x, i) {
     h += '<div class="lb' + (x.me ? " me" : "") + '"><div class="r">' + (m[i] || (i + 1)) + '</div><div class="n">' + esc(x.name) + '</div><div class="s">' + x.score + '</div><div class="t">' + mmss(x.ms) + "</div></div>";
   });
   $("r-lb").innerHTML = h;
+  if (RV) { if (!$("s-res").classList.contains("on")) show("res"); return; }
+  RV = 1;
   var v = "";
   (r.review || []).forEach(function (q, i) {
     var ok = q.a.length === q.mine.length && q.a.every(function (x, k) { return x === q.mine[k]; });
