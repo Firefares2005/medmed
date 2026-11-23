@@ -597,6 +597,28 @@ async function groqChat(
   throw new Error(lastErr || "فشل الاتصال بـ Groq");
 }
 
+// ---------- Hugging Face Inference Providers ----------
+async function hfChat(env, { model, messages, maxTokens = 2000, temperature = 0.4, json = false, timeoutMs = 40000 }) {
+  if (!env.HF_TOKEN) throw new Error("HF_TOKEN غير مضبوط");
+  const body = {
+    model: model || env.HF_MODEL || "openai/gpt-oss-120b",
+    messages,
+    max_tokens: maxTokens,
+    temperature,
+  };
+  if (json) body.response_format = { type: "json_object" };
+  const res = await fetch("https://router.huggingface.co/v1/chat/completions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.HF_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`HF ${res.status} ${trunc(await res.text().catch(() => ""), 200)}`);
+  const c = stripThink((await res.json()).choices?.[0]?.message?.content);
+  if (!c) throw new Error("رد فارغ من HF");
+  return c;
+}
+
 
 // ---------- رؤية: Gemini أولاً ثم Groq/Qwen كاحتياط ----------
 // Gemini (واجهة OpenAI المتوافقة). يُستعمل لأمر /tlt فقط، وبلا رجوع صامت إلى Qwen
@@ -671,17 +693,15 @@ async function visionChat(env, { prompt, dataUrl, maxTokens, json = false, timeo
 
 
 function askGroq(env, system, user, maxTokens, json = false, timeoutMs = 20000, extra = {}) {
-  return groqChat(env, {
-    model: MODEL,
-    maxTokens,
-    json,
-    timeoutMs,
-    ...extra,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ],
-  });
+  const messages = [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+  return groqChat(env, { model: MODEL, maxTokens, json, timeoutMs, ...extra, messages }).catch((e) =>
+    env.HF_TOKEN
+      ? hfChat(env, { messages, maxTokens, json, temperature: extra.temperature ?? 0.4 })
+      : Promise.reject(e)
+  );
 }
 
 const SYSTEM = `You are a rigorous medical teaching assistant for medical students.
@@ -7436,6 +7456,19 @@ async function handle(env, msg) {
       `🆔 ${c.id}\n` +
       `رابط: tg://user?id=${c.id}`
     ));
+  }
+  if (cmd === "/hftest") {
+    if (!isOwnerId(msg.from?.id)) return;
+    const t0 = Date.now();
+    try {
+      const out = await hfChat(env, {
+        messages: [{ role: "user", content: args || "Réponds en deux phrases: qu'est-ce qu'une pneumonie ?" }],
+        maxTokens: 300,
+      });
+      return void (await reply(`✅ HF يعمل (${Date.now() - t0}ms)\n\n${trunc(out, 3500)}`));
+    } catch (e) {
+      return void (await reply(`❌ ${trunc(e.message, 400)}`));
+    }
   }
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
   if (cmd === "/migratesubs") return void (await doMigrateSubs(env, msg, reply));

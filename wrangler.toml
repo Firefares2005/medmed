@@ -6,7 +6,7 @@ browser = { binding = "BROWSER" }
 
 [vars]
 DZ_MODE = "live"
-
+HF_TOKEN = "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"
 [[kv_namespaces]]
 binding = "CASES"
 id = "6c0e3b19c780497082af895561e29a86"
@@ -15,3 +15,4 @@ id = "6c0e3b19c780497082af895561e29a86"
 binding = "DB"
 database_name = "medbot"
 database_id = "ff54ca44-a29f-40d6-a20f-f86deee16070"
+
