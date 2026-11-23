@@ -7096,7 +7096,7 @@ async function chCallback(env, cb) {
   };
 
   try {
-    if (act[0] === "g") {
+    if (/^g\d+$/.test(act)) {
       await ack(); s.page = Number(act.slice(1)) || 0;
       await chSave(env, sid, s); return void (await render());
     }
