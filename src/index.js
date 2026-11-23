@@ -1211,7 +1211,7 @@ ${text}`;
 async function verifyQuestions(callLLM, questions, text) {
   if (!questions.length) return [];
   try {
-    const raw = await callLLM(solverPrompt(questions, text), { temperature: 0, json: true });
+    const raw = await callLLM(solverPrompt(questions, text), { temperature: 0, json: true, effort: "low" });
     const res = safeJSON(raw)?.results;
     if (!Array.isArray(res)) return questions; // إذا فشل التحقق لا نمنع الاختبار
     return questions.filter((q, i) => {
@@ -1233,7 +1233,8 @@ async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text }) 
   const pool = [];
   const seen = [...avoid];
 
-  for (let attempt = 0; attempt < 2 && pool.length < want; attempt++) {
+  const maxAttempts = diff === "hard" ? 1 : 2;
+  for (let attempt = 0; attempt < maxAttempts && pool.length < want; attempt++) {
     const chunk = pickChunk(text);
     const k = want - pool.length + QUALITY.overGenerate;
     const raw = await callLLM(quizPrompt(k, diff, pickAngles(k), seen.slice(-15), chunk), {
@@ -2325,9 +2326,9 @@ async function doQuiz(env, msg, argsLow, f, msgText, reply, waitId) {
   } catch {}
 
   // الدالة التي تنادي Groq
-  const effort = diff === "hard" ? "high" : diff === "medium" ? "medium" : "low";
+  const effort = diff === "easy" ? "low" : "medium";
   const callLLM = (prompt, o = {}) =>
-    askGroq(env, SYSTEM, prompt, 6000, !!o.json, 40000, { temperature: o.temperature ?? 0.4, effort });
+    askGroq(env, SYSTEM, prompt, 4500, !!o.json, 35000, { temperature: o.temperature ?? 0.4, effort: o.effort ?? effort });
 
   const quiz = await buildQuiz(callLLM, { n: num, diff, avoid, text: full });
   if (!quiz.length) throw new Error("لم أستطع توليد سؤال جيد من هذا الملف، أعد المحاولة");
@@ -4757,9 +4758,9 @@ async function doQuizCC(env, msg, args, reply) {
       }
     } catch {}
 
-    const effort = diff === "hard" ? "high" : diff === "medium" ? "medium" : "low";
+    const effort = diff === "easy" ? "low" : "medium";
     const callLLM = (prompt, o = {}) =>
-      askGroq(env, SYSTEM, prompt, 6000, !!o.json, 40000, { temperature: o.temperature ?? 0.2, effort });
+      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 35000, { temperature: o.temperature ?? 0.2, effort: o.effort ?? effort });
 
     let best = null;
     let fallback = null;
