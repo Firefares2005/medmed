@@ -5670,12 +5670,34 @@ async function doResetQuota(env, msg, args, reply) {
 }
 
 // ================== الاشتراك والدفع (DzWallet) ==================
-const subKey = (uid) => `sub:${uid}`;
 const fmtDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 async function subUntil(env, uid) {
-  const v = parseInt((await env.CASES.get(subKey(uid)).catch(() => null)) || "0", 10) || 0;
-  return v > Date.now() ? v : 0;
+  try {
+    const r = await env.DB.prepare("SELECT until FROM subscriptions WHERE user_id = ?").bind(uid).first();
+    const v = Number(r?.until) || 0;
+    return v > Date.now() ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+const subSet = (env, uid, until) =>
+  env.DB.prepare("INSERT OR REPLACE INTO subscriptions (user_id, until) VALUES (?, ?)").bind(uid, until).run();
+
+// أمر للمالك: ينقل الاشتراكات القديمة من KV إلى D1 (مرة واحدة)
+async function doMigrateSubs(env, msg, reply) {
+  if (!isOwnerId(msg.from?.id)) return;
+  const keys = await kvListAll(env, "sub:");
+  let n = 0;
+  for (const k of keys) {
+    const uid = Number(k.name.slice(4));
+    const until = parseInt((await env.CASES.get(k.name)) || "0", 10) || 0;
+    if (!uid || until <= Date.now()) continue;
+    await subSet(env, uid, until);
+    n++;
+  }
+  await reply(`✅ نُقل ${n} اشتراك إلى D1`);
 }
 
 async function botUrl(env) {
@@ -5849,9 +5871,7 @@ async function dzWebhook(req, env0) {
   await env0.CASES.delete(`pay:${identifier}`); // يمنع التفعيل مرتين
 
   const until = Math.max(await subUntil(env0, uid), Date.now()) + SUB_DAYS * 86400000;
-  await env0.CASES.put(subKey(uid), String(until), {
-    expirationTtl: Math.ceil((until - Date.now()) / 1000) + 86400,
-  });
+  await subSet(env0, uid, until);
   await tg({ ...env0, THREAD: thread }, "sendMessage", {
     chat_id: chatId,
     text: `🎉 تم الدفع بنجاح!\n💎 اشتراكك فعّال حتى ${fmtDate(until)}\nكل الأوامر بلا حدود. بالتوفيق!`,
@@ -6907,6 +6927,7 @@ async function handle(env, msg) {
     ));
   }
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
+  if (cmd === "/migratesubs") return void (await doMigrateSubs(env, msg, reply));
 
   // الحصص: المالك بلا حدود، والباقي حسب جدول LIMITS
   if (!(await quotaGate(env, msg, cmd, args, reply))) return;
