@@ -62,6 +62,7 @@ const LIMITS = {
   addlesson: 5,   // جديد
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
   tlt: 1,
+  merge: 2,
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
 };
 
@@ -92,6 +93,7 @@ const CMD_KEY = {
   "/lessons": "lessons", "/lesson": "lessons",
   "/addlesson": "addlesson",
   "/tlt": "tlt", "/rxt": "tlt",
+  "/mergego": "merge", // داخلي: يُستعمل عند ضغط زر «ابدأ» فقط
 };
 
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
@@ -2204,6 +2206,7 @@ async function handleCallback(env, cb) {
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));   if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
   if (data.startsWith("obs:")) return void (await obsCallback(env, cb));
   if (data.startsWith("tl:")) return void (await tltCallback(env, cb));
+  if (data.startsWith("mg:")) return void (await mergeCallback(env, cb));
   if (data.startsWith("ch:")) return void (await chCallback(env, cb));
   if (data.startsWith("cm:")) return void (await chManage(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
@@ -5659,6 +5662,7 @@ async function quotaGate(env, msg, cmd, args, reply) {
   // لا نحسب
   // لا نحسب الاستعمال إذا أخطأ المستخدم في الطريقة (سيظهر له شرح الاستعمال فقط)
   if (need.includes("src") && !hasSrc) return true;
+
   if (need.includes("args") && !String(args).trim()) return true;
   if (key === "patient" && /^(stop|end|fin|إنهاء|انهاء)$/i.test(String(args).trim())) return true;
 
@@ -7291,6 +7295,272 @@ async function chCreate(env, chatId, s) {
 }
 
 
+// ================== /merge : اكتب الأمر ← أرسل الملفات ← اضغط ابدأ ==================
+const MERGE_MAX_FILES = 6;
+const MERGE_CHARS = 24000;
+const mgKey = (chatId, uid) => `mg:${chatId}:${uid}`;
+const mgFilePrefix = (chatId, uid) => `mgf:${chatId}:${uid}:`;
+const MG_KB = {
+  inline_keyboard: [
+    [{ text: "✅ ابدأ المقارنة", callback_data: "mg:go" }],
+    [{ text: "❌ إلغاء", callback_data: "mg:x" }],
+  ],
+};
+
+async function mergeClear(env, chatId, uid) {
+  const keys = await kvListAll(env, mgFilePrefix(chatId, uid));
+  await Promise.all(keys.map((k) => env.CASES.delete(k.name).catch(() => {})));
+  await env.CASES.delete(mgKey(chatId, uid)).catch(() => {});
+}
+
+// /merge : يبدأ جلسة جمع الملفات
+async function doMerge(env, msg, args, reply) {
+  const uid = msg.from?.id;
+  if (!uid) return;
+  if (/^(clear|cancel|reset|مسح|إلغاء|الغاء)$/i.test(args.trim())) {
+    await mergeClear(env, msg.chat.id, uid);
+    return void (await reply("🧹 أُلغيت جلسة المقارنة."));
+  }
+  await mergeClear(env, msg.chat.id, uid); // جلسة جديدة نظيفة
+  const r = await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text:
+      `🧩 وضع المقارنة جاهز.\n\n` +
+      `📎 أرسل الآن الملفات (من 2 إلى ${MERGE_MAX_FILES})، وسأضع 👍 على كل ملف أستلمه.\n` +
+      `ثم اضغط «ابدأ المقارنة».\n\n` +
+      `ℹ️ كل ملف = مرض أو درس أو دواء تريد التفريق بينها.`,
+    reply_markup: MG_KB,
+    reply_parameters: { message_id: msg.message_id },
+  });
+  await env.CASES.put(
+    mgKey(msg.chat.id, uid),
+    JSON.stringify({ args, panel: r?.result?.message_id || 0 }),
+    { expirationTtl: 3600 }
+  );
+}
+
+// تُستدعى لكل ملف/صورة؛ ترجع true إن حُفظ ضمن جلسة /merge
+async function mergeCapture(env, msg) {
+  const uid = msg.from?.id;
+  if (!uid) return false;
+  if (!(await env.CASES.get(mgKey(msg.chat.id, uid)))) return false;
+  const f = fileOf(msg);
+  if (!f) return false;
+  const reply = (text) =>
+    tg(env, "sendMessage", { chat_id: msg.chat.id, text, reply_parameters: { message_id: msg.message_id } });
+
+  const pr = fileProblem(f);
+  if (pr) {
+    await reply(pr);
+    return true;
+  }
+  const prefix = mgFilePrefix(msg.chat.id, uid);
+  const have = await kvListAll(env, prefix);
+  if (have.length >= MERGE_MAX_FILES) {
+    await reply(`⚠️ الحد الأقصى ${MERGE_MAX_FILES} ملفات. اضغط «ابدأ المقارنة».`);
+    return true;
+  }
+  // كل ملف في مفتاح مستقل حتى لا تضيع ملفات أُرسلت دفعة واحدة
+  await env.CASES.put(`${prefix}${padMsg(msg.message_id)}`, JSON.stringify(f), { expirationTtl: 3600 });
+  await tg(env, "setMessageReaction", {
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+    reaction: [{ type: "emoji", emoji: "👍" }],
+  }).catch(() => {});
+  return true;
+}
+
+function mergePrompt(docs, lang) {
+  const body = docs.map((d, i) => `[DOC ${i + 1}: ${d.name}]\n${d.text}`).join("\n\n=====\n\n");
+  return `You are an expert medical teacher. A student sends ${docs.length} documents (each one is a different disease, lesson, drug or topic) that he mixes up. Build ONE comparison that lets him memorize them WITHOUT confusing them.
+${langRule(lang)}
+
+RULES:
+- Discover YOURSELF the 6 to 12 axes that best compare these documents (e.g. definition, cause, mechanism, signs, diagnosis, treatment, complications for diseases; mechanism, indication, side effects, contraindications for drugs; anatomy, physiology, or any other axes that fit the content). Axes must be useful for telling the documents apart.
+- "cells": exactly ${docs.length} strings in the order of the documents, max 180 characters each, using only facts from that document. If an axis is absent from a document, write "-". Never invent doses, numbers or facts.
+- "key": the ONE short sentence that tells the documents apart on this axis (max 140 chars), or "" if they do not conflict.
+- "mnemonic": a short memorable trick (story, acronym or rhyme) that links the main differences (max 400 chars).
+- "traps": 4 to 6 multiple-choice questions that deliberately exploit the confusion: the correct answer belongs to one document, and the wrong options are the answers of the OTHER documents or close variants. Exactly 4 options, "correct" = index 0 to 3, question max 250 chars, option max 90 chars, explanation max 180 chars. Standalone questions (never mention "the document").
+- No Markdown, no double quotes inside texts.
+
+Reply ONLY with JSON:
+{"title":"...","axes":[{"name":"...","cells":["..."],"key":"..."}],"mnemonic":"...","traps":[{"question":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]}
+
+DOCUMENTS:
+${body}`;
+}
+
+function mergeHtml(title, names, axes, rtl, o) {
+  const T = THEMES[o.theme];
+  const L = rtl
+    ? { axis: "المحور", key: "🔑 الفاصل", sub: "جدول المقارنة والحفظ" }
+    : { axis: "Axe", key: "🔑 Différence clé", sub: "Tableau comparatif" };
+  const n = names.length;
+  const dirOf = (s) =>
+    (String(s).match(/[\u0600-\u06ff]/g) || []).length > (String(s).match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr";
+  const cell = (s) => `<span dir="${dirOf(s)}">${escHtml(s)}</span>`;
+  const head = names
+    .map((nm, i) => `<th style="background:${T.acc[i % T.acc.length]}">${escHtml(nm)}</th>`)
+    .join("");
+  const body = axes
+    .map(
+      (a) =>
+        `<tr class="row"><td class="t">${cell(a.name)}</td>${a.cells.map((c) => `<td>${cell(c)}</td>`).join("")}</tr>` +
+        (a.key ? `<tr class="key"><td colspan="${n + 1}">${L.key}: ${cell(a.key)}</td></tr>` : "")
+    )
+    .join("");
+  return `<!doctype html><html dir="${rtl ? "rtl" : "ltr"}" lang="${rtl ? "ar" : "fr"}"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=${o.font.q}&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12.5px;line-height:1.6}
+.hero{background:${T.hero};color:${T.heroInk};border-radius:12px;padding:16px 24px;margin-bottom:14px}
+.hero h1{margin:0;font-size:22px}
+.hero span{font-size:12px;opacity:.88}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+thead{display:table-header-group}
+thead th{color:#fff;padding:9px 10px;font-size:14px;text-align:start}
+thead th:first-child{width:13%;background:${T.hero}}
+tr{page-break-inside:avoid}
+tr.row td{padding:7px 10px;border-bottom:1px solid #dfe6ea;vertical-align:top;word-wrap:break-word}
+tr.row:nth-child(4n+1) td{background:#f7fafb}
+td.t{font-weight:800;color:${T.hero};border-inline-end:3px solid ${T.hero}}
+tr.key td{background:#fff7e6;color:#7a4a00;font-weight:700;padding:6px 12px;border-bottom:2px solid #f0c36d}
+</style></head><body>
+<div class="hero"><h1>${escHtml(title)}</h1><span>${L.sub} • ${n} ${rtl ? "ملفات" : "documents"}</span></div>
+<table><thead><tr><th>${L.axis}</th>${head}</tr></thead><tbody>${body}</tbody></table>
+</body></html>`;
+}
+
+// أزرار الجلسة: mg:go (ابدأ) و mg:x (إلغاء)
+async function mergeCallback(env, cb) {
+  const chatId = cb.message.chat.id;
+  const uid = cb.from.id;
+  const act = String(cb.data).split(":")[1];
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  const raw = await env.CASES.get(mgKey(chatId, uid));
+  if (!raw) return void (await ack("لا توجد جلسة مقارنة لك. اكتب /merge", true));
+  const s = JSON.parse(raw);
+
+  if (act === "x") {
+    await mergeClear(env, chatId, uid);
+    await ack("أُلغيت");
+    return void (await tg(env, "editMessageText", {
+      chat_id: chatId, message_id: cb.message.message_id, text: "🛑 أُلغيت جلسة المقارنة.",
+    }).catch(() => {}));
+  }
+  if (act !== "go") return void (await ack());
+
+  const keys = await kvListAll(env, mgFilePrefix(chatId, uid));
+  if (keys.length < 2) return void (await ack(`📎 أرسل ملفين على الأقل أولاً (وصلني ${keys.length})`, true));
+
+  // الحصة تُخصم هنا فقط
+  const fake = { chat: cb.message.chat, from: cb.from, message_id: cb.message.message_id };
+  const reply0 = (text) => tg(env, "sendMessage", { chat_id: chatId, text });
+  if (!(await quotaGate(env, fake, "/mergego", "", reply0))) return void (await ack());
+
+  await ack("⏳ جاري المقارنة...");
+  await tg(env, "editMessageReplyMarkup", {
+    chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] },
+  }).catch(() => {});
+
+  const files = [];
+  for (const k of keys.sort((a, b) => a.name.localeCompare(b.name))) {
+    try { files.push(JSON.parse(await env.CASES.get(k.name))); } catch {}
+  }
+  await mergeRun(env, chatId, uid, files, s.args || "", cb.message.message_id);
+}
+
+async function mergeRun(env, chatId, uid, files, args, replyTo) {
+  const reply = (text) =>
+    tg(env, "sendMessage", { chat_id: chatId, text, reply_parameters: { message_id: replyTo } });
+  const lang = /\bfr\b|français|فرنسي/i.test(args) ? "fr" : AR_FLAG.test(args) ? "ar" : "auto";
+  const o = schemaOpts(args);
+  if (o.theme === "night" || o.theme === "graphite") o.theme = "ocean";
+
+  const wait = await reply(`🧩 جاري قراءة ${files.length} ملفات ومقارنتها (قد يستغرق دقيقة)...`);
+  const waitId = wait?.result?.message_id;
+  try {
+    const per = Math.floor(MERGE_CHARS / files.length);
+    const docs = [];
+    for (const f of files) {
+      const t = await getPdfFull(env, f);
+      docs.push({
+        name: trunc(f.name?.replace(/\.[a-z0-9]+$/i, "") || `Doc ${docs.length + 1}`, 40),
+        text: spreadSample(t, per),
+      });
+    }
+
+    let j = null;
+    for (let a = 0; a < 2 && !j; a++) {
+      const out = await askGroq(env, SYSTEM, mergePrompt(docs, lang), 6500, true, 55000, {
+        temperature: 0.3,
+        effort: "low",
+      });
+      const p = parseJson(out);
+      if (Array.isArray(p?.axes) && p.axes.length) j = p;
+    }
+    if (!j) throw new Error("فشل بناء المقارنة، أعد المحاولة");
+
+    const n = docs.length;
+    const axes = j.axes
+      .map((a) => ({
+        name: String(a.name || "").trim(),
+        cells: Array.from({ length: n }, (_, i) => String(a.cells?.[i] ?? "-").trim() || "-"),
+        key: String(a.key || "").trim(),
+      }))
+      .filter((a) => a.name)
+      .slice(0, 14);
+    const title = String(j.title || docs.map((d) => d.name).join(" vs ")).trim();
+    const rtl = lang === "ar" || isArabicText(JSON.stringify(axes));
+
+    const pdf = await Promise.race([
+      tablePdf(env, mergeHtml(title, docs.map((d) => d.name), axes, rtl, o)),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، أعد المحاولة")), 30000)),
+    ]);
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+    await sendPdf(env, chatId, pdf, `${slugOf(title)}-merge.pdf`, `🧩 مقارنة ${n} ملفات: ${axes.length} محاور`, replyTo);
+
+    let txt = `🔑 الفواصل\n`;
+    for (const a of axes) if (a.key) txt += `\n• ${a.name}: ${a.key}`;
+    if (j.mnemonic) txt += `\n\n🧠 حيلة الحفظ:\n${trunc(String(j.mnemonic), 600)}`;
+    for (const part of splitMessage(txt)) await reply(part);
+
+    const traps = Array.isArray(j.traps) ? j.traps : [];
+    let sent = 0;
+    for (const q of traps.slice(0, 6)) {
+      const opts = asArr(q?.options);
+      const c = Number(q?.correct);
+      if (opts.length !== 4 || !Number.isInteger(c) || c < 0 || c > 3 || !q.question) continue;
+      const idx = shuffle([0, 1, 2, 3]);
+      const pr = await tg(env, "sendPoll", {
+        chat_id: chatId,
+        question: trunc(`🪤 [${sent + 1}] ${q.question}`, 300),
+        options: idx.map((i) => trunc(opts[i], 100)),
+        type: "quiz",
+        correct_option_id: idx.indexOf(c),
+        explanation: trunc(q.explanation || "", 200),
+        is_anonymous: false,
+        reply_parameters: { message_id: replyTo },
+      });
+      if (pr?.ok) {
+        await pollRegister(env, pr.result.poll.id, chatId, idx.indexOf(c));
+        sent++;
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    await mergeClear(env, chatId, uid); // نجاح: تنتهي الجلسة
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}\nالجلسة ما زالت مفتوحة، أعد كتابة /merge وأرسل الملفات من جديد.`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+
 // ================== /start و /help ==================
 const START_TEXT =
   "👋 أهلاً! أنا بوت مساعد دراسة الطب.\n\n" +
@@ -7304,6 +7574,7 @@ const START_TEXT =
   "/notes ← نقاط الدرس كاملاً سطراً سطراً في PDF (/notes text ← رسائل مباشرة)\n" +
   "/schema ← خريطة ذهنية (صورة + PDF)، أضف dark أو ar\n" +
   "/table ← جدول ملخص احترافي للدرس كاملاً في PDF\n" +
+  "/merge ← اكتبه ثم أرسل ملفين أو أكثر ثم اضغط «ابدأ»: جدول مقارنة + الفاصل + حيلة حفظ + أسئلة فخ\n" +
   "/sos ← خطة مراجعة طوارئ (/sos 90 ← 90 دقيقة)\n" +
   "/vs مرض1 vs مرض2 ← جدول فروق\n" +
   "/ask سؤالك ← اسأل الدرس\n\n" +
@@ -7354,6 +7625,10 @@ async function handle(env, msg) {
   const isPrivate = msg.chat.type === "private";
 
   if (!raw.startsWith("/")) {
+    // استقبال ملفات جلسة /merge
+    if (msg.from?.id && (msg.document || (Array.isArray(msg.photo) && msg.photo.length))) {
+      try { if (await mergeCapture(env, msg)) return; } catch {}
+    }
     // 0) إجابة سؤال من جلسة ECOS (نص أو صوت)
     if (msg.from?.id && (raw || audioOf(msg))) {
       try {
@@ -7516,6 +7791,7 @@ async function handle(env, msg) {
   if (cmd === "/ecos") return void (await sendEcos(env, msg, args, reply));
   if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
   if (cmd === "/tlt" || cmd === "/rxt") return void (await doTlt(env, msg, args, reply));
+  if (cmd === "/merge" || cmd === "/compare") return void (await doMerge(env, msg, args, reply));
   if (cmd === "/session") return void (await doSession(env, msg, args, reply));
   if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
   if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
