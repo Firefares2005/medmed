@@ -7291,7 +7291,7 @@ async function chCreate(env, chatId, s) {
 const MERGE_MAX_FILES = 6;
 const MERGE_CHARS = 24000;
 const mgKey = (chatId, uid) => `mg:${chatId}:${uid}`;
-const mgFilePrefix = (chatId, uid) => `mgf:${chatId}:${uid}:`;
+const mgFilePrefix = (chatId, uid, sid) => `mgf:${chatId}:${uid}:${sid}:`;
 const MG_KB = {
   inline_keyboard: [
     [{ text: "✅ ابدأ المقارنة", callback_data: "mg:go" }],
@@ -7300,8 +7300,14 @@ const MG_KB = {
 };
 
 async function mergeClear(env, chatId, uid) {
-  const keys = await kvListAll(env, mgFilePrefix(chatId, uid));
-  await Promise.all(keys.map((k) => env.CASES.delete(k.name).catch(() => {})));
+  try {
+    const raw = await env.CASES.get(mgKey(chatId, uid));
+    const sid = raw ? JSON.parse(raw).sid : null;
+    if (sid) {
+      const keys = await kvListAll(env, mgFilePrefix(chatId, uid, sid));
+      await Promise.all(keys.map((k) => env.CASES.delete(k.name).catch(() => {})));
+    }
+  } catch {}
   await env.CASES.delete(mgKey(chatId, uid)).catch(() => {});
 }
 
@@ -7326,7 +7332,7 @@ async function doMerge(env, msg, args, reply) {
   });
   await env.CASES.put(
     mgKey(msg.chat.id, uid),
-    JSON.stringify({ args, panel: r?.result?.message_id || 0 }),
+    JSON.stringify({ args, panel: r?.result?.message_id || 0, sid: qbNewSid() }),
     { expirationTtl: 3600 }
   );
 }
@@ -7335,7 +7341,10 @@ async function doMerge(env, msg, args, reply) {
 async function mergeCapture(env, msg) {
   const uid = msg.from?.id;
   if (!uid) return false;
-  if (!(await env.CASES.get(mgKey(msg.chat.id, uid)))) return false;
+  const sraw = await env.CASES.get(mgKey(msg.chat.id, uid));
+  if (!sraw) return false;
+  let sess;
+  try { sess = JSON.parse(sraw); } catch { return false; }
   const f = fileOf(msg);
   if (!f) return false;
   const reply = (text) =>
@@ -7346,14 +7355,25 @@ async function mergeCapture(env, msg) {
     await reply(pr);
     return true;
   }
-  const prefix = mgFilePrefix(msg.chat.id, uid);
+  const prefix = mgFilePrefix(msg.chat.id, uid, sess.sid);
   const have = await kvListAll(env, prefix);
   if (have.length >= MERGE_MAX_FILES) {
     await reply(`⚠️ الحد الأقصى ${MERGE_MAX_FILES} ملفات. اضغط «ابدأ المقارنة».`);
     return true;
   }
   // كل ملف في مفتاح مستقل حتى لا تضيع ملفات أُرسلت دفعة واحدة
-  await env.CASES.put(`${prefix}${padMsg(msg.message_id)}`, JSON.stringify(f), { expirationTtl: 3600 });
+  const slim = {
+    file_id: f.file_id,
+    file_unique_id: f.file_unique_id,
+    name: trunc(f.name, 60),
+    mime: f.mime,
+    size: f.size,
+    kind: f.kind,
+  };
+  await env.CASES.put(`${prefix}${padMsg(msg.message_id)}`, "1", {
+    expirationTtl: 3600,
+    metadata: { f: JSON.stringify(slim) },
+  });
   await tg(env, "setMessageReaction", {
     chat_id: msg.chat.id,
     message_id: msg.message_id,
@@ -7478,19 +7498,6 @@ async function mergeCallback(env, cb) {
     chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] },
   }).catch(() => {});
 
-  const files = [];
-  for (const k of keys.sort((a, b) => a.name.localeCompare(b.name))) {
-    try {
-      const f = JSON.parse(await env.CASES.get(k.name));
-      if (f && f.file_id) files.push(f);
-    } catch {}
-  }
-  if (files.length < 2) {
-    return void (await tg(env, "sendMessage", {
-      chat_id: chatId,
-      text: "⚠️ تعذر قراءة الملفات المحفوظة. أعد كتابة /merge وأرسل الملفات من جديد.",
-    }));
-  }
   await mergeRun(env, chatId, uid, files, s.args || "", cb.message.message_id);
 }
 
