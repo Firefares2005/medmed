@@ -7299,14 +7299,19 @@ const MG_KB = {
   ],
 };
 
+let mgReady = false;
+async function mgInit(env) {
+  if (mgReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS mg_files (chat_id INTEGER, uid INTEGER, msg_id INTEGER, file TEXT, created INTEGER, PRIMARY KEY (chat_id, uid, msg_id))"
+  ).run();
+  mgReady = true;
+}
+
 async function mergeClear(env, chatId, uid) {
   try {
-    const raw = await env.CASES.get(mgKey(chatId, uid));
-    const sid = raw ? JSON.parse(raw).sid : null;
-    if (sid) {
-      const keys = await kvListAll(env, mgFilePrefix(chatId, uid, sid));
-      await Promise.all(keys.map((k) => env.CASES.delete(k.name).catch(() => {})));
-    }
+    await mgInit(env);
+    await env.DB.prepare("DELETE FROM mg_files WHERE chat_id = ? AND uid = ?").bind(chatId, uid).run();
   } catch {}
   await env.CASES.delete(mgKey(chatId, uid)).catch(() => {});
 }
@@ -7355,9 +7360,10 @@ async function mergeCapture(env, msg) {
     await reply(pr);
     return true;
   }
-  const prefix = mgFilePrefix(msg.chat.id, uid, sess.sid);
-  const have = await kvListAll(env, prefix);
-  if (have.length >= MERGE_MAX_FILES) {
+  await mgInit(env);
+  const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM mg_files WHERE chat_id = ? AND uid = ?")
+    .bind(msg.chat.id, uid).first();
+  if ((cnt?.n || 0) >= MERGE_MAX_FILES) {
     await reply(`⚠️ الحد الأقصى ${MERGE_MAX_FILES} ملفات. اضغط «ابدأ المقارنة».`);
     return true;
   }
@@ -7370,10 +7376,8 @@ async function mergeCapture(env, msg) {
     size: f.size,
     kind: f.kind,
   };
-  await env.CASES.put(`${prefix}${padMsg(msg.message_id)}`, "1", {
-    expirationTtl: 3600,
-    metadata: { f: JSON.stringify(slim) },
-  });
+  await env.DB.prepare("INSERT OR REPLACE INTO mg_files (chat_id, uid, msg_id, file, created) VALUES (?, ?, ?, ?, ?)")
+    .bind(msg.chat.id, uid, msg.message_id, JSON.stringify(slim), Date.now()).run();
   await tg(env, "setMessageReaction", {
     chat_id: msg.chat.id,
     message_id: msg.message_id,
@@ -7485,8 +7489,13 @@ async function mergeCallback(env, cb) {
   }
   if (act !== "go") return void (await ack());
 
-  const keys = await kvListAll(env, mgFilePrefix(chatId, uid));
-  if (keys.length < 2) return void (await ack(`📎 أرسل ملفين على الأقل أولاً (وصلني ${keys.length})`, true));
+  await mgInit(env);
+  const rows = await env.DB.prepare("SELECT file FROM mg_files WHERE chat_id = ? AND uid = ? ORDER BY msg_id")
+    .bind(chatId, uid).all();
+  const files = (rows.results || [])
+    .map((x) => { try { return JSON.parse(x.file); } catch { return null; } })
+    .filter((f) => f?.file_id);
+  if (files.length < 2) return void (await ack(`📎 أرسل ملفين على الأقل أولاً (وصلني ${files.length})`, true));
 
   // الحصة تُخصم هنا فقط
   const fake = { chat: cb.message.chat, from: cb.from, message_id: cb.message.message_id };
