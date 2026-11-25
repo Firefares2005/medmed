@@ -7480,7 +7480,16 @@ async function mergeCallback(env, cb) {
 
   const files = [];
   for (const k of keys.sort((a, b) => a.name.localeCompare(b.name))) {
-    try { files.push(JSON.parse(await env.CASES.get(k.name))); } catch {}
+    try {
+      const f = JSON.parse(await env.CASES.get(k.name));
+      if (f && f.file_id) files.push(f);
+    } catch {}
+  }
+  if (files.length < 2) {
+    return void (await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text: "⚠️ تعذر قراءة الملفات المحفوظة. أعد كتابة /merge وأرسل الملفات من جديد.",
+    }));
   }
   await mergeRun(env, chatId, uid, files, s.args || "", cb.message.message_id);
 }
@@ -7497,7 +7506,7 @@ async function mergeRun(env, chatId, uid, files, args, replyTo) {
   try {
     const per = Math.floor(MERGE_CHARS / files.length);
     const docs = [];
-    for (const f of files) {
+    for (const f of files.filter(Boolean)) {
       const t = await getPdfFull(env, f);
       docs.push({
         name: trunc(f.name?.replace(/\.[a-z0-9]+$/i, "") || `Doc ${docs.length + 1}`, 40),
