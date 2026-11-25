@@ -62,7 +62,7 @@ const LIMITS = {
   addlesson: 5,   // جديد
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
   tlt: 1,
-  merge: 2,
+  merge: 1,
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
 };
 
@@ -148,6 +148,9 @@ async function tg(env, method, body) {
   });
   return res.json();
 }
+
+// نسخة صامتة من tg: تمنع stats.js من إرسال رسائل الترقية والتهنئة
+const tgQuiet = async () => ({ ok: true });
 
 function trunc(s, n) {
   s = String(s ?? "").trim();
@@ -3841,18 +3844,7 @@ async function qbPollAnswer(env0, pa) {
   if (!(await env.CASES.get(dk))) {
     await env.CASES.put(dk, "1", { expirationTtl: 60 * 60 * 24 * 30 });
     const ok = m.ans.length > 0 && chosen.length === m.ans.length && chosen.every((x, i) => x === m.ans[i]);
-    await recordAnswer(env, tg, m.chatId, user, ok);
-
-    // نتيجة فورية للأسئلة متعددة الإجابات (تلجرام لا يعرضها بنفسه)
-    const name = user.first_name || "";
-    await tg(env, "sendMessage", {
-      chat_id: m.chatId,
-      text: ok
-        ? `🎉✅ ${name}: إجابة صحيحة! أحسنت 👏`
-        : `❌ ${name}: إجابة خاطئة.\nاضغط 👁 «الجواب والشرح» تحت السؤال لتعرف الصحيح.`,
-      reply_parameters: { message_id: m.msgId },
-      disable_notification: true,
-    }).catch(() => {});
+    await recordAnswer(env, tgQuiet, m.chatId, user, ok);
   }
   return true;
 }
@@ -3879,7 +3871,7 @@ async function qbReveal(env, chatId, replyTo, q, opts, ans, chosen, who, user) {
     if (!(await env.CASES.get(dk))) {
       await env.CASES.put(dk, "1", { expirationTtl: 60 * 60 * 24 * 30 });
       const ok = ans.length > 0 && chosen.length === ans.length && chosen.every((x, i) => x === ans[i]);
-      await recordAnswer(env, tg, chatId, user, ok);
+      await recordAnswer(env, tgQuiet, chatId, user, ok);
     }
   }
 }
@@ -7378,7 +7370,7 @@ ${langRule(lang)}
 RULES:
 - Discover YOURSELF the 6 to 12 axes that best compare these documents (e.g. definition, cause, mechanism, signs, diagnosis, treatment, complications for diseases; mechanism, indication, side effects, contraindications for drugs; anatomy, physiology, or any other axes that fit the content). Axes must be useful for telling the documents apart.
 - "cells": exactly ${docs.length} strings in the order of the documents, max 180 characters each, using only facts from that document. If an axis is absent from a document, write "-". Never invent doses, numbers or facts.
-- "key": the ONE short sentence that tells the documents apart on this axis (max 140 chars), or "" if they do not conflict.
+- "key": the ONE short sentence that tells the documents apart on this axis (max 140 chars). Always fill it, it is the memory anchor of the row.
 - "mnemonic": a short memorable trick (story, acronym or rhyme) that links the main differences (max 400 chars).
 - "traps": 4 to 6 multiple-choice questions that deliberately exploit the confusion: the correct answer belongs to one document, and the wrong options are the answers of the OTHER documents or close variants. Exactly 4 options, "correct" = index 0 to 3, question max 250 chars, option max 90 chars, explanation max 180 chars. Standalone questions (never mention "the document").
 - No Markdown, no double quotes inside texts.
@@ -7390,45 +7382,65 @@ DOCUMENTS:
 ${body}`;
 }
 
-function mergeHtml(title, names, axes, rtl, o) {
+function mergeHtml(title, names, axes, mnemonic, rtl, o) {
   const T = THEMES[o.theme];
   const L = rtl
-    ? { axis: "المحور", key: "🔑 الفاصل", sub: "جدول المقارنة والحفظ" }
-    : { axis: "Axe", key: "🔑 Différence clé", sub: "Tableau comparatif" };
+    ? { axis: "المحور", key: "🔑 الفاصل", mn: "🧠 حيلة الحفظ", sub: "جدول المقارنة والحفظ", docs: "ملفات" }
+    : { axis: "Axe", key: "🔑 Différence clé", mn: "🧠 Astuce de mémorisation", sub: "Tableau comparatif", docs: "documents" };
   const n = names.length;
   const dirOf = (s) =>
     (String(s).match(/[\u0600-\u06ff]/g) || []).length > (String(s).match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr";
   const cell = (s) => `<span dir="${dirOf(s)}">${escHtml(s)}</span>`;
-  const head = names
-    .map((nm, i) => `<th style="background:${T.acc[i % T.acc.length]}">${escHtml(nm)}</th>`)
-    .join("");
+  const col = (i) => T.acc[i % T.acc.length];
+
+  const axisW = 11, keyW = 19;
+  const docW = ((100 - axisW - keyW) / n).toFixed(2);
+  const colgroup =
+    `<colgroup><col style="width:${axisW}%">` +
+    names.map(() => `<col style="width:${docW}%">`).join("") +
+    `<col style="width:${keyW}%"></colgroup>`;
+
+  const head =
+    `<th class="h0">${L.axis}</th>` +
+    names.map((nm, i) => `<th style="background:${col(i)}">${escHtml(nm)}</th>`).join("") +
+    `<th class="hk">${L.key}</th>`;
+
   const body = axes
     .map(
       (a) =>
-        `<tr class="row"><td class="t">${cell(a.name)}</td>${a.cells.map((c) => `<td>${cell(c)}</td>`).join("")}</tr>` +
-        (a.key ? `<tr class="key"><td colspan="${n + 1}">${L.key}: ${cell(a.key)}</td></tr>` : "")
+        `<tr><td class="t">${cell(a.name)}</td>` +
+        a.cells.map((c, i) => `<td style="background:${col(i)}14">${cell(c)}</td>`).join("") +
+        `<td class="k">${a.key ? cell(a.key) : "—"}</td></tr>`
     )
     .join("");
+
+  const mn = mnemonic
+    ? `<tr class="mn"><td colspan="${n + 2}"><div class="mnh">${L.mn}</div><div class="mnb">${cell(mnemonic)}</div></td></tr>`
+    : "";
+
   return `<!doctype html><html dir="${rtl ? "rtl" : "ltr"}" lang="${rtl ? "ar" : "fr"}"><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=${o.font.q}&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12.5px;line-height:1.6}
-.hero{background:${T.hero};color:${T.heroInk};border-radius:12px;padding:16px 24px;margin-bottom:14px}
-.hero h1{margin:0;font-size:22px}
-.hero span{font-size:12px;opacity:.88}
-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+body{margin:0;background:#fff;color:#111827;font-family:'Cairo','Inter','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:14.5px;line-height:1.7;font-weight:600}
+.hero{background:${T.hero};color:${T.heroInk};border-radius:14px;padding:18px 26px;margin-bottom:14px}
+.hero h1{margin:0;font-size:26px;font-weight:800;line-height:1.35}
+.hero span{font-size:13px;opacity:.9}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;border:1px solid #cfd8dc;border-radius:10px;overflow:hidden}
 thead{display:table-header-group}
-thead th{color:#fff;padding:9px 10px;font-size:14px;text-align:start}
-thead th:first-child{width:13%;background:${T.hero}}
+thead th{color:#fff;padding:12px;font-size:16.5px;font-weight:800;text-align:start}
+thead th.h0{background:${T.hero}}
+thead th.hk{background:#b45309}
 tr{page-break-inside:avoid}
-tr.row td{padding:7px 10px;border-bottom:1px solid #dfe6ea;vertical-align:top;word-wrap:break-word}
-tr.row:nth-child(4n+1) td{background:#f7fafb}
-td.t{font-weight:800;color:${T.hero};border-inline-end:3px solid ${T.hero}}
-tr.key td{background:#fff7e6;color:#7a4a00;font-weight:700;padding:6px 12px;border-bottom:2px solid #f0c36d}
+tbody td{padding:10px 12px;border-bottom:1px solid #d5dde3;border-inline-end:1px solid #e3e9ed;vertical-align:top;word-wrap:break-word}
+td.t{font-weight:800;font-size:15.5px;color:${T.hero};background:#f1f5f7;border-inline-end:3px solid ${T.hero}}
+td.k{background:#fff4dc;color:#7a3e00;font-weight:800;border-inline-start:3px solid #f0a63a}
+tr.mn td{background:${T.hero};color:${T.heroInk};padding:16px 20px;border:none}
+.mnh{font-size:16px;font-weight:800;margin-bottom:6px}
+.mnb{font-size:15.5px;font-weight:600;line-height:1.8}
 </style></head><body>
-<div class="hero"><h1>${escHtml(title)}</h1><span>${L.sub} • ${n} ${rtl ? "ملفات" : "documents"}</span></div>
-<table><thead><tr><th>${L.axis}</th>${head}</tr></thead><tbody>${body}</tbody></table>
+<div class="hero"><h1>${escHtml(title)}</h1><span>${L.sub} • ${n} ${L.docs}</span></div>
+<table>${colgroup}<thead><tr>${head}</tr></thead><tbody>${body}${mn}</tbody></table>
 </body></html>`;
 }
 
@@ -7517,17 +7529,14 @@ async function mergeRun(env, chatId, uid, files, args, replyTo) {
     const rtl = lang === "ar" || isArabicText(JSON.stringify(axes));
 
     const pdf = await Promise.race([
-      tablePdf(env, mergeHtml(title, docs.map((d) => d.name), axes, rtl, o)),
+      tablePdf(env, mergeHtml(title, docs.map((d) => d.name), axes, String(j.mnemonic || "").trim(), rtl, o)),
       new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF، أعد المحاولة")), 30000)),
     ]);
 
     if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
     await sendPdf(env, chatId, pdf, `${slugOf(title)}-merge.pdf`, `🧩 مقارنة ${n} ملفات: ${axes.length} محاور`, replyTo);
 
-    let txt = `🔑 الفواصل\n`;
-    for (const a of axes) if (a.key) txt += `\n• ${a.name}: ${a.key}`;
-    if (j.mnemonic) txt += `\n\n🧠 حيلة الحفظ:\n${trunc(String(j.mnemonic), 600)}`;
-    for (const part of splitMessage(txt)) await reply(part);
+
 
     const traps = Array.isArray(j.traps) ? j.traps : [];
     let sent = 0;
@@ -8009,7 +8018,7 @@ if (pend) {
           const pu = update.poll_answer.user?.id;
           if (pu && !isOwnerId(pu) && (await npHas(env, pu).catch(() => false))) return;
           const done = await qbPollAnswer(env, update.poll_answer);
-          if (!done) await onPollAnswer(env, tg, update.poll_answer);
+          if (!done) await onPollAnswer(env, tgQuiet, update.poll_answer);
         } else if (update.message) await handle(env, update.message);
         else if (update.callback_query) await handleCallback(env, update.callback_query);
       } catch (e) {
