@@ -4121,6 +4121,43 @@ async function doNoPoll(env, msg, args, reply, on) {
   await reply(on ? `🚫 ${t.name}: لن تُحتسب إجاباته على الاستفتاءات بعد الآن.` : `✅ ${t.name}: أُعيد له السماح بالاستفتاءات.`);
 }
 
+
+// ================== /ban و /unban (منع كامل: لا استعمال ولا تصويت) ==================
+let banReady = false;
+async function banInit(env) {
+  if (banReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS bot_bans (user_id INTEGER PRIMARY KEY, created INTEGER)"
+  ).run();
+  banReady = true;
+}
+
+async function isBanned(env, id) {
+  if (!id || isOwnerId(id)) return false;
+  try {
+    await banInit(env);
+    return !!(await env.DB.prepare("SELECT 1 FROM bot_bans WHERE user_id = ?").bind(id).first());
+  } catch {
+    return false;
+  }
+}
+
+async function doBan(env, msg, args, reply, on) {
+  if (!isOwnerId(msg.from?.id)) return void (await reply("🔒 هذا الأمر لمالك البوت فقط."));
+  const t = targetOf(msg, args);
+  if (!t) {
+    return void (await reply("↩️ رد على رسالة الشخص ثم اكتب:\n/ban ← منعه من البوت والتصويت\n/unban ← رفع المنع\nأو بالرقم: /ban 123456789"));
+  }
+  if (isOwnerId(t.id)) return void (await reply("😅 لا يمكنك منع مالك البوت."));
+  await banInit(env);
+  if (on) {
+    await env.DB.prepare("INSERT OR REPLACE INTO bot_bans (user_id, created) VALUES (?, ?)").bind(t.id, Date.now()).run();
+  } else {
+    await env.DB.prepare("DELETE FROM bot_bans WHERE user_id = ?").bind(t.id).run();
+  }
+  await reply(on ? `🚫 تم منع ${t.name} من البوت والتصويت.` : `✅ رُفع المنع عن ${t.name}.`);
+}
+
 async function qbCallback(env, cb) {
   const parts = String(cb.data || "").split(":");
   const kind = parts[0];
@@ -7846,6 +7883,8 @@ async function handle(env, msg) {
   if (cmd === "/unmute") return void (await doMute(env, msg, args, reply, false));
   if (cmd === "/nopoll") return void (await doNoPoll(env, msg, args, reply, true));
   if (cmd === "/unpoll") return void (await doNoPoll(env, msg, args, reply, false));
+  if (cmd === "/ban") return void (await doBan(env, msg, args, reply, true));
+  if (cmd === "/unban") return void (await doBan(env, msg, args, reply, false));
   if (cmd === "/top" || cmd === "/leaderboard" || cmd === "/lb") return void (await doTop(env, tg, msg));
   if (cmd === "/me" || cmd === "/rank") return void (await doMe(env, tg, msg));
   if (cmd === "/subscribe" || cmd === "/sub" || cmd === "/pay") return void (await doSubscribe(env, msg, reply));
@@ -7979,6 +8018,18 @@ export default {
 
     const job = (async () => {
       try {
+        // ===== المحظورون =====
+        const bu = update.message?.from?.id || update.callback_query?.from?.id || update.poll_answer?.user?.id;
+        if (bu && (await isBanned(env, bu))) {
+          if (update.callback_query) {
+            await tg(env, "answerCallbackQuery", {
+              callback_query_id: update.callback_query.id,
+              text: "🚫 تم منعك من استعمال البوت",
+              show_alert: true,
+            }).catch(() => {});
+          }
+          return;
+        }
         // ===== بوابة القناة =====
         if (update.message) {
           const m = update.message;
