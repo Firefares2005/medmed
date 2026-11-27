@@ -5289,7 +5289,7 @@ function tableHtml(title, sections, rtl, o) {
   const total = sections.reduce((n, s) => n + s.rows.length, 0);
   const dirOf = (s) =>
     (String(s).match(/[\u0600-\u06ff]/g) || []).length > (String(s).match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr";
-  const cell = (s) => `<span dir="${dirOf(s)}">${escHtml(s).replace(/ ; /g, "<br>• ").replace(/^/, s.includes(" ; ") ? "• " : "")}</span>`;
+  const cell = (s) => `<span dir="${dirOf(s)}">${escHtml(s).replace(/ ; /g, " • ")}</span>`;
 
   const body = sections
     .map((sec, si) => {
@@ -5312,21 +5312,21 @@ function tableHtml(title, sections, rtl, o) {
 <link href="https://fonts.googleapis.com/css2?family=${o.font.q}&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12.5px;line-height:1.6}
-.hero{background:${T.hero};color:${T.heroInk};border-radius:12px;padding:16px 24px;margin-bottom:14px}
-.hero h1{margin:0;font-size:22px;line-height:1.35}
-.hero span{font-size:12px;opacity:.88}
+body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:9.5px;line-height:1.35}
+.hero{background:${T.hero};color:${T.heroInk};border-radius:8px;padding:8px 16px;margin-bottom:8px}
+.hero h1{margin:0;font-size:16px;line-height:1.3}
+.hero span{font-size:9.5px;opacity:.88}
 table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
 thead{display:table-header-group}
-thead th{background:${T.hero};color:${T.heroInk};padding:8px 10px;font-size:13px;text-align:start}
-thead th:nth-child(1){width:22%}
-thead th:nth-child(2){width:56%}
-thead th:nth-child(3){width:22%}
+thead th{background:${T.hero};color:${T.heroInk};padding:4px 8px;font-size:10px;text-align:start}
+thead th:nth-child(1){width:17%}
+thead th:nth-child(2){width:65%}
+thead th:nth-child(3){width:18%}
 tbody{page-break-inside:auto}
 tr{page-break-inside:avoid}
-tr.sec td{background:var(--c);color:#fff;font-weight:800;font-size:14px;padding:7px 12px}
-tr.sec .num{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;background:#fff;color:var(--c);font-size:12px;margin-inline-end:8px}
-tr.row td{padding:7px 10px;border-bottom:1px solid #dfe6ea;vertical-align:top;word-wrap:break-word}
+tr.sec td{background:var(--c);color:#fff;font-weight:800;font-size:10.5px;padding:3px 8px}
+tr.sec .num{display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:#fff;color:var(--c);font-size:9px;margin-inline-end:6px}
+tr.row td{padding:3px 8px;border-bottom:1px solid #dfe6ea;vertical-align:top;word-wrap:break-word}
 tr.row:nth-child(odd) td{background:#f7fafb}
 td.t{font-weight:700;color:var(--c);border-inline-end:3px solid var(--c)}
 td.k{background:#fff7e6!important;color:#7a4a00;font-weight:600}
@@ -5351,7 +5351,7 @@ async function tablePdf(env, html) {
       headerTemplate: "<span></span>",
       footerTemplate:
         '<div style="width:100%;text-align:center;font-size:8px;color:#888"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
-      margin: { top: "10mm", right: "9mm", bottom: "13mm", left: "9mm" },
+      margin: { top: "6mm", right: "6mm", bottom: "10mm", left: "6mm" },
     });
   } finally {
     await browser.close();
