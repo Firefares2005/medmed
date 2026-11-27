@@ -4918,7 +4918,7 @@ async function doQuizFocus(env, msg, args, reply) {
 
   // الرقم والمستوى في بداية الأمر، وما بعدهما هو التوجيه
   const toks = args.trim().split(/\s+/).filter(Boolean);
-  let num = 5, diffWord = "";
+  let num = 1, diffWord = "";
   while (toks.length) {
     const t = toks[0].toLowerCase();
     if (/^\d{1,2}$/.test(t)) num = parseInt(t, 10);
