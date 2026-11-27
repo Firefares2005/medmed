@@ -5098,8 +5098,8 @@ function coursMd(md) {
   return out.join("\n");
 }
 
-function coursHtml(title, body) {
-  return `<!doctype html><html lang="ar"><head><meta charset="utf-8">
+function coursHtml(title, body, sub = "Cours expliqué – شرح الدرس بالفرنسية والعربية", dir = "ltr") {
+  return `<!doctype html><html lang="ar" dir="${dir}"><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
@@ -5122,7 +5122,7 @@ td{padding:6px 10px;border:1px solid #cfd8dc}
 tr:nth-child(even) td{background:#f5f9fb}
 b{color:#0b3d4f}
 </style></head><body>
-<div class="hero"><h1>${escHtml(title)}</h1><span>Cours expliqué – شرح الدرس بالفرنسية والعربية</span></div>
+<div class="hero"><h1>${escHtml(title)}</h1><span>${escHtml(sub)}</span></div>
 ${body}
 </body></html>`;
 }
@@ -6117,6 +6117,7 @@ const FM_ACTIONS = {
   trf: "/transcribe fr",
   as: "/audiosum",
   tlt: "/tlt",
+  pf: "/pdf",
 };
 
 const FM_ROWS = [
@@ -6125,7 +6126,7 @@ const FM_ROWS = [
   [["📝 ملخص نصي", "et"], ["📖 شرح الدرس فر/عر", "co"]],
   [["📋 نقاط الدرس PDF", "nt"], ["📋 نقاط الدرس رسائل", "nx"]],
   [["🗺 خريطة ذهنية", "sc"], ["🆘 مراجعة طوارئ", "sos"]],
-  [["📊 جدول ملخص PDF", "tb"]],
+  [["📊 جدول ملخص PDF", "tb"], ["📄 PDF بدون AI", "pf"]],
   [["━━ ❓ اختبارات ━━", "noop"]],
   [["🟢 سهل سؤال", "qe"], ["🟡 سؤال متوسط", "qm"], ["🔴 سؤال صعب", "qh"]],
   [["🩺 حالة سريرية + QCM", "qc"], ["📚 جلسة 10 أسئلة", "ss"]],
@@ -6328,7 +6329,7 @@ async function doObservation(env, msg, args, reply) {
     await env.CASES.delete(key).catch(() => {});
     return void (await reply("🛑 أُلغيت جلسة الـ observation."));
   }
-  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, chatId, uid));
+  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, msg.chat.id, uid));
   const s = { i: 0, ans: {} };
   await env.CASES.put(key, JSON.stringify(s), { expirationTtl: OBS_TTL });
   await reply(
@@ -6412,7 +6413,7 @@ async function obsGenerate(env, chatId, uid, s) {
   if (answered.length < 3) {
     return void (await tg(env, "sendMessage", { chat_id: chatId, text: "⚠️ أجب عن 3 أسئلة على الأقل قبل التوليد." }));
   }
-  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, chatId));
+  if (!(await obsQuota(env, uid, false))) return void (await obsPaywall(env, chatId, uid));
 
   const wait = await tg(env, "sendMessage", { chat_id: chatId, text: "🩺 جاري كتابة الـ observation (قد تستغرق نصف دقيقة)..." });
   const waitId = wait?.result?.message_id;
@@ -7763,6 +7764,170 @@ async function mergeRun(env, chatId, uid, files, args, replyTo) {
 }
 
 
+// ================== /pdf : تحويل النص إلى PDF بدون AI ==================
+const PDF_TTL = 60 * 60;
+const pdfKey = (chatId, uid) => `pdfs:${chatId}:${uid}`;
+let pdfReady = false;
+
+async function pdfInit(env) {
+  if (pdfReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS pdf_parts (chat_id INTEGER, uid INTEGER, msg_id INTEGER, text TEXT, PRIMARY KEY (chat_id, uid, msg_id))"
+  ).run();
+  pdfReady = true;
+}
+
+async function pdfClear(env, chatId, uid) {
+  await pdfInit(env);
+  await env.DB.prepare("DELETE FROM pdf_parts WHERE chat_id = ? AND uid = ?").bind(chatId, uid).run();
+  await env.CASES.delete(pdfKey(chatId, uid)).catch(() => {});
+}
+
+// يقرأ النص من txt/md/docx فقط (بدون أي رؤية أو AI)
+async function pdfFileText(env, f) {
+  if (f.kind !== "text" && f.kind !== "docx") throw new Error("المدعوم: نص عادي أو ملف txt / md / docx");
+  if (f.size > MAX_PDF_BYTES) throw new Error("الملف أكبر من 20MB");
+  const buf = await tgDownload(env, f);
+  if (f.kind === "text") return new TextDecoder("utf-8").decode(buf);
+  const doc = unzipSel(buf, /^word\/document\.xml$/)["word/document.xml"];
+  return doc ? docxXml(strFromU8(doc)) : "";
+}
+
+// تنظيم الشكل فقط دون تغيير الكلام
+function pdfFormat(text) {
+  return String(text)
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) => {
+      const t = line.trim();
+      if (!t || t.startsWith("#") || t.startsWith("|")) return t;
+      if (/^[•▪◦●■➢➤✓]\s*/.test(t)) return t.replace(/^[•▪◦●■➢➤✓]\s*/, "- ");
+      if (/^[-*]\s+/.test(t)) return t;
+      if (/^[IVX]+\s*[.\-)–]\s*\S/.test(t) && t.length <= 90) return `## ${t}`;
+      if (/[:：]$/.test(t) && t.length <= 70) return `### ${t}`;
+      return t;
+    })
+    .join("\n");
+}
+
+async function pdfBuildSend(env, chatId, text, title, replyTo) {
+  let body = String(text).trim();
+  if (!body) throw new Error("لا يوجد نص");
+  if (body.length > PDF_STORE_CHARS) throw new Error(`النص طويل جداً (الحد ${PDF_STORE_CHARS} حرف)`);
+
+  const m = body.match(/^#\s+(.+)\n?/);
+  if (!title && m) {
+    title = m[1].trim();
+    body = body.slice(m[0].length);
+  }
+  title = title || (isArabicText(body) ? "مستند" : "Document");
+
+  const html = coursHtml(
+    title,
+    coursMd(pdfFormat(body)),
+    new Date().toISOString().slice(0, 10),
+    isArabicText(body) ? "rtl" : "ltr"
+  );
+  const pdf = await Promise.race([
+    coursPdf(env, html),
+    new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF")), 30000)),
+  ]);
+  const name = slugOf(title).replace(/^-+|-+$/g, "") || "document";
+  await sendPdf(env, chatId, pdf, `${name}.pdf`, `📄 ${trunc(title, 200)}`, replyTo);
+}
+
+// /pdf : رداً على نص/ملف = تحويل مباشر، وإلا يبدأ وضع الجمع
+async function doPdf(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const uid = msg.from?.id;
+  if (!uid) return;
+
+  if (/^(cancel|stop|إلغاء|الغاء)$/i.test(args.trim())) {
+    await pdfClear(env, chatId, uid);
+    return void (await reply("🛑 أُلغي وضع الجمع."));
+  }
+
+  const title = trunc(args.trim(), 100);
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  const rtText = rt?.text || rt?.caption || "";
+
+  if (f || rtText) {
+    try {
+      const text = f ? await pdfFileText(env, f) : rtText;
+      const base = f?.name?.replace(/\.[a-z0-9]+$/i, "") || "";
+      await pdfBuildSend(env, chatId, text, title || base, msg.message_id);
+    } catch (e) {
+      await reply(`❌ خطأ: ${trunc(e.message, 300)}`);
+    }
+    return;
+  }
+
+  await pdfClear(env, chatId, uid);
+  await env.CASES.put(pdfKey(chatId, uid), JSON.stringify({ title }), { expirationTtl: PDF_TTL });
+  await reply(
+    "📄 وضع الجمع مفعّل.\nأرسل النصوص (أو ملفات txt / docx)، وسأضع 👍 على كل رسالة أستلمها.\n" +
+      "عند الانتهاء اكتب /done\nللإلغاء: /pdf cancel\n\n" +
+      "💡 التنسيق: # للعنوان، ## لعنوان فرعي، - للنقاط، **نص** للعريض."
+  );
+}
+
+// ترجع true إن حُفظت الرسالة ضمن جلسة /pdf
+async function pdfCapture(env, msg) {
+  const uid = msg.from?.id;
+  if (!uid || !(await env.CASES.get(pdfKey(msg.chat.id, uid)))) return false;
+
+  let text = msg.text || "";
+  if (msg.document) {
+    try {
+      text = await pdfFileText(env, fileOf(msg));
+    } catch (e) {
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id,
+        text: `⚠️ ${trunc(e.message, 200)}`,
+        reply_parameters: { message_id: msg.message_id },
+      });
+      return true;
+    }
+  }
+  if (!text.trim()) return false;
+
+  await pdfInit(env);
+  await env.DB.prepare("INSERT OR REPLACE INTO pdf_parts (chat_id, uid, msg_id, text) VALUES (?, ?, ?, ?)")
+    .bind(msg.chat.id, uid, msg.message_id, text.slice(0, PDF_STORE_CHARS))
+    .run();
+  await tg(env, "setMessageReaction", {
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+    reaction: [{ type: "emoji", emoji: "👍" }],
+  }).catch(() => {});
+  return true;
+}
+
+async function doPdfDone(env, msg, reply) {
+  const chatId = msg.chat.id;
+  const uid = msg.from.id;
+  const sess = JSON.parse((await env.CASES.get(pdfKey(chatId, uid))) || "{}");
+  await pdfInit(env);
+  const r = await env.DB.prepare("SELECT text FROM pdf_parts WHERE chat_id = ? AND uid = ? ORDER BY msg_id")
+    .bind(chatId, uid)
+    .all();
+  const parts = (r.results || []).map((x) => x.text);
+  if (!parts.length) return void (await reply("⚠️ لم يصلني أي نص بعد. أرسل النص ثم /done"));
+
+  const wait = await reply("📄 جاري إنشاء الـ PDF...");
+  const waitId = wait.result?.message_id;
+  try {
+    await pdfBuildSend(env, chatId, parts.join("\n"), sess.title, msg.message_id);
+    await pdfClear(env, chatId, uid);
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}\nنصوصك محفوظة، اكتب /done للمحاولة من جديد.`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
 // ================== /start و /help ==================
 const START_TEXT =
   "👋 أهلاً! أنا بوت مساعد دراسة الطب.\n\n" +
@@ -7797,6 +7962,7 @@ const START_TEXT =
   "/addlesson اسم ← ابدأ رفع صور درس، ثم /done عند الانتهاء\n" +
   "/lessons ← استعراض الدروس، و/dellesson اسم ← حذف درس\n\n" +
   "🧰 أدوات أخرى\n" +
+  "/pdf عنوان ← أرسل نصوصك ثم /done لتحويلها إلى PDF بدون AI (أو رد على نص/ملف)\n" +
   "/browse رابط ← فتح صفحة ويب وتلخيصها\n" +
   "/song اسم الأغنية ← إرسال أغنية\n" +
   "/agent مهمة ← وكيل عام يبحث ويحسب ويصنع ملفات\n\n" +
@@ -7828,6 +7994,11 @@ async function handle(env, msg) {
   const isPrivate = msg.chat.type === "private";
 
   if (!raw.startsWith("/")) {
+    // استقبال نصوص جلسة /pdf
+    if (msg.from?.id && (raw || msg.document)) {
+      try { if (await pdfCapture(env, msg)) return; } catch (e) { console.log("pdfCapture:", e.message); }
+    }
+
     // استقبال ملفات جلسة /merge
     if (msg.from?.id && (msg.document || (Array.isArray(msg.photo) && msg.photo.length))) {
       try { if (await mergeCapture(env, msg)) return; } catch {}
@@ -8004,7 +8175,13 @@ async function handle(env, msg) {
   if (cmd === "/diag") return void (await endPatient(env, msg, args, reply));
   if (cmd === "/song") return void (await doSong(env, msg, args, reply));
   if (cmd === "/addlesson") return void (await doAddLesson(env, msg, args, reply));
-  if (cmd === "/done") return void (await doDoneLesson(env, msg, reply));
+  if (cmd === "/pdf") return void (await doPdf(env, msg, args, reply));
+  if (cmd === "/done") {
+    if (msg.from?.id && (await env.CASES.get(pdfKey(chatId, msg.from.id)))) {
+      return void (await doPdfDone(env, msg, reply));
+    }
+    return void (await doDoneLesson(env, msg, reply));
+  }
   if (cmd === "/lessons" || cmd === "/lesson") return void (await doLessons(env, msg, args, reply));
   if (cmd === "/dellesson") return void (await doDelLesson(env, msg, args, reply));
   if (cmd === "/cours" || cmd === "/lecon") return void (await doCours(env, msg, args, reply));
