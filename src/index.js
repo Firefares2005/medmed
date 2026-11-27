@@ -5346,9 +5346,16 @@ async function doNotes(env, msg, args, reply) {
 const TABLE_CHUNK = 5500;
 const TABLE_MAX_PARTS = 8;
 
+const TABLE_AR_SECTIONS =
+  "التعريف | الوبائيات وعوامل الخطر | الفيزيولوجيا المرضية | الأعراض السريرية | الفحوصات والتشخيص | العلاج | المضاعفات والإنذار | الوقاية";
+
 function tablePrompt(chunk, idx, total, lang) {
+  const langLine =
+    lang === "ar"
+      ? `OUTPUT LANGUAGE (MANDATORY, overrides everything else): the document may be in French, but you MUST write EVERY text value (title, section names, "topic", "details", "key") in simple Arabic. Translate the content; never copy French sentences. Keep the French medical term in parentheses ONLY the first time a key term appears, e.g. "التهاب الرئة (pneumonie)". Numbers, units and standard abbreviations (CRP, VEMS, TA, ECG...) stay unchanged. Use these Arabic section names whenever they fit (so parts of the lesson can be merged): ${TABLE_AR_SECTIONS}.`
+      : langRule(lang);
   return `You are an expert medical teacher building a SUMMARY TABLE of a lesson for revision. This is part ${idx} of ${total} of the DOCUMENT.
-${langRule(lang)}
+${langLine}
 
 GOAL: turn this part into table rows that cover EVERYTHING important, so the student can revise the whole lesson from the table alone.
 
@@ -5400,7 +5407,19 @@ function tableHtml(title, sections, rtl, o) {
   const total = sections.reduce((n, s) => n + s.rows.length, 0);
   const dirOf = (s) =>
     (String(s).match(/[\u0600-\u06ff]/g) || []).length > (String(s).match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr";
-  const cell = (s) => `<span dir="${dirOf(s)}">${escHtml(s).replace(/ ; /g, "<br>• ").replace(/^/, s.includes(" ; ") ? "• " : "")}</span>`;
+  // يلفّ المقاطع اللاتينية بـ bdi حتى لا تقلب الأقواس والترتيب داخل الجمل العربية
+  const bidi = (s) =>
+    rtl
+      ? String(s)
+          .split(/([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'’%.,\-\/ ]*[A-Za-zÀ-ÿ0-9%]|[A-Za-zÀ-ÿ0-9])/)
+          .map((p, i) => (i % 2 ? `<bdi dir="ltr">${escHtml(p)}</bdi>` : escHtml(p)))
+          .join("")
+      : escHtml(s);
+  const cell = (s) => {
+    const parts = String(s).split(/\s*[;؛]\s*/).filter(Boolean);
+    const html = parts.length > 1 ? parts.map((p) => `<div class="b">• ${bidi(p)}</div>`).join("") : bidi(s);
+    return `<div dir="${rtl ? "rtl" : "ltr"}">${html}</div>`;
+  };
 
   const body = sections
     .map((sec, si) => {
@@ -5423,7 +5442,8 @@ function tableHtml(title, sections, rtl, o) {
 <link href="https://fonts.googleapis.com/css2?family=${o.font.q}&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:12.5px;line-height:1.6}
+body{margin:0;background:#fff;color:#1f2933;font-family:'${o.font.fam}','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:${rtl ? 13.5 : 12.5}px;line-height:${rtl ? 1.85 : 1.6}}
+.b{margin:3px 0}
 .hero{background:${T.hero};color:${T.heroInk};border-radius:12px;padding:16px 24px;margin-bottom:14px}
 .hero h1{margin:0;font-size:22px;line-height:1.35}
 .hero span{font-size:12px;opacity:.88}
@@ -5511,9 +5531,9 @@ async function doTable(env, msg, args, reply) {
     const run = async (i) => {
       for (let a = 0; a < 2 && !results[i]; a++) {
         try {
-          const out = await askGroq(env, SYSTEM, tablePrompt(parts[i], i + 1, n, lang), 5000, true, 55000, {
+          const out = await askGroq(env, SYSTEM, tablePrompt(parts[i], i + 1, n, lang), lang === "ar" ? 7500 : 5000, true, 55000, {
             temperature: 0.2,
-            effort: "low",
+            effort: lang === "ar" ? "medium" : "low",
           });
           const j = parseJson(out);
           if (Array.isArray(j?.sections) && j.sections.length) results[i] = j;
