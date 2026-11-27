@@ -5034,7 +5034,9 @@ function coursPrompt(chunk, idx, total, prevTitles) {
 - أضف "معلومة امتحانية" أو "فخ شائع" في الأماكن التي يُسأل فيها الطلاب كثيراً.
 - فسّر كل مصطلح فرنسي صعب عند أول ظهور (مثل: Effet de clapet, Ventilation collatérale).
 - لا تستعمل الرموز LaTeX. اكتب النسب كنص (Tiffeneau = VEMS/CVF).
-- لا تضع روابط ولا صوراً.
+- ممنوع منعاً باتاً: الروابط (http, www)، الصور، أسماء المواقع، عبارات مثل "انظر الرابط". اكتب نص الشرح فقط.
+- اجعل كل سطر قصيراً (لا يتجاوز 220 حرفاً) وقسّم الفقرات الطويلة إلى نقاط.
+- لا تبدأ سطراً بجدول ضخم؛ الجدول بحد أقصى 4 أعمدة وخلاياه قصيرة (أقل من 80 حرفاً).
 
 FORMAT صارم (سيُحوَّل إلى PDF):
 - العنوان الرئيسي: سطر يبدأ بـ "## "
@@ -5050,7 +5052,20 @@ ${chunk}`;
 
 // تحويل Markdown البسيط الناتج إلى HTML (مع جداول وRTL تلقائي لكل سطر)
 function coursMd(md) {
-  const inline = (s) => escHtml(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  // حذف الروابط والصور من مخرجات النموذج
+  md = String(md)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|www\.)[^)]*\)/g, "$1")
+    .replace(/(?:https?:\/\/|www\.)\S+/g, "");
+
+  const inline = (s) => {
+    let h = escHtml(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    // عزل المقاطع الفرنسية/اللاتينية داخل النص العربي حتى لا تنقلب الأقواس والترتيب
+    if (/[\u0600-\u06ff]/.test(s)) {
+      h = h.replace(/([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'’%.,\-\/ ]*[A-Za-zÀ-ÿ0-9%])/g, '<bdi dir="ltr">$1</bdi>');
+    }
+    return h;
+  };
   const dirOf = (s) => ((s.match(/[\u0600-\u06ff]/g) || []).length > (s.match(/[A-Za-zÀ-ÿ]/g) || []).length ? "rtl" : "ltr");
   const lines = String(md).replace(/\r/g, "").split("\n");
   const out = [];
@@ -5103,27 +5118,32 @@ function coursHtml(title, body, sub = "Cours expliqué – شرح الدرس ب�
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:34px 40px;background:#fff;color:#1f2933;font-family:'Cairo','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.75}
-.hero{background:#0f566f;color:#fff;border-radius:14px;padding:22px 28px;margin-bottom:22px}
-.hero h1{margin:0;font-size:26px;line-height:1.35}
-.hero span{opacity:.85;font-size:13px}
-h2{font-size:20px;color:#0f566f;background:#eaf4f8;border-inline-start:6px solid #0f566f;border-radius:8px;padding:8px 14px;margin:26px 0 10px;page-break-after:avoid}
-h3{font-size:16.5px;color:#7a3e9d;margin:18px 0 6px;page-break-after:avoid}
-p{margin:6px 0}
+html,body{width:100%;max-width:100%}
+body{margin:0;padding:0;background:#fff;color:#1f2933;font-family:'Cairo','Noto Sans Arabic','Segoe UI',Arial,sans-serif;font-size:14.5px;line-height:1.8;overflow-wrap:anywhere;word-break:break-word;text-align:start}
+.page{width:100%;max-width:100%;padding:0}
+.hero{background:linear-gradient(135deg,#0f566f,#1c7a99);color:#fff;border-radius:14px;padding:20px 26px;margin:0 0 18px;width:100%}
+.hero h1{margin:0 0 4px;font-size:25px;line-height:1.4}
+.hero span{opacity:.85;font-size:12.5px}
+h2{font-size:18.5px;color:#0f566f;background:#eaf4f8;border-inline-start:6px solid #0f566f;border-radius:8px;padding:8px 14px;margin:22px 0 10px;page-break-after:avoid;width:100%}
+h3{font-size:16px;color:#7a3e9d;margin:16px 0 6px;page-break-after:avoid}
+p{margin:6px 0;width:100%;max-width:100%}
+bdi{unicode-bidi:isolate}
 p.fr{background:#f6f8fa;border-inline-start:4px solid #2b6f8a;border-radius:6px;padding:7px 12px}
 p.ar{background:#fbf7ee;border-inline-start:4px solid #b0803a;border-radius:6px;padding:7px 12px}
 p.tip{background:#fff3e0;border:1px dashed #e08e1a;border-radius:8px;padding:8px 12px;font-weight:600}
-ul{margin:6px 0;padding-inline-start:24px}
+ul{margin:6px 0;padding-inline-start:24px;max-width:100%}
 li{margin:3px 0}
-.tw{margin:12px 0;page-break-inside:avoid}
-table{width:100%;border-collapse:collapse;font-size:14px}
+.tw{margin:12px 0;page-break-inside:avoid;max-width:100%;overflow:hidden}
+table{width:100%;max-width:100%;border-collapse:collapse;font-size:13.5px;table-layout:fixed}
 th{background:#0f566f;color:#fff;padding:7px 10px;border:1px solid #0f566f}
-td{padding:6px 10px;border:1px solid #cfd8dc}
+td{padding:6px 10px;border:1px solid #cfd8dc;vertical-align:top}
 tr:nth-child(even) td{background:#f5f9fb}
 b{color:#0b3d4f}
 </style></head><body>
+<div class="page">
 <div class="hero"><h1>${escHtml(title)}</h1><span>${escHtml(sub)}</span></div>
 ${body}
+</div>
 </body></html>`;
 }
 
@@ -5131,14 +5151,20 @@ async function coursPdf(env, html) {
   const browser = await puppeteer.launch(env.BROWSER);
   try {
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
-    await page.evaluate(() => document.fonts.ready).catch(() => {});
-    await new Promise((r) => setTimeout(r, 300));
-    return await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: "12mm", right: "10mm", bottom: "14mm", left: "10mm" },
-    });
+await page.setViewport({ width: 794, height: 1123 }); // عرض A4 بالبكسل
+await page.setContent(html, { waitUntil: "networkidle0", timeout: 9000 }).catch(() => {});
+await page.evaluate(() => document.fonts.ready).catch(() => {});
+await new Promise((r) => setTimeout(r, 300));
+return await page.pdf({
+  format: "A4",
+  printBackground: true,
+  preferCSSPageSize: false,
+  displayHeaderFooter: true,
+  headerTemplate: "<span></span>",
+  footerTemplate:
+    '<div style="width:100%;text-align:center;font-size:8px;color:#888"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+  margin: { top: "14mm", right: "14mm", bottom: "16mm", left: "14mm" },
+});
   } finally {
     await browser.close();
   }
@@ -7820,14 +7846,12 @@ async function pdfBuildSend(env, chatId, text, title, replyTo) {
     title = m[1].trim();
     body = body.slice(m[0].length);
   }
-  title = title || (isArabicText(body) ? "مستند" : "Document");
-
-  const html = coursHtml(
-    title,
-    coursMd(pdfFormat(body)),
-    new Date().toISOString().slice(0, 10),
-    isArabicText(body) ? "rtl" : "ltr"
-  );
+if (!title) {
+  const first = body.split("\n").find((l) => l.trim());
+  title = first ? trunc(first.replace(/^#+\s*/, "").trim(), 80) : (isArabicText(body) ? "مستند" : "Document");
+}
+const rtlDoc = isArabicText(body);
+const html = coursHtml(title, coursMd(pdfFormat(body)), new Date().toISOString().slice(0, 10), rtlDoc ? "rtl" : "ltr");
   const pdf = await Promise.race([
     coursPdf(env, html),
     new Promise((_, rej) => setTimeout(() => rej(new Error("انتهت مهلة إنشاء الـ PDF")), 30000)),
