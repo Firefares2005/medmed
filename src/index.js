@@ -41,6 +41,7 @@ const isOwnerId = (id) => Number(id) === BOT_OWNER_ID;
 const LIMITS = {
   cours: 1,
   quiz: 13,
+  qf: 3,
   explain: 3,
   session: 3,
   ask: 10,
@@ -82,6 +83,7 @@ const BONUS_KEYS = new Set(["ask", "quiz", "explain", "vs", "qbank"]);
 const CMD_KEY = {
   "/cours": "cours", "/lecon": "cours",
   "/quiz": "quiz", "/quiz_cc": "quiz", "/quizcc": "quiz", "/quiz-cc": "quiz",
+  "/qf": "qf", "/quizf": "qf",
   "/explain": "explain", "/session": "session", "/ask": "ask",
   "/sos": "sos", "/schema": "schema", "/ecos": "ecos",
   "/thorax": "thorax", "/telethorax": "thorax",
@@ -99,7 +101,7 @@ const CMD_KEY = {
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
 // (حتى لا تضيع الحصة عندما يخطئ المستخدم في طريقة الاستعمال)
 const CMD_NEEDS = {
-  quiz: "src", cours: "src", explain: "src", session: "src", sos: "src", schema: "src",
+  quiz: "src", qf: "src", cours: "src", explain: "src", session: "src", sos: "src", schema: "src",
   ask: "src+args", vs: "args", browse: "args", song: "args", agent: "args",
   notes: "src",
   table: "src",
@@ -1045,7 +1047,7 @@ function docLang(t) {
 
 
 // ---------- البرومبت ----------
-function quizPrompt(n, diff, angles, avoid, text) {
+function quizPrompt(n, diff, angles, avoid, text, focus = "") {
   return `You are a senior medical-school examiner writing high-quality MCQs (QCM) from ONE source document.
 Generate ${n} DIFFERENT multiple-choice question(s).
 
@@ -1056,7 +1058,7 @@ DIFFICULTY: ${DIFF[diff].rule}
 Use a different angle for each question, in this order:
 ${angles.map((a, i) => `${i + 1}. ${a}`).join("\n")}
 Use a different part of the document for each question. If the document is a poor source for an angle, switch to another angle instead of inventing.
-${avoid.length ? `\nALREADY ASKED (never repeat the same fact or concept):\n- ${avoid.join("\n- ")}\n` : ""}
+${focus ? `\nSTUDENT'S SPECIAL INSTRUCTION (follow it for the topic, focus, style or format of the questions; if it conflicts with the suggested angles above, follow the instruction; but never break the GROUNDING and ONE UNAMBIGUOUS ANSWER rules): ${focus}\n` : ""}${avoid.length ?`\nALREADY ASKED (never repeat the same fact or concept):\n- ${avoid.join("\n- ")}\n` : ""}
 GROUNDING (most important):
 - The correct answer must be explicitly stated in the document. Copy a short VERBATIM excerpt (8 to 40 words, exact wording, same language) into "evidence".
 - Never ask about something the document does not say. Never ask what is "not mentioned", "absent" or "not described". Never make "no information / none" the answer.
@@ -1233,7 +1235,7 @@ async function verifyQuestions(callLLM, questions, text) {
 // ---------- الدالة الرئيسية ----------
 // callLLM(prompt, {temperature, json}) → نص الرد
 // ترجع مصفوفة {question, options[5], correct, explanation, fact}
-async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text }) {
+async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text, focus = "" }) {
   const want = Math.max(1, n);
   const pool = [];
   const seen = [...avoid];
@@ -1242,7 +1244,7 @@ async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text }) 
   for (let attempt = 0; attempt < maxAttempts && pool.length < want; attempt++) {
     const chunk = pickChunk(text);
     const k = want - pool.length + QUALITY.overGenerate;
-    const raw = await callLLM(quizPrompt(k, diff, pickAngles(k), seen.slice(-15), chunk), {
+    const raw = await callLLM(quizPrompt(k, diff, pickAngles(k), seen.slice(-15), chunk, focus), {
       temperature: 0.4,
       json: true,
     });
@@ -4732,10 +4734,17 @@ VARIETY (this case must differ from previous ones):
 - Suggested patient: ${seed.sex}, ${seed.age}; setting: ${seed.setting}; angle: ${seed.angle}. Adapt if incompatible with the DOCUMENT.
 - Choose a condition, form, stage or situation that the DOCUMENT covers and that is NOT in this list of previous main diagnoses: ${avoidDx.length ? avoidDx.join(" | ") : "(none)"}.
 ${avoidFacts.length ? `- Facts already asked, never test them again:\n  - ${avoidFacts.join("\n  - ")}\n` : ""}
-THE CASE ("case"): 500 to 900 characters: age, sex, job or context, history, symptoms, vital signs and exam findings with units, consistent with the DOCUMENT. Do NOT state the diagnosis.
+THE CASE ("case"): 500 to 900 characters: age, sex, job or context, history, symptoms, vital signs and exam findings with units, consistent with the DOCUMENT. Do NOT state the diagnosis or its synonyms.
 "dx": the main diagnosis or entity of the case (3 to 8 words).
 
 THE QUESTIONS: all about THIS case, each testing a different fact, using these angles in order when the DOCUMENT allows it: ${angles.join(" | ")}. Switch angle if the DOCUMENT does not cover one.
+
+LINK BETWEEN THE CASE AND THE QUESTIONS (most important for this task):
+- First decide the questions and the document facts they test, THEN write the case so that it contains every clue needed to answer each question (a finding, value, history item or terrain that points to the answer).
+- Every question must depend on THIS patient's data (age, findings, values, terrain, evolution) and mention a specific element of the case. A question that could be answered without reading the case is forbidden.
+- No filler: every sentence of history, exam or lab must be used by at least one question or be needed to reach the diagnosis. Never add details that no question uses or that point to a different disease.
+- Order the questions as a natural reasoning path on the patient: diagnosis, then investigation, then complication or severity, then treatment.
+- The case must never contradict a correct option or an explanation (values, terrain, signs).
 
 RULES:
 - Each correct answer must be explicitly stated in the DOCUMENT. Copy a short VERBATIM excerpt (8 to 40 words, same language) into "evidence".
@@ -4882,6 +4891,108 @@ async function doQuizCC(env, msg, args, reply) {
         { expirationTtl: 60 * 60 * 24 * 60 }
       );
     } catch {}
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+
+// ================== /qf : أسئلة بتوجيه خاص منك ==================
+async function doQuizFocus(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  const msgText = rt?.text || rt?.caption || "";
+
+  if (!f && !msgText) {
+    return void (await reply(
+      "↩️ رد على ملف أو نص ثم اكتب:\n/qf 5 hard ركز على العلاج\n/qf 3 أسئلة عن التشخيص التفريقي فقط\n(الرقم والمستوى اختياريان، والباقي هو توجيهك. الحد 10 أسئلة)"
+    ));
+  }
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  // الرقم والمستوى في بداية الأمر، وما بعدهما هو التوجيه
+  const toks = args.trim().split(/\s+/).filter(Boolean);
+  let num = 5, diffWord = "";
+  while (toks.length) {
+    const t = toks[0].toLowerCase();
+    if (/^\d{1,2}$/.test(t)) num = parseInt(t, 10);
+    else if (/^(easy|medium|hard|facile|difficile|سهل|متوسط|صعب)$/.test(t)) diffWord = t;
+    else break;
+    toks.shift();
+  }
+  num = Math.min(Math.max(num, 1), 10);
+  const diff = parseDiff(diffWord);
+  const focus = trunc(toks.join(" "), 400);
+
+  const wait = await reply("⏳ جاري تجهيز الأسئلة حسب توجيهك...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    const full = f ? await getPdfFull(env, f) : msgText.slice(0, PDF_STORE_CHARS);
+
+    // نختار من الملف المقاطع المتعلقة بتوجيهك
+    let src = full;
+    if (focus) {
+      const chunks = chunkText(full);
+      let kws = tokensOf(focus);
+      let idx = pickChunks(chunks, kws, 6).idx;
+      if (!idx.length) {
+        try {
+          kws = [...new Set([...kws, ...(await keywordsFor(env, focus, full.slice(0, 500)))])];
+          idx = pickChunks(chunks, kws, 6).idx;
+        } catch {}
+      }
+      if (idx.length) src = idx.map((i) => chunks[i]).join("\n---\n");
+    }
+
+    const key = `qz:${f ? f.file_unique_id : hashStr(msgText)}`;
+    let avoid = [];
+    try {
+      const r = await env.CASES.get(key);
+      if (r) avoid = JSON.parse(r);
+    } catch {}
+
+    const effort = diff === "easy" ? "low" : "medium";
+    const callLLM = (prompt, o = {}) =>
+      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 35000, { temperature: o.temperature ?? 0.4, effort: o.effort ?? effort });
+
+    const quiz = await buildQuiz(callLLM, { n: num, diff, avoid, text: src, focus });
+    if (!quiz.length) throw new Error("لم أستطع توليد أسئلة جيدة بهذا التوجيه، جرّب صياغة أخرى");
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    const asked = [];
+    let sent = 0;
+    for (const q of quiz) {
+      const pr = await tg(env, "sendPoll", {
+        chat_id: chatId,
+        question: trunc(`${DIFF[diff].icon} [${sent + 1}/${quiz.length}] ${q.question}`, 300),
+        options: q.options.map((o) => trunc(o, 100)),
+        type: "quiz",
+        correct_option_id: q.correct,
+        explanation: trunc(q.explanation || "", 200),
+        is_anonymous: false,
+        reply_parameters: { message_id: msg.message_id },
+      });
+      if (pr?.ok) {
+        await pollRegister(env, pr.result.poll.id, chatId, q.correct);
+        sent++;
+        asked.push(trunc(q.fact, 110));
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+
+    if (asked.length) {
+      try {
+        await env.CASES.put(key, JSON.stringify([...avoid, ...asked].slice(-20)), { expirationTtl: 60 * 60 * 24 * 30 });
+      } catch {}
+    }
   } catch (e) {
     const err = `❌ خطأ: ${trunc(e.message, 300)}`;
     if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
@@ -7652,6 +7763,7 @@ const START_TEXT =
   "❓ اختبارات\n" +
   "/quiz ← سؤال متوسط، وكذلك easy أو hard، و/quiz hard 3 ← 3 أسئلة (الحد 5)\n" +
   "/quiz_cc ← حالة سريرية + أسئلة عنها (مثال: /quiz_cc 4 hard)\n" +
+  "/qf 5 hard ركز على العلاج ← أسئلة بتوجيهك الخاص (الحد 10)\n" +
   "/session 10 ← 10 أسئلة تغطي الملف كله (الحد 20)\n" +
   "/qbank ← بنك الأسئلة (كلية ← سنة ← مادة ← درس)، و/qbank كلمة للبحث\n" +
   "/challenge ← تحدي امتحان جماعي برابط (Mini App) بوقت محدد وترتيب للمشاركين\n\n" +
@@ -7853,6 +7965,7 @@ async function handle(env, msg) {
   if (cmd === "/quiz_cc" || cmd === "/quizcc" || cmd === "/quiz-cc") {
     return void (await doQuizCC(env, msg, args, reply));
   }
+  if (cmd === "/qf" || cmd === "/quizf") return void (await doQuizFocus(env, msg, args, reply));
   if (cmd === "/agent") return void (await agentCommand(env, AGENT_DEPS, msg, args, reply));
   if (cmd === "/challenge" || cmd === "/tahadi" || cmd === "/defi") return void (await doChallenge(env, msg, args, reply));
   if (cmd === "/qbank" || cmd === "/qb") return void (await doQbank(env, msg, args, reply));
