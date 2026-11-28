@@ -1048,17 +1048,27 @@ function docLang(t) {
 
 // ---------- البرومبت ----------
 function quizPrompt(n, diff, angles, avoid, text, focus = "") {
-  return `You are a senior medical-school examiner writing high-quality MCQs (QCM) from ONE source document.
+  const focusTop = focus
+    ? `STUDENT'S MAIN INSTRUCTION (ABSOLUTE PRIORITY, it overrides the difficulty style and everything else except GROUNDING): "${focus}"
+Every question MUST be directly and exclusively about this instruction.
+- If it names a topic, ask ONLY about that topic.
+- If it names a type (treatment, diagnosis, mechanism, complications...), EVERY question tests that type.
+- If it names a format (exception/FALSE questions, comparison, clinical case...), use that format for EVERY question.
+- Never drift to other parts of the document. If the document does not contain enough about this instruction, return FEWER questions instead of off-topic ones.
+
+`
+    : "";
+  return `${focusTop}You are a senior medical-school examiner writing high-quality MCQs (QCM) from ONE source document.
 Generate ${n} DIFFERENT multiple-choice question(s).
 
 LANGUAGE (mandatory): the DOCUMENT is written in ${docLang(text)}. Write EVERY question, option, explanation and the "fact" field in ${docLang(text)} ONLY. Never use English unless the document itself is English. Keep medical terms as they appear in the document. Never translate.
 
 DIFFICULTY: ${DIFF[diff].rule}
-
+${focus ? "(Apply this difficulty INSIDE the instruction's scope only.)\n" : `
 Use a different angle for each question, in this order:
 ${angles.map((a, i) => `${i + 1}. ${a}`).join("\n")}
 Use a different part of the document for each question. If the document is a poor source for an angle, switch to another angle instead of inventing.
-${focus ? `\nSTUDENT'S SPECIAL INSTRUCTION (follow it for the topic, focus, style or format of the questions; if it conflicts with the suggested angles above, follow the instruction; but never break the GROUNDING and ONE UNAMBIGUOUS ANSWER rules): ${focus}\n` : ""}${avoid.length ?`\nALREADY ASKED (never repeat the same fact or concept):\n- ${avoid.join("\n- ")}\n` : ""}
+`}${avoid.length ? `\nALREADY ASKED (never repeat the same fact or concept):\n- ${avoid.join("\n- ")}\n` : ""}
 GROUNDING (most important):
 - The correct answer must be explicitly stated in the document. Copy a short VERBATIM excerpt (8 to 40 words, exact wording, same language) into "evidence".
 - Never ask about something the document does not say. Never ask what is "not mentioned", "absent" or "not described". Never make "no information / none" the answer.
@@ -1080,8 +1090,8 @@ STYLE:
 SELF-CHECK for each question before answering: (1) can I point to the evidence in the document? (2) is any wrong option also true? If so, rewrite the question.
 
 Reply ONLY with a JSON object of this form:
-{"questions":[{"fact":"3 to 8 words naming the fact tested","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
-("correct" is the index 0 to 4 of the right option.)
+{"questions":[{"fact":"3 to 8 words naming the fact tested","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"...","focus_ok":true}]}
+("correct" is the index 0 to 4 of the right option. "focus_ok" is true only if the question is exactly on the student's main instruction; always true when there is no instruction.)
 
 DOCUMENT:
 ${text}`;
@@ -1190,7 +1200,11 @@ function sanitizeQuestions(raw, text, avoid = []) {
       let explanation = String(q.explanation || "").trim();
       if (explanation.length > 200) explanation = explanation.slice(0, 197) + "...";
 
-      out.push({ question, options, correct, explanation, fact, evidence: String(q.evidence).trim() });
+      out.push({
+        question, options, correct, explanation, fact,
+        evidence: String(q.evidence).trim(),
+        focus_ok: q.focus_ok !== false && q.focus_ok !== "false",
+      });
     } catch { /* تجاهل السؤال المعيب */ }
   }
   return out;
@@ -1240,15 +1254,17 @@ async function buildQuiz(callLLM, { n = 1, diff = "medium", avoid = [], text, fo
   const pool = [];
   const seen = [...avoid];
 
-  const maxAttempts = diff === "hard" ? 1 : 2;
+  const maxAttempts = focus ? 2 : diff === "hard" ? 1 : 2;
   for (let attempt = 0; attempt < maxAttempts && pool.length < want; attempt++) {
-    const chunk = pickChunk(text);
+    // مع التوجيه: نستعمل المقاطع المختارة حسب التعليمة كما هي بدون اقتطاع عشوائي
+    const chunk = focus ? text.slice(0, QUALITY.maxChars) : pickChunk(text);
     const k = want - pool.length + QUALITY.overGenerate;
-    const raw = await callLLM(quizPrompt(k, diff, pickAngles(k), seen.slice(-15), chunk, focus), {
-      temperature: 0.4,
-      json: true,
-    });
+    const raw = await callLLM(
+      quizPrompt(k, diff, focus ? [] : pickAngles(k), seen.slice(-15), chunk, focus),
+      { temperature: focus ? 0.25 : 0.4, json: true }
+    );
     let qs = sanitizeQuestions(safeJSON(raw)?.questions, chunk, seen);
+    if (focus) qs = qs.filter((q) => q.focus_ok);
     if (QUALITY.verify) qs = await verifyQuestions(callLLM, qs, chunk);
     for (const q of qs) {
       if (pool.length >= want) break;
