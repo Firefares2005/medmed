@@ -8185,16 +8185,27 @@ function mmClean(maps) {
   if (!Array.isArray(maps)) return [];
   const id = (v) => String(v ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 12);
   const num = (v) => Math.max(-100000, Math.min(100000, Math.round(Number(v) || 0)));
+  let imgs = 0; // حد إجمالي للصور في كل الخرائط (حماية حد التخزين)
   return maps.slice(0, MM_MAX_MAPS).map((m) => {
     const nodes = (Array.isArray(m?.nodes) ? m.nodes : [])
       .slice(0, MM_MAX_NODES)
-      .map((n) => ({
-        id: id(n?.id), x: num(n?.x), y: num(n?.y),
-        t: trunc(n?.t, 300) || "عقدة",
-        c: Math.max(0, Math.min(9, Math.round(Number(n?.c) || 0))),
-        s: Math.max(0, Math.min(5, Math.round(Number(n?.s) || 0))),
-        f: Math.max(0, Math.min(2, Math.round(Number(n?.f) || 0))),
-      }))
+      .map((n) => {
+        const o = {
+          id: id(n?.id), x: num(n?.x), y: num(n?.y),
+          t: trunc(n?.t, 300) || "عقدة",
+          c: Math.max(0, Math.min(9, Math.round(Number(n?.c) || 0))),
+          s: Math.max(0, Math.min(5, Math.round(Number(n?.s) || 0))),
+          f: Math.max(0, Math.min(2, Math.round(Number(n?.f) || 0))),
+        };
+        const im = typeof n?.im === "string" ? n.im : "";
+        if (im && imgs < 60 && im.length <= 110000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(im)) {
+          imgs++;
+          o.im = im;
+          o.iw = Math.max(20, Math.min(600, Math.round(Number(n?.iw) || 190)));
+          o.ih = Math.max(20, Math.min(600, Math.round(Number(n?.ih) || 120)));
+        }
+        return o;
+      })
       .filter((n) => n.id);
     const ok = new Set(nodes.map((n) => n.id));
     const edges = (Array.isArray(m?.edges) ? m.edges : [])
