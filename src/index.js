@@ -1206,6 +1206,7 @@ function sanitizeQuestions(raw, text, avoid = []) {
       out.push({
         question, options, correct, explanation, fact,
         evidence: String(q.evidence).trim(),
+        clue: String(q.clue || "").trim(),
         focus_ok: q.focus_ok !== false && q.focus_ok !== "false",
       });
     } catch { /* تجاهل السؤال المعيب */ }
@@ -7814,37 +7815,70 @@ async function mergeRun(env, chatId, uid, files, args, replyTo) {
 const BC_TTL = 60 * 60 * 24 * 3;
 
 function bcPrompt(n, diff, text) {
-  return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE HUGE, detailed clinical case (cas clinique), then ${n} multiple-choice questions that all refer to this SAME case, in a natural reasoning order.
+  const L = docLang(text);
+  return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE HUGE, well-organized clinical case (cas clinique), then ${n} multiple-choice questions on this SAME case, in the order of the case.
 
-LANGUAGE (mandatory): the DOCUMENT is written in ${docLang(text)}. Write the case, questions, options and explanations in ${docLang(text)} ONLY. Never translate.
+LANGUAGE (mandatory): the DOCUMENT is written in ${L}. Write the case, section headings, questions, options and explanations in ${L} ONLY. Never translate.
 
 DIFFICULTY: ${CC_DIFF[diff]}
 
-SCOPE: stay strictly inside the DOCUMENT. Every fact tested must come from it. Never add facts, doses or thresholds that are not in it.
+SCOPE: stay strictly inside the DOCUMENT. Every fact tested must come from it, and the order of the questions must follow the order of the lesson (definition/diagnosis, mechanism, investigations, treatment, complications, special terrain, prognosis/prevention, as the DOCUMENT covers them). Never add facts, doses or thresholds that are not in it.
 
-THE CASE ("case"): 1800 to 3200 characters, written as a real patient file that evolves in phases: (1) presentation: age, sex, job, history, symptoms, vital signs, exam; (2) first investigations with values and units; (3) imaging or other tests; (4) treatment started and evolution; (5) a complication, a change or a decision point. Consistent values everywhere. Do NOT state the diagnosis or its synonyms. Cover as many parts of the DOCUMENT as possible (diagnosis, mechanism, investigations, treatment, complications, special terrain).
+PLAN (do it in this order):
+1. Choose the ${n} facts to test, each from a DIFFERENT part of the DOCUMENT.
+2. For each fact, decide the raw clinical DATA a student needs to reach the answer using the lesson (a symptom, an exam finding, a lab value with unit, an imaging description, a history item, a terrain, an evolution detail).
+3. Write the case so that it CONTAINS all those data, then write the questions.
+
+THE CASE ("case"): 1800 to 3200 characters, plain text, organized in sections. Each section heading is on its own line, in CAPITALS, in ${L}, followed by a short paragraph (no bullets, no Markdown). Use these sections when relevant:
+MOTIF ET CONTEXTE / HISTOIRE DE LA MALADIE / ANTÉCÉDENTS ET TERRAIN / EXAMEN CLINIQUE / BILAN BIOLOGIQUE / IMAGERIE ET EXAMENS / PRISE EN CHARGE INITIALE / ÉVOLUTION / ÉVÉNEMENT NOUVEAU
+(translate the headings into ${L} if the DOCUMENT is not French). Values must be realistic, coherent and with units everywhere.
 "dx": the main diagnosis (3 to 8 words).
 
-THE QUESTIONS: ${n} questions, each testing a DIFFERENT fact, ordered like the case: diagnosis, mechanism, investigation and expected finding, severity, treatment, monitoring, complication, special terrain, prognosis or prevention (use what the DOCUMENT covers).
-- Decide the questions first, then write the case so it contains every clue needed for each question.
-- Every question must depend on THIS patient's data and mention a specific element of the case. A question answerable without reading the case is forbidden.
-- Questions must never reveal the answer of another question.
+NO LEAKAGE (critical):
+- The case gives RAW DATA ONLY, never conclusions. Write "SpO2 86 % en air ambiant", never "hypoxémie sévère"; write the description of an image, never its name or interpretation.
+- NEVER write in the case the diagnosis, its synonyms, the name of a mechanism, a classification/stage, or the exam/treatment/complication that is the correct answer of any question.
+- A student must NOT be able to find any correct option written in the case. It must be deduced by applying the lesson to the patient's data.
+- A question must never contain, nor hint at, the answer of another question.
+
+LINK BETWEEN CASE AND QUESTIONS:
+- Every question refers to a specific element of THIS patient (age, finding, value, terrain, evolution) and is impossible to answer without reading the case.
+- "clue": copy VERBATIM from the case ONE sentence (6 to 30 words) that contains the key data needed to answer this question. Exact wording, same language.
+- Every sentence of the case must be useful: used by a question or needed to reach the diagnosis. No filler.
 - The case must never contradict a correct option or an explanation.
 
-RULES:
+QUESTION RULES:
 - Each correct answer must be explicitly stated in the DOCUMENT. Copy a short VERBATIM excerpt (8 to 40 words, same language) into "evidence".
-- Exactly 5 options, exactly 1 correct, the 4 others definitely wrong because of one precise detail. Similar length; the correct option must not systematically be the longest.
+- Exactly 5 options, exactly 1 correct, the 4 others definitely wrong because of one precise detail; each wrong option is the right answer for a neighbouring disease, stage or situation of the same chapter. Similar length; the correct option must not systematically be the longest.
 - If the DOCUMENT gives a list, never use one item as correct while other items of that list appear as wrong options.
 - No "all of the above", "none of the above", "A and B". Never mention "the text", "the document", "the course".
 - No superlatives (most common, main) unless the DOCUMENT states that ranking.
-- question: max 260 characters. Each option: max 90 characters. explanation: max 180 characters.
+- question: max 260 characters. Each option: max 90 characters. explanation: max 180 characters, states the rule from the lesson.
+
+SELF-CHECK before answering: (1) is each clue a sentence copied from the case? (2) does any sentence of the case state a correct option or the diagnosis? If so, rewrite the case. (3) is each answer in the DOCUMENT?
 
 Reply ONLY with JSON:
-{"case":"...","dx":"...","questions":[{"fact":"3 to 8 words","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
+{"case":"...","dx":"...","questions":[{"fact":"3 to 8 words","question":"...","options":["...","...","...","...","..."],"correct":0,"clue":"verbatim sentence from the case","evidence":"verbatim excerpt from the document","explanation":"..."}]}
 ("correct" is the index 0 to 4.)
 
 DOCUMENT:
 ${text}`;
+}
+
+
+// يتأكد أن لكل سؤال دليلاً حقيقياً في الحالة، وأن الجواب غير مكشوف فيها
+function bcCheck(caseText, q) {
+  const cn = norm(caseText);
+  const set = new Set(cn.split(" "));
+  const clue = norm(q.clue);
+  const toks = clue.split(" ").filter((t) => t.length > 2);
+  if (toks.length < 3) return false;
+  const hit = toks.filter((t) => set.has(t)).length;
+  if (hit / toks.length < 0.85) return false;              // الدليل ليس من الحالة
+
+  const ans = norm(q.options[q.correct]);
+  if (ans.length >= 10 && cn.includes(ans)) return false;  // الجواب مكتوب في الحالة
+  if (ans.length >= 6 && norm(q.question).includes(ans)) return false; // السؤال يكشف جوابه
+  return true;
 }
 
 async function bcSend(env, chatId, id, s, i) {
@@ -7897,14 +7931,16 @@ async function doBigCase(env, msg, args, reply) {
     for (let a = 0; a < 2 && qs.length < 4; a++) {
       let j = null;
       try {
-        const raw = await askGroq(env, SYSTEM, bcPrompt(12, diff, text), 8000, true, 55000, { temperature: 0.5, effort });
+        const raw = await askGroq(env, SYSTEM, bcPrompt(12, diff, text), 9000, true, 55000, { temperature: 0.5, effort });
         j = safeJSON(raw);
       } catch {
         continue;
       }
       const c = String(j?.case || "").trim();
       if (c.length < 800) continue;
-      const good = sanitizeQuestions(j?.questions, text, []);
+      const dxName = String(j?.dx || "").trim();
+      if (dxName.length > 3 && norm(c).includes(norm(dxName))) continue; // التشخيص مكشوف: أعد التوليد
+      const good = sanitizeQuestions(j?.questions, text, []).filter((q) => bcCheck(c, q));
       const ok = await verifyQuestions(callLLM, good, `CLINICAL CASE:\n${c}\n\nDOCUMENT:\n${text}`);
       if (ok.length > qs.length) {
         qs = ok;
@@ -7916,7 +7952,7 @@ async function doBigCase(env, msg, args, reply) {
 
     if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
 
-    const parts = splitMessage(`🏥 Cas clinique complexe\n\n${caseText}`);
+    const parts = splitMessage(`🏥 Cas clinique complexe\n\n${caseText}\n\n🔎 اقرأ المعطيات جيداً: كل سؤال مبني على بيانات هذه الحالة وعلى الدرس.`);
     let caseMsg = 0;
     for (let i = 0; i < parts.length; i++) {
       const r = await tg(env, "sendMessage", {
