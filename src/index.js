@@ -64,6 +64,7 @@ const LIMITS = {
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
   tlt: 1,
   merge: 1,
+  bigcase: 1, // حالة ضخمة مرة يومياً
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
 };
 
@@ -96,6 +97,7 @@ const CMD_KEY = {
   "/addlesson": "addlesson",
   "/tlt": "tlt", "/rxt": "tlt",
   "/mergego": "merge", // داخلي: يُستعمل عند ضغط زر «ابدأ» فقط
+  "/bigcase": "bigcase", "/gc": "bigcase",
 };
 
 // متى يُحتسب الاستعمال: src = يحتاج ملفاً/نصاً مردوداً عليه، args = يحتاج نصاً بعد الأمر
@@ -108,6 +110,7 @@ const CMD_NEEDS = {
   stt: "src", asum: "src",
   addlesson: "args",   // لا يُحسب إن نسي كتابة اسم الدرس
   tlt: "src",
+  bigcase: "src",
   // qbank و lessons غير مذكورين = يُحسبان في كل استعمال
 };
 
@@ -2229,6 +2232,7 @@ async function handleCallback(env, cb) {
   if (data.startsWith("tl:")) return void (await tltCallback(env, cb));
   if (data.startsWith("mg:")) return void (await mergeCallback(env, cb));
   if (data.startsWith("ch:")) return void (await chCallback(env, cb));
+  if (data.startsWith("bc:")) return void (await bcCallback(env, cb));
   if (data.startsWith("cm:")) return void (await chManage(env, cb));
   if (data.startsWith("qb:") || data.startsWith("qq:")) return void (await qbCallback(env, cb));
   if (data.startsWith("esx:") || data.startsWith("esk:")) return void (await esCallback(env, cb));
@@ -7806,6 +7810,157 @@ async function mergeRun(env, chatId, uid, files, args, replyTo) {
 }
 
 
+// ================== /bigcase : حالة سريرية ضخمة + أسئلة متتابعة عليها ==================
+const BC_TTL = 60 * 60 * 24 * 3;
+
+function bcPrompt(n, diff, text) {
+  return `You are a senior medical-school examiner. From the DOCUMENT below, write ONE HUGE, detailed clinical case (cas clinique), then ${n} multiple-choice questions that all refer to this SAME case, in a natural reasoning order.
+
+LANGUAGE (mandatory): the DOCUMENT is written in ${docLang(text)}. Write the case, questions, options and explanations in ${docLang(text)} ONLY. Never translate.
+
+DIFFICULTY: ${CC_DIFF[diff]}
+
+SCOPE: stay strictly inside the DOCUMENT. Every fact tested must come from it. Never add facts, doses or thresholds that are not in it.
+
+THE CASE ("case"): 1800 to 3200 characters, written as a real patient file that evolves in phases: (1) presentation: age, sex, job, history, symptoms, vital signs, exam; (2) first investigations with values and units; (3) imaging or other tests; (4) treatment started and evolution; (5) a complication, a change or a decision point. Consistent values everywhere. Do NOT state the diagnosis or its synonyms. Cover as many parts of the DOCUMENT as possible (diagnosis, mechanism, investigations, treatment, complications, special terrain).
+"dx": the main diagnosis (3 to 8 words).
+
+THE QUESTIONS: ${n} questions, each testing a DIFFERENT fact, ordered like the case: diagnosis, mechanism, investigation and expected finding, severity, treatment, monitoring, complication, special terrain, prognosis or prevention (use what the DOCUMENT covers).
+- Decide the questions first, then write the case so it contains every clue needed for each question.
+- Every question must depend on THIS patient's data and mention a specific element of the case. A question answerable without reading the case is forbidden.
+- Questions must never reveal the answer of another question.
+- The case must never contradict a correct option or an explanation.
+
+RULES:
+- Each correct answer must be explicitly stated in the DOCUMENT. Copy a short VERBATIM excerpt (8 to 40 words, same language) into "evidence".
+- Exactly 5 options, exactly 1 correct, the 4 others definitely wrong because of one precise detail. Similar length; the correct option must not systematically be the longest.
+- If the DOCUMENT gives a list, never use one item as correct while other items of that list appear as wrong options.
+- No "all of the above", "none of the above", "A and B". Never mention "the text", "the document", "the course".
+- No superlatives (most common, main) unless the DOCUMENT states that ranking.
+- question: max 260 characters. Each option: max 90 characters. explanation: max 180 characters.
+
+Reply ONLY with JSON:
+{"case":"...","dx":"...","questions":[{"fact":"3 to 8 words","question":"...","options":["...","...","...","...","..."],"correct":0,"evidence":"verbatim excerpt","explanation":"..."}]}
+("correct" is the index 0 to 4.)
+
+DOCUMENT:
+${text}`;
+}
+
+async function bcSend(env, chatId, id, s, i) {
+  const q = s.qs[i];
+  const last = i >= s.qs.length - 1;
+  const pr = await tg(env, "sendPoll", {
+    chat_id: chatId,
+    question: trunc(`🧩 [${i + 1}/${s.qs.length}] ${q.question}`, 300),
+    options: q.options.map((o) => trunc(o, 100)),
+    type: "quiz",
+    correct_option_id: q.correct,
+    explanation: trunc(q.explanation || "", 200),
+    is_anonymous: false,
+    ...(s.caseMsg ? { reply_parameters: { message_id: s.caseMsg } } : {}),
+    ...(last ? {} : { reply_markup: { inline_keyboard: [[{ text: "➡️ السؤال التالي", callback_data: `bc:${id}:${i + 1}` }]] } }),
+  });
+  if (pr?.ok) await pollRegister(env, pr.result.poll.id, chatId, q.correct);
+  if (last) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: `🏁 انتهت الحالة (${s.qs.length} سؤال). اكتب /bigcase على درس آخر غداً.` });
+  }
+  return !!pr?.ok;
+}
+
+async function doBigCase(env, msg, args, reply) {
+  const chatId = msg.chat.id;
+  const rt = msg.reply_to_message;
+  const f = fileOf(rt);
+  if (!f && !(rt?.text || rt?.caption)) {
+    return void (await reply("↩️ رد على ملف الدرس (أو نصه) ثم اكتب:\n/bigcase ← حالة سريرية ضخمة + أسئلة متتابعة عليها\n/bigcase hard ← بمستوى صعب"));
+  }
+  if (f) {
+    const pr = fileProblem(f);
+    if (pr) return void (await reply(pr));
+  }
+
+  const diff = parseDiff(args.toLowerCase());
+  const wait = await reply("🏥 جاري كتابة الحالة الضخمة (قد يستغرق دقيقة)...");
+  const waitId = wait.result?.message_id;
+
+  try {
+    const full = await getSource(env, rt);
+    if (!full) throw new Error("لا يوجد نص");
+    const text = spreadSample(full, 12000);
+    const effort = diff === "easy" ? "low" : "medium";
+    const callLLM = (prompt, o = {}) =>
+      askGroq(env, SYSTEM, prompt, 4500, !!o.json, 35000, { temperature: o.temperature ?? 0.2, effort: o.effort ?? effort });
+
+    let caseText = "";
+    let qs = [];
+    for (let a = 0; a < 2 && qs.length < 4; a++) {
+      let j = null;
+      try {
+        const raw = await askGroq(env, SYSTEM, bcPrompt(12, diff, text), 8000, true, 55000, { temperature: 0.5, effort });
+        j = safeJSON(raw);
+      } catch {
+        continue;
+      }
+      const c = String(j?.case || "").trim();
+      if (c.length < 800) continue;
+      const good = sanitizeQuestions(j?.questions, text, []);
+      const ok = await verifyQuestions(callLLM, good, `CLINICAL CASE:\n${c}\n\nDOCUMENT:\n${text}`);
+      if (ok.length > qs.length) {
+        qs = ok;
+        caseText = c;
+      }
+    }
+    if (qs.length < 3 || !caseText) throw new Error("لم أستطع توليد حالة جيدة من هذا الملف، أعد المحاولة");
+    qs = qs.slice(0, 10).map(shuffleOptions);
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {});
+
+    const parts = splitMessage(`🏥 Cas clinique complexe\n\n${caseText}`);
+    let caseMsg = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const r = await tg(env, "sendMessage", {
+        chat_id: chatId,
+        text: parts[i],
+        ...(i === 0 ? { reply_parameters: { message_id: msg.message_id } } : {}),
+      });
+      if (i === 0) caseMsg = r?.result?.message_id || 0;
+    }
+
+    const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+    const s = { qs, next: 1, caseMsg };
+    await env.CASES.put(`bc:${id}`, JSON.stringify(s), { expirationTtl: BC_TTL });
+    await bcSend(env, chatId, id, s, 0);
+  } catch (e) {
+    const err = `❌ خطأ: ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+async function bcCallback(env, cb) {
+  const [, id, n] = String(cb.data).split(":");
+  const chatId = cb.message.chat.id;
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  const raw = await env.CASES.get(`bc:${id}`);
+  if (!raw) return void (await ack("انتهت صلاحية الحالة", true));
+  const s = JSON.parse(raw);
+  const i = Number(n);
+  if (!Number.isInteger(i) || i !== s.next || i >= s.qs.length) {
+    return void (await ack("هذا السؤال أُرسل بالفعل"));
+  }
+  await ack();
+  s.next = i + 1;
+  await env.CASES.put(`bc:${id}`, JSON.stringify(s), { expirationTtl: BC_TTL });
+  await tg(env, "editMessageReplyMarkup", {
+    chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] },
+  }).catch(() => {});
+  await bcSend(env, chatId, id, s, i);
+}
+
+
 // ================== /pdf : تحويل النص إلى PDF بدون AI ==================
 const PDF_TTL = 60 * 60;
 const pdfKey = (chatId, uid) => `pdfs:${chatId}:${uid}`;
@@ -8207,6 +8362,7 @@ async function handle(env, msg) {
   if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
   if (cmd === "/tlt" || cmd === "/rxt") return void (await doTlt(env, msg, args, reply));
   if (cmd === "/merge" || cmd === "/compare") return void (await doMerge(env, msg, args, reply));
+  if (cmd === "/bigcase" || cmd === "/gc") return void (await doBigCase(env, msg, args, reply));
   if (cmd === "/session") return void (await doSession(env, msg, args, reply));
   if (cmd === "/ask") return void (await doAsk(env, msg, args, reply));
   if (cmd === "/browse") return void (await doBrowse(env, msg, args, reply));
