@@ -8191,7 +8191,9 @@ function mmClean(maps) {
       .map((n) => ({
         id: id(n?.id), x: num(n?.x), y: num(n?.y),
         t: trunc(n?.t, 300) || "عقدة",
-        c: Math.max(0, Math.min(7, Math.round(Number(n?.c) || 0))),
+        c: Math.max(0, Math.min(9, Math.round(Number(n?.c) || 0))),
+        s: Math.max(0, Math.min(5, Math.round(Number(n?.s) || 0))),
+        f: Math.max(0, Math.min(2, Math.round(Number(n?.f) || 0))),
       }))
       .filter((n) => n.id);
     const ok = new Set(nodes.map((n) => n.id));
