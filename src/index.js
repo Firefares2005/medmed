@@ -7,6 +7,7 @@ import { agentCommand, agentCallback } from "./agent.js";
 import CryptoJS from "crypto-js";
 import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.js";
 import { CHALLENGE_HTML } from "./challenge-page.js";
+import { MINDMAP_HTML } from "./mindmap-page.js";
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -64,8 +65,9 @@ const LIMITS = {
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
   tlt: 1,
   merge: 1,
-  bigcase: 1, // حالة ضخمة مرة يومياً
+  bigcase: 2, // حالة ضخمة مرة يومياً
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
+  mind: 5, // توليد/تفريع بالذكاء في محرر الخرائط يومياً (يُحتسب عند النجاح). فتح المحرر بلا حد
 };
 
 // ================== الاشتراك (DzWallet) ==================
@@ -6150,6 +6152,7 @@ const FM_ACTIONS = {
   nx: "/notes text",
   tb: "/table",
   sc: "/schema",
+  mm: "/mind",
   sos: "/sos",
   qe: "/quiz easy",
   qm: "/quiz medium",
@@ -6173,6 +6176,7 @@ const FM_ROWS = [
   [["📝 ملخص نصي", "et"], ["📖 شرح الدرس فر/عر", "co"]],
   [["📋 نقاط الدرس PDF", "nt"], ["📋 نقاط الدرس رسائل", "nx"]],
   [["🗺 خريطة ذهنية", "sc"], ["🆘 مراجعة طوارئ", "sos"]],
+  [["🧠 محرر خريطة ذهنية (تفاعلي)", "mm"]],
   [["📊 جدول ملخص PDF", "tb"], ["📄 PDF بدون AI", "pf"]],
   [["━━ ❓ اختبارات ━━", "noop"]],
   [["🟢 سهل سؤال", "qe"], ["🟡 سؤال متوسط", "qm"], ["🔴 سؤال صعب", "qh"]],
@@ -8159,6 +8163,232 @@ async function doPdfDone(env, msg, reply) {
   }
 }
 
+
+// ================== /mind : محرر خرائط ذهنية (Mini App) ==================
+const MM_MAX_MAPS = 30;
+const MM_MAX_NODES = 400;
+const mmJson = (o, s = 200) =>
+  new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+// يتحقق من الحصة اليومية للذكاء الاصطناعي. consume=true يحتسب الاستعمال بعد النجاح
+async function mmQuota(env, uid, consume) {
+  const limit = LIMITS.mind;
+  if (isOwnerId(uid) || limit == null || (await subUntil(env, uid))) return true;
+  const k = `lim:${uid}:mind:${new Date().toISOString().slice(0, 10)}`;
+  const used = parseInt((await env.CASES.get(k).catch(() => null)) || "0", 10) || 0;
+  if (used >= limit) return false;
+  if (consume) await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 }).catch(() => {});
+  return true;
+}
+
+function mmClean(maps) {
+  if (!Array.isArray(maps)) return [];
+  const id = (v) => String(v ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 12);
+  const num = (v) => Math.max(-100000, Math.min(100000, Math.round(Number(v) || 0)));
+  return maps.slice(0, MM_MAX_MAPS).map((m) => {
+    const nodes = (Array.isArray(m?.nodes) ? m.nodes : [])
+      .slice(0, MM_MAX_NODES)
+      .map((n) => ({
+        id: id(n?.id), x: num(n?.x), y: num(n?.y),
+        t: trunc(n?.t, 300) || "عقدة",
+        c: Math.max(0, Math.min(7, Math.round(Number(n?.c) || 0))),
+      }))
+      .filter((n) => n.id);
+    const ok = new Set(nodes.map((n) => n.id));
+    const edges = (Array.isArray(m?.edges) ? m.edges : [])
+      .slice(0, MM_MAX_NODES * 3)
+      .map((e) => ({ id: id(e?.id), a: id(e?.a), b: id(e?.b) }))
+      .filter((e) => e.id && ok.has(e.a) && ok.has(e.b) && e.a !== e.b);
+    return { id: id(m?.id) || Math.random().toString(36).slice(2, 9), name: trunc(m?.name, 60) || "خريطة", nodes, edges };
+  });
+}
+
+function mmTree(x, d = 0, cnt = { n: 0 }) {
+  const t = trunc(String(x?.t ?? x?.title ?? "").replace(/\s+/g, " "), 80);
+  if (!t) return null;
+  cnt.n++;
+  const kids = [];
+  if (d < 3 && Array.isArray(x.children)) {
+    for (const c of x.children.slice(0, 10)) {
+      if (cnt.n >= 150) break;
+      const k = mmTree(c, d + 1, cnt);
+      if (k) kids.push(k);
+    }
+  }
+  return { t, children: kids };
+}
+
+function mmPrompt(focus, text, lang) {
+  return `Turn the DOCUMENT into a complete, well-organized MIND MAP (a tree) for revision.
+${focus ? `STUDENT'S FOCUS (top priority: cover it in depth and drop unrelated parts): "${focus}"\n` : ""}${langRule(lang)}
+Use ONLY the content of the document. Never invent numbers, doses, criteria or facts.
+STRUCTURE:
+- Root = the lesson/topic title (max 6 words).
+- 5 to 9 main branches in a logical order following the lesson (definition, causes, mechanism, signs, investigations, diagnosis, treatment, complications...), only what the document covers.
+- Each branch has 2 to 6 children; a child may have 1 to 4 leaves (max depth: root > branch > child > leaf).
+- Every node is a SHORT telegraphic phrase (max 60 characters), never a full sentence. Keep the exact numbers and terms of the document.
+- No Markdown, no double quotes inside texts.
+Reply ONLY with JSON: {"title":"...","children":[{"t":"...","children":[{"t":"...","children":[{"t":"..."}]}]}]}
+
+DOCUMENT:
+${text}`;
+}
+
+function mmExpandPrompt(node, path, focus, text, lang) {
+  return `Using ONLY the DOCUMENT, propose 3 to 6 sub-nodes to expand ONE node of a mind map.
+MAP PATH (root to parent): ${path.join(" > ") || "(root)"}
+NODE TO EXPAND: "${node}"
+${focus ? `STUDENT'S REQUEST: "${focus}"\n` : ""}${langRule(lang)}
+Each sub-node: a SHORT telegraphic phrase (max 60 characters), exact terms and numbers from the document, no overlap between them, never invent anything. If the document says nothing about this node, return an empty list.
+Reply ONLY with JSON: {"items":["...","..."]}
+
+DOCUMENT:
+${text}`;
+}
+
+// مصدر الذكاء: النص الملصوق، وإلا الملف المخزّن من /mind
+async function mmSource(env, uid, b, query) {
+  let text = String(b.text || "").trim().slice(0, 60000);
+  if (!text) {
+    try {
+      text = JSON.parse((await env.CASES.get(`mmsrc:${uid}`)) || "null")?.text || "";
+    } catch {}
+  }
+  if (text.length < 50) return "";
+  if (query) {
+    const chunks = chunkText(text);
+    const { idx } = pickChunks(chunks, tokensOf(query), 5);
+    if (idx.length) return idx.map((i) => chunks[i]).join("\n---\n").slice(0, 10000);
+  }
+  return spreadSample(text, 12000);
+}
+
+async function mmApi(req, env) {
+  let b;
+  try {
+    b = await req.json();
+  } catch {
+    return mmJson({ err: "bad" }, 400);
+  }
+  const user = await chVerify(env, b.initData);
+  if (!user) return mmJson({ err: "auth" }, 401);
+  const key = `mm:${user.id}`;
+  const lang = b.lang === "ar" || b.lang === "fr" ? b.lang : "auto";
+
+  if (b.act === "load") {
+    let maps = [], src = null;
+    try { maps = JSON.parse((await env.CASES.get(key)) || "[]"); } catch {}
+    try {
+      const s = JSON.parse((await env.CASES.get(`mmsrc:${user.id}`)) || "null");
+      if (s?.text) src = { name: s.name, len: s.text.length };
+    } catch {}
+    return mmJson({ maps, src });
+  }
+
+  if (b.act === "save") {
+    await env.CASES.put(key, JSON.stringify(mmClean(b.maps)));
+    return mmJson({ ok: 1 });
+  }
+
+  if (b.act === "gen") {
+    const focus = trunc(b.focus, 300);
+    const src = await mmSource(env, user.id, b, focus);
+    if (!src) return mmJson({ err: "nosrc" }, 400);
+    if (!(await mmQuota(env, user.id, false))) return mmJson({ err: "quota" }, 429);
+    try {
+      const out = await askGroq(env, SYSTEM, mmPrompt(focus, src, lang), 4500, true, 45000, { temperature: 0.3, effort: "low" });
+      const tree = mmTree(parseJson(out));
+      if (!tree || !tree.children.length) return mmJson({ err: "ai" }, 500);
+      await mmQuota(env, user.id, true);
+      return mmJson({ tree });
+    } catch {
+      return mmJson({ err: "ai" }, 500);
+    }
+  }
+
+  if (b.act === "expand") {
+    const node = trunc(b.node, 120);
+    if (!node) return mmJson({ err: "bad" }, 400);
+    const src = await mmSource(env, user.id, b, `${node} ${b.focus || ""}`);
+    if (!src) return mmJson({ err: "nosrc" }, 400);
+    if (!(await mmQuota(env, user.id, false))) return mmJson({ err: "quota" }, 429);
+    try {
+      const path = asArr(b.path).slice(-4).map((x) => trunc(x, 80));
+      const out = await askGroq(env, SYSTEM, mmExpandPrompt(node, path, trunc(b.focus, 300), src, lang), 1200, true, 25000, { temperature: 0.3, effort: "low" });
+      const items = asArr(parseJson(out)?.items).map((x) => trunc(x, 80)).slice(0, 8);
+      if (!items.length) return mmJson({ err: "empty" }, 422);
+      await mmQuota(env, user.id, true);
+      return mmJson({ items });
+    } catch {
+      return mmJson({ err: "ai" }, 500);
+    }
+  }
+
+  if (b.act === "export") {
+    const title = trunc(b.name, 60) || "mindmap";
+    const name = slugOf(title).replace(/^-+|-+$/g, "") || "mindmap";
+    try {
+      if (b.fmt === "json") {
+        const m = mmClean([b.map])[0];
+        await sendTextFile(env, user.id, JSON.stringify(m, null, 1), `${name}.json`, `🧠 ${title}`);
+      } else {
+        const m = String(b.png || "").match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+        if (!m || m[1].length > 12000000) return mmJson({ err: "bad" }, 400);
+        const bin = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
+        if (b.fmt === "pdf") {
+          const pdf = await PDFDocument.create();
+          const img = await pdf.embedPng(bin);
+          const page = pdf.addPage([img.width, img.height]);
+          page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+          await sendPdf(env, user.id, await pdf.save(), `${name}.pdf`, `🧠 ${title}`);
+        } else {
+          await sendMedia(env, "sendDocument", "document", user.id, new Blob([bin], { type: "image/png" }), `🧠 ${title}`);
+        }
+      }
+      return mmJson({ ok: 1 });
+    } catch {
+      return mmJson({ err: "send" }, 500);
+    }
+  }
+  return mmJson({ err: "bad" }, 400);
+}
+
+async function doMind(env, msg, args, reply) {
+  if (msg.chat.type !== "private") {
+    return void (await reply(`🧠 محرر الخرائط يعمل في المحادثة الخاصة:\n${await botUrl(env)}?start=mm`));
+  }
+  const rt = msg.reply_to_message;
+  let note = "";
+  if (rt && (fileOf(rt) || rt.text || rt.caption)) {
+    try {
+      const full = await getSource(env, rt);
+      if (full) {
+        const f = fileOf(rt);
+        await env.CASES.put(
+          `mmsrc:${msg.from.id}`,
+          JSON.stringify({ name: trunc(f?.name || "نص", 60), text: full.slice(0, 60000) }),
+          { expirationTtl: 60 * 60 * 24 * 3 }
+        );
+        note = `\n\n📎 المصدر جاهز للذكاء الاصطناعي: ${trunc(f?.name || "النص", 50)}`;
+      }
+    } catch (e) {
+      note = `\n\n⚠️ تعذر قراءة الملف: ${trunc(e.message, 120)}`;
+    }
+  }
+  await tg(env, "sendMessage", {
+    chat_id: msg.chat.id,
+    text:
+      "🧠 محرر الخرائط الذهنية\n\n" +
+      "• ارسم خريطتك بنفسك: عقد، روابط، ألوان، تفرع\n" +
+      "• أو ولّدها بالذكاء من ملف وحدد ما يركز عليه\n" +
+      "• صدّرها PNG أو PDF إلى المحادثة" +
+      (note || "\n\n💡 للتوليد من ملف: رد على الملف بالأمر /mind"),
+    reply_markup: { inline_keyboard: [[{ text: "🧠 افتح المحرر", web_app: { url: `${env.ORIGIN}/mind` } }]] },
+    reply_parameters: { message_id: msg.message_id },
+  });
+}
+
+
 // ================== /start و /help ==================
 const START_TEXT =
   "👋 أهلاً! أنا بوت مساعد دراسة الطب.\n\n" +
@@ -8171,6 +8401,7 @@ const START_TEXT =
   "/cours ← شرح كامل بالفرنسية والعربية في PDF (/cours text للنص)\n" +
   "/notes ← نقاط الدرس كاملاً سطراً سطراً في PDF (/notes text ← رسائل مباشرة)\n" +
   "/schema ← خريطة ذهنية (صورة + PDF)، أضف dark أو ar\n" +
+  "/mind ← محرر خرائط ذهنية تفاعلي (Mini App): ارسم بيدك أو ولّدها بالذكاء من ملف\n" +
   "/table ← جدول ملخص احترافي للدرس كاملاً في PDF\n" +
   "/merge ← اكتبه ثم أرسل ملفين أو أكثر ثم اضغط «ابدأ»: جدول مقارنة + الفاصل + حيلة حفظ + أسئلة فخ\n" +
   "/sos ← خطة مراجعة طوارئ (/sos 90 ← 90 دقيقة)\n" +
@@ -8329,6 +8560,7 @@ async function handle(env, msg) {
     if (cmd === "/start" && /^ch_[a-z0-9]{4,10}$/i.test(args.trim())) {
       return void (await chEntry(env, msg, args.trim().slice(3).toLowerCase()));
     }
+    if (cmd === "/start" && args.trim() === "mm") return void (await doMind(env, msg, "", reply));
     if (cmd === "/start" && msg.from?.id) {
       try {
         await refHandle(env, msg, args);
@@ -8391,6 +8623,7 @@ async function handle(env, msg) {
   if (cmd === "/agent") return void (await agentCommand(env, AGENT_DEPS, msg, args, reply));
   if (cmd === "/challenge" || cmd === "/tahadi" || cmd === "/defi") return void (await doChallenge(env, msg, args, reply));
   if (cmd === "/qbank" || cmd === "/qb") return void (await doQbank(env, msg, args, reply));
+  if (cmd === "/mind" || cmd === "/mindmap") return void (await doMind(env, msg, args, reply));
   if (cmd === "/sos") return void (await doSos(env, msg, args, reply));
   if (cmd === "/vs") return void (await doVs(env, msg, args, reply));
   if (cmd === "/schema") return void (await doSchema(env, msg, args, reply));
@@ -8542,6 +8775,10 @@ export default {
       return new Response(CHALLENGE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/ch") return chApi(req, env0);
+    if (req.method === "GET" && path === "/mind") {
+      return new Response(MINDMAP_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method !== "POST") return new Response("OK");
     if (path === "/dzwallet") return dzWebhook(req, env0);
 
