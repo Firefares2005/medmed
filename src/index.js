@@ -8197,13 +8197,19 @@ function mmClean(maps) {
       .map((n) => {
         const o = {
           id: id(n?.id), x: num(n?.x), y: num(n?.y),
-          t: trunc(n?.t, 300) || "عقدة",
+          t: trunc(n?.t, 2000) || "عقدة",
           c: Math.max(0, Math.min(9, Math.round(Number(n?.c) || 0))),
           s: Math.max(0, Math.min(5, Math.round(Number(n?.s) || 0))),
           f: Math.max(0, Math.min(2, Math.round(Number(n?.f) || 0))),
         };
         const z = scale(n?.z);
         if (z) o.z = z; // حجم العقدة
+        const ls = Math.round(Number(n?.ls)); // نمط القائمة: 1 نقاط، 2 أرقام، 3 شرطات
+        if (ls >= 1 && ls <= 3) o.ls = ls;
+        const al = Math.round(Number(n?.al)); // محاذاة النص: 1 بداية، 2 نهاية
+        if (al >= 1 && al <= 2) o.al = al;
+        const mw = Math.round(Number(n?.mw)); // عرض العقدة: 1 متوسط، 2 عريض
+        if (mw >= 1 && mw <= 2) o.mw = mw;
         const im = typeof n?.im === "string" ? n.im : "";
         if (im && imgs < 60 && im.length <= 110000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(im)) {
           imgs++;
