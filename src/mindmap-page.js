@@ -208,12 +208,12 @@ function renderNodes(){
     if(el.dataset.editing!=='1')setContent(el,n);
     var st=nstyle(n),sh=n.s||0;
     el.className='nd sh'+sh+(S.sel===n.id?' sel':'');
-function geomE(a,b,e){
-  var g=geom(a,b);
-  if(e&&e.sh===1){g.c1x=g.x1;g.c1y=g.y1;g.c2x=g.x1;g.c2y=g.y1;}
-  return g;
-}
-function edgePath(a,b,e){var g=geomE(a,b,e);return 'M'+g.x1+' '+g.y1+' C'+g.c1x+' '+g.c1y+' '+g.c2x+' '+g.c2y+' '+g.x2+' '+g.y2;}
+    el.style.background=st.bg;el.style.color=st.fg;el.style.borderColor=st.bd;el.style.borderRadius=SHAPES[sh]||SHAPES[0];
+    var kz=n.k||1;
+    el.style.fontSize=(15*kz)+'px';
+    el.style.minWidth=(90*kz)+'px';
+    el.style.maxWidth=Math.max(240*kz,n.im?imgDim(n).w+36*kz:0)+'px';
+    place(el,n);
   });
   Object.keys(els).forEach(function(id){if(!keep[id]){els[id].remove();delete els[id];}});
 }
@@ -226,7 +226,16 @@ function geom(a,b){
   var t=dy<0?-1:1;x1=a.x;y1=a.y+t*sa.h/2;x2=b.x;y2=b.y-t*sb.h/2;k=Math.max(30,Math.abs(y2-y1)/2);
   return {x1:x1,y1:y1,x2:x2,y2:y2,c1x:x1,c1y:y1+t*k,c2x:x2,c2y:y2-t*k};
 }
-function edgePath(a,b){var g=geom(a,b);return 'M'+g.x1+' '+g.y1+' C'+g.c1x+' '+g.c1y+' '+g.c2x+' '+g.c2y+' '+g.x2+' '+g.y2;}
+function geomE(a,b,e){
+  var g=geom(a,b);
+  if(e&&e.sh===1){
+    var dx=g.x2-g.x1,dy=g.y2-g.y1;
+    g.c1x=g.x1+dx/3;g.c1y=g.y1+dy/3;
+    g.c2x=g.x1+dx*2/3;g.c2y=g.y1+dy*2/3;
+  }
+  return g;
+}
+function edgePath(a,b,e){var g=geomE(a,b,e);return 'M'+g.x1+' '+g.y1+' C'+g.c1x+' '+g.c1y+' '+g.c2x+' '+g.c2y+' '+g.x2+' '+g.y2;}
 function renderEdges(){
   var m=M(),by={},pal=P();m.nodes.forEach(function(n){by[n.id]=n;});
   var h='<defs>'+pal.map(function(c,i){return '<marker id="ar'+i+'" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" fill="'+c+'"/></marker>';}).join('')+'<marker id="arsel" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0b8fd0"/></marker></defs>';
