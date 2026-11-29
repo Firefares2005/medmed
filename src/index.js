@@ -3857,9 +3857,12 @@ async function qbPollAnswer(env0, pa) {
   if (!user?.id) return m.multi;
 
   // تذكّر أن هذا المستخدم صوّت (يحق له رؤية الجواب)
-  const vk = `qbv:${pa.poll_id}:${user.id}`;
-  if (chosen.length) await env.CASES.put(vk, "1", { expirationTtl: QB_TTL });
-  else await env.CASES.delete(vk).catch(() => {});
+  // نسجّل التصويت فقط إذا كان للسؤال زر «الجواب والشرح»
+  if (m.multi || String(m.exp || "").length > 200) {
+    const vk = `qbv:${pa.poll_id}:${user.id}`;
+    if (chosen.length) await env.CASES.put(vk, "1", { expirationTtl: QB_TTL });
+    else await env.CASES.delete(vk).catch(() => {});
+  }
 
   if (!m.multi) return false; // quiz عادي: الإحصائيات تتولاها onPollAnswer
   if (!chosen.length) return true;
@@ -3987,8 +3990,7 @@ async function qbMenuAction(env, cb, sid, s, act) {
 
   if (act[0] === "g") {
     await ack();
-    s.page = Number(act.slice(1)) || 0;
-    await qbSave(env, sid, s);
+    s.page = Number(act.slice(1)) || 0; // رقم الصفحة داخل الزر، لا حاجة للحفظ
     return void (await qbRender(env, chatId, msgId, sid, s));
   }
 
@@ -7402,7 +7404,7 @@ async function chCallback(env, cb) {
   try {
     if (/^g\d+$/.test(act)) {
       await ack(); s.page = Number(act.slice(1)) || 0;
-      await chSave(env, sid, s); return void (await render());
+      return void (await render()); // رقم الصفحة داخل الزر، لا حاجة للحفظ
     }
     if (act === "b") {
       if (s.step === "wilaya" || s.step === "time") s.wil = null;
@@ -8181,6 +8183,36 @@ async function mmQuota(env, uid, consume) {
   return true;
 }
 
+// ================== حفظ الخرائط في D1 (بدل KV) ==================
+const MM_CHUNK = 400000; // حد الصف في D1 هو 2MB، لذلك نقسّم البيانات
+let mmReady = false;
+async function mmInit(env) {
+  if (mmReady) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS mm_maps (uid INTEGER, part INTEGER, data TEXT, PRIMARY KEY (uid, part))"
+  ).run();
+  mmReady = true;
+}
+
+async function mmRead(env, uid) {
+  await mmInit(env);
+  const r = await env.DB.prepare("SELECT data FROM mm_maps WHERE uid = ? ORDER BY part").bind(uid).all();
+  if (r.results?.length) return r.results.map((x) => x.data).join("");
+  return await env.CASES.get(`mm:${uid}`); // الخرائط القديمة المحفوظة في KV
+}
+
+async function mmWrite(env, uid, text) {
+  await mmInit(env);
+  const q = [env.DB.prepare("DELETE FROM mm_maps WHERE uid = ?").bind(uid)];
+  for (let i = 0, part = 0; i < text.length; i += MM_CHUNK, part++) {
+    q.push(
+      env.DB.prepare("INSERT INTO mm_maps (uid, part, data) VALUES (?, ?, ?)")
+        .bind(uid, part, text.slice(i, i + MM_CHUNK))
+    );
+  }
+  await env.DB.batch(q); // عملية واحدة: إما تنجح كلها أو لا شيء
+}
+
 function mmClean(maps) {
   if (!Array.isArray(maps)) return [];
   const id = (v) => String(v ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 12);
@@ -8310,12 +8342,16 @@ async function mmApi(req, env) {
   }
   const user = await chVerify(env, b.initData);
   if (!user) return mmJson({ err: "auth" }, 401);
-  const key = `mm:${user.id}`;
   const lang = b.lang === "ar" || b.lang === "fr" ? b.lang : "auto";
 
   if (b.act === "load") {
     let maps = [], src = null;
-    try { maps = JSON.parse((await env.CASES.get(key)) || "[]"); } catch {}
+    // فشل القراءة يجب أن يوقف التحميل، حتى لا تُحفظ خريطة فارغة فوق القديمة
+    try {
+      maps = JSON.parse((await mmRead(env, user.id)) || "[]");
+    } catch {
+      return mmJson({ err: "load" }, 500);
+    }
     try {
       const s = JSON.parse((await env.CASES.get(`mmsrc:${user.id}`)) || "null");
       if (s?.text) src = { name: s.name, len: s.text.length };
@@ -8324,7 +8360,7 @@ async function mmApi(req, env) {
   }
 
   if (b.act === "save") {
-    await env.CASES.put(key, JSON.stringify(mmClean(b.maps)));
+    await mmWrite(env, user.id, JSON.stringify(mmClean(b.maps)));
     return mmJson({ ok: 1 });
   }
 
@@ -8805,8 +8841,111 @@ async function channelGate(env, chatId, replyTo) {
   }).catch(() => {});
 }
 
+// ================== تخزين على D1 بنفس واجهة KV ==================
+// كل كتابة تذهب إلى D1. نقرأ من KV القديم فقط إذا لم يوجد المفتاح في D1.
+const D1KV_MAX = 1800000; // حد الصف في D1 هو 2MB، والأكبر منه يبقى في KV
+let d1kvTable = null;
+
+function d1kv(db, old) {
+  const ready = () =>
+    (d1kvTable ||= db
+      .prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v BLOB, m TEXT, exp INTEGER) WITHOUT ROWID")
+      .run()
+      .catch((e) => {
+        d1kvTable = null;
+        throw e;
+      }));
+  const now = () => Math.floor(Date.now() / 1000);
+  const row = async (k) => {
+    await ready();
+    return await db.prepare("SELECT v, m, exp FROM kv WHERE k = ?").bind(k).first();
+  };
+  // v = NULL تعني: محذوف (حتى لا تعود النسخة القديمة من KV)
+  const alive = (r) => r.v !== null && (!r.exp || r.exp > now());
+  const typeOf = (o) => (typeof o === "string" ? o : o?.type) || "text";
+  const decode = (v, type) => {
+    const bytes = typeof v === "string" ? new TextEncoder().encode(v) : new Uint8Array(v);
+    if (type === "arrayBuffer") return bytes.buffer;
+    const text = typeof v === "string" ? v : new TextDecoder().decode(bytes);
+    return type === "json" ? JSON.parse(text) : text;
+  };
+  const upsert = (k, v, m, exp) =>
+    db
+      .prepare(
+        "INSERT INTO kv (k, v, m, exp) VALUES (?, ?, ?, ?) " +
+          "ON CONFLICT(k) DO UPDATE SET v = excluded.v, m = excluded.m, exp = excluded.exp " +
+          "WHERE v IS NOT excluded.v OR m IS NOT excluded.m OR exp IS NOT excluded.exp" // لا كتابة إذا لم يتغير شيء
+      )
+      .bind(k, v, m, exp)
+      .run();
+
+  return {
+    async get(k, opt) {
+      const r = await row(k);
+      if (!r) return await old.get(k, opt);
+      return alive(r) ? decode(r.v, typeOf(opt)) : null;
+    },
+
+    async getWithMetadata(k, opt) {
+      const r = await row(k);
+      if (!r) return await old.getWithMetadata(k, opt);
+      if (!alive(r)) return { value: null, metadata: null };
+      return { value: decode(r.v, typeOf(opt)), metadata: r.m ? JSON.parse(r.m) : null };
+    },
+
+    async put(k, value, opt = {}) {
+      await ready();
+      const v = typeof value === "string" ? value : new Uint8Array(ArrayBuffer.isView(value) ? value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) : value);
+      const size = typeof v === "string" ? (v.length * 3 < D1KV_MAX ? v.length : new TextEncoder().encode(v).length) : v.length;
+      if (size > D1KV_MAX) {
+        await db.prepare("DELETE FROM kv WHERE k = ?").bind(k).run();
+        return await old.put(k, value, opt);
+      }
+      const exp = opt.expiration || (opt.expirationTtl ? now() + opt.expirationTtl : null);
+      await upsert(k, v, opt.metadata ? JSON.stringify(opt.metadata) : null, exp);
+      // تنظيف المنتهية منذ أكثر من 31 يوماً (نادراً)
+      if (Math.random() < 0.002) {
+        await db.prepare("DELETE FROM kv WHERE exp < ?").bind(now() - 31 * 86400).run().catch(() => {});
+      }
+    },
+
+    async delete(k) {
+      await ready();
+      if ((await old.get(k, "stream")) !== null) await upsert(k, null, null, null);
+      else await db.prepare("DELETE FROM kv WHERE k = ?").bind(k).run();
+    },
+
+    async list({ prefix = "", limit = 1000, cursor } = {}) {
+      await ready();
+      const all = new Map();
+      let c;
+      do {
+        const r = await old.list({ prefix, cursor: c });
+        for (const x of r.keys) all.set(x.name, x);
+        c = r.list_complete ? undefined : r.cursor;
+      } while (c);
+      const r = await db
+        .prepare("SELECT k, m, exp, v IS NULL AS gone FROM kv WHERE k >= ? AND k < ?")
+        .bind(prefix, prefix + "\u{10FFFF}")
+        .all();
+      for (const x of r.results || []) {
+        if (x.gone || (x.exp && x.exp <= now())) all.delete(x.k);
+        else all.set(x.k, { name: x.k, ...(x.exp ? { expiration: x.exp } : {}), ...(x.m ? { metadata: JSON.parse(x.m) } : {}) });
+      }
+      const sorted = [...all.values()]
+        .filter((x) => !cursor || x.name > cursor)
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      const keys = sorted.slice(0, limit);
+      const done = sorted.length <= limit;
+      return { keys, list_complete: done, ...(done ? {} : { cursor: keys[keys.length - 1].name }) };
+    },
+  };
+}
+
 export default {
-  async fetch(req, env0, ctx) {
+  async fetch(req, rawEnv, ctx) {
+    // كل env.CASES أصبح يكتب في D1
+    const env0 = { ...rawEnv, CASES: d1kv(rawEnv.DB, rawEnv.CASES) };
     const path = new URL(req.url).pathname;
     if (path === "/dz-return" || path.startsWith("/dz-success/") || path.startsWith("/dz-cancel/")) return dzReturn(req, env0, path);
     if (req.method === "GET" && path.startsWith("/ch/")) {

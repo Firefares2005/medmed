@@ -234,9 +234,16 @@ function api(act,data){
   return fetch('/api/mm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
 }
-function save(){stat('…');clearTimeout(saveT);saveT=setTimeout(doSave,1200);}
-function doSave(){clearTimeout(saveT);saveT=null;api('save',{maps:S.maps}).then(function(){stat('تم الحفظ ✓');}).catch(function(){stat('تعذّر الحفظ ⚠️');});}
+var lastSaved='';
+function save(){stat('…');clearTimeout(saveT);saveT=setTimeout(doSave,10000);}
+function doSave(){
+  clearTimeout(saveT);saveT=null;
+  var now=JSON.stringify(S.maps);
+  if(now===lastSaved){stat('تم الحفظ ✓');return;}
+  api('save',{maps:S.maps}).then(function(){lastSaved=now;stat('تم الحفظ ✓');}).catch(function(){stat('تعذّر الحفظ ⚠️');});
+}
 document.addEventListener('visibilitychange',function(){if(document.hidden&&saveT)doSave();});
+window.addEventListener('pagehide',function(){if(saveT)doSave();});
 
 /* ---------- السجل ---------- */
 function snap(){var m=M();return JSON.stringify({nodes:m.nodes,edges:m.edges});}
@@ -832,9 +839,9 @@ function nodeLines(g,n,w,mkw){
   });
   return out;
 }
-function drawPng(m,imgs){
+function drawPng(m,imgs,max){
   if(!m.nodes.length)return '';
-  var u=UI[S.theme],pal=P(),b=bounds(m),P0=60,W=b.x2-b.x1+2*P0,H=b.y2-b.y1+2*P0,sc=Math.min(2,4096/Math.max(W,H));
+  var u=UI[S.theme],pal=P(),b=bounds(m),P0=60,W=b.x2-b.x1+2*P0,H=b.y2-b.y1+2*P0,sc=Math.min(2,(max||4096)/Math.max(W,H));
   var cv=document.createElement('canvas');cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);
   var g=cv.getContext('2d');g.scale(sc,sc);g.fillStyle=S.bg[S.theme]||u.bg;g.fillRect(0,0,W,H);g.translate(P0-b.x1,P0-b.y1);
   var by={};m.nodes.forEach(function(n){by[n.id]=n;});
@@ -894,7 +901,16 @@ function exportMap(fmt){
   closeModal();toast('⏳ جاري الإرسال إلى المحادثة…');
   if(fmt==='json'){body.map=m;return sendExport(body);}
   var imgs={},pend=m.nodes.filter(function(n){return n.im;}),left=pend.length;
-  function done(){body.png=drawPng(m,imgs);sendExport(body);}
+  /* نبدأ بأعلى دقة، ونصغّر إذا كانت الصورة ثقيلة أو انهار الخادم */
+  var sizes=[4096,3000,2200,1600];
+  function send(i){
+    var last=i===sizes.length-1;
+    body.png=drawPng(m,imgs,sizes[i]);
+    if(!last&&body.png.length>3000000)return send(i+1);
+    api('export',body).then(function(){toast('✅ وصلك الملف في محادثة البوت');})
+      .catch(function(e){if(!last&&!(e&&e.err))return send(i+1);toast(errMsg(e));});
+  }
+  function done(){send(0);}
   if(!left)return done();
   pend.forEach(function(n){
     var im=new Image();
