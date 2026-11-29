@@ -8185,6 +8185,11 @@ function mmClean(maps) {
   if (!Array.isArray(maps)) return [];
   const id = (v) => String(v ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 12);
   const num = (v) => Math.max(-100000, Math.min(100000, Math.round(Number(v) || 0)));
+  const scale = (v) => {
+    const z = Number(v);
+    if (!Number.isFinite(z) || z <= 0 || Math.abs(z - 1) < 0.01) return 0; // 0 = الافتراضي (لا يُحفظ)
+    return Math.max(0.5, Math.min(3, Math.round(z * 100) / 100));
+  };
   let imgs = 0; // حد إجمالي للصور في كل الخرائط (حماية حد التخزين)
   return maps.slice(0, MM_MAX_MAPS).map((m) => {
     const nodes = (Array.isArray(m?.nodes) ? m.nodes : [])
@@ -8197,12 +8202,16 @@ function mmClean(maps) {
           s: Math.max(0, Math.min(5, Math.round(Number(n?.s) || 0))),
           f: Math.max(0, Math.min(2, Math.round(Number(n?.f) || 0))),
         };
+        const z = scale(n?.z);
+        if (z) o.z = z; // حجم العقدة
         const im = typeof n?.im === "string" ? n.im : "";
         if (im && imgs < 60 && im.length <= 110000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(im)) {
           imgs++;
           o.im = im;
           o.iw = Math.max(20, Math.min(600, Math.round(Number(n?.iw) || 190)));
           o.ih = Math.max(20, Math.min(600, Math.round(Number(n?.ih) || 120)));
+          const iz = scale(n?.iz);
+          if (iz) o.iz = iz; // حجم الصورة
         }
         return o;
       })
@@ -8210,7 +8219,17 @@ function mmClean(maps) {
     const ok = new Set(nodes.map((n) => n.id));
     const edges = (Array.isArray(m?.edges) ? m.edges : [])
       .slice(0, MM_MAX_NODES * 3)
-      .map((e) => ({ id: id(e?.id), a: id(e?.a), b: id(e?.b) }))
+      .map((e) => {
+        const o = { id: id(e?.id), a: id(e?.a), b: id(e?.b) };
+        const st = Math.round(Number(e?.st));   // نمط الخط 1..3
+        if (st >= 1 && st <= 3) o.st = st;
+        const sh = Math.round(Number(e?.sh));   // شكل الرابط 1..2
+        if (sh >= 1 && sh <= 2) o.sh = sh;
+        const w = Math.round(Number(e?.w));     // السماكة 0..3 (1 هو الافتراضي)
+        if (Number.isFinite(w) && w !== 1 && w >= 0 && w <= 3) o.w = w;
+        if (e?.ar === 0 || e?.ar === false) o.ar = 0; // بدون سهم
+        return o;
+      })
       .filter((e) => e.id && ok.has(e.a) && ok.has(e.b) && e.a !== e.b);
     return { id: id(m?.id) || Math.random().toString(36).slice(2, 9), name: trunc(m?.name, 60) || "خريطة", nodes, edges };
   });

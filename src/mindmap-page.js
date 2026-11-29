@@ -39,7 +39,10 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tbn.on{background:var(--chip);color:var(--pri)}
 .tbn.del{color:var(--red)}
 @media(max-width:520px){.tbn span{display:none}}
-#pp{position:fixed;z-index:31;display:none;width:262px;max-width:94vw;background:var(--bar);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 8px 24px var(--sh)}
+#pp{position:fixed;z-index:31;display:none;width:262px;max-width:94vw;max-height:64vh;overflow-y:auto;background:var(--bar);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 8px 24px var(--sh)}
+#pp input[type=range]{width:100%;direction:ltr;accent-color:var(--pri);margin:2px 0}
+.shb svg{display:block}
+.rs{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:1px 9px;font:inherit;font-size:11px;font-weight:700;cursor:pointer;margin-inline-start:6px}
 #pp .t{font-size:12px;color:var(--mut);font-weight:700;margin:8px 0 6px}
 #pp .t:first-child{margin-top:0}
 .rw{display:flex;flex-wrap:wrap;gap:8px}
@@ -89,6 +92,25 @@ var UI={
 var SHAPES=['16px','999px','50%','3px','30px 4px 30px 4px','26px 26px 26px 4px'];
 var RAD=[[16,16,16,16],[999,999,999,999],null,[3,3,3,3],[30,4,30,4],[26,26,26,4]];
 var FILLS=['فاتح','ممتلئ','إطار'];
+var EW=[1.5,2.5,4,6];                 /* سماكات الوصلة */
+var PAD=[[10,18],[10,24],[14,30]];    /* حواف العقدة حسب الشكل */
+var DASHN=['متصل','شرطات','نقاط','شرطة ونقطة'];
+function dashOf(st,sw){
+  if(st===1)return [sw*4,sw*2.6];
+  if(st===2)return [0.1,sw*2.4];
+  if(st===3)return [sw*5,sw*2.2,0.1,sw*2.2];
+  return [];
+}
+function nodeZ(n){var z=Number(n.z);return z>0?Math.max(.5,Math.min(3,z)):1;}
+function imgZ(n){var z=Number(n.iz);return z>0?Math.max(.3,Math.min(3,z)):1;}
+function lineSvg(st,sw){
+  var d=dashOf(st,sw).join(' ');
+  return '<svg width="34" height="14" viewBox="0 0 34 14"><path d="M2 7L32 7" fill="none" stroke="currentColor" stroke-width="'+sw+'" stroke-linecap="round"'+(d?' stroke-dasharray="'+d+'"':'')+'/></svg>';
+}
+function shapeSvg(sh){
+  var p=['M2 11C14 11 20 3 32 3','M2 11L32 3','M2 11L17 11L17 3L32 3'][sh];
+  return '<svg width="34" height="14" viewBox="0 0 34 14"><path d="'+p+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
 var IC={
 plus:'<path d="M5 12h14M12 5v14"/>',
 undo:'<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
@@ -111,7 +133,7 @@ pal:'<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circl
 function ic(n){return '<svg class="i" viewBox="0 0 24 24">'+IC[n]+'</svg>';}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
-var S={maps:[],cur:0,sel:null,edge:null,link:false,pp:false,sub:false,hist:[],fut:[],v:{x:0,y:0,k:1},src:null,theme:'light'};
+var S={maps:[],cur:0,sel:null,edge:null,link:false,pp:false,sub:false,eall:false,hist:[],fut:[],v:{x:0,y:0,k:1},src:null,theme:'light'};
 var els={},editing=null,ptrs={},drag=null,pinch=null,lastTap={id:'',t:0},saveT=null;
 function uid(){return Math.random().toString(36).slice(2,9);}
 function M(){return S.maps[S.cur];}
@@ -189,9 +211,12 @@ function updBtns(){$('bun').disabled=!S.hist.length;$('bre').disabled=!S.fut.len
 
 /* ---------- الرسم ---------- */
 function place(el,n){el.style.transform='translate('+n.x+'px,'+n.y+'px) translate(-50%,-50%)';}
-function imgDim(n){var w=Math.min(n.iw||190,190),h=Math.round((n.ih||w)*w/(n.iw||w));return {w:w,h:h};}
+function imgDim(n){
+  var w0=Math.min(n.iw||190,190),h0=Math.round((n.ih||w0)*w0/(n.iw||w0)),z=nodeZ(n)*imgZ(n);
+  return {w:Math.round(w0*z),h:Math.round(h0*z)};
+}
 function setContent(el,n){
-  var k=n.t+'\u0001'+(n.im?n.im.length+n.im.slice(-12):'');
+  var k=n.t+'\u0001'+(n.im?n.im.length+n.im.slice(-12)+'|'+imgDim(n).w:'');
   if(el._k===k)return;el._k=k;el.textContent='';
   if(n.im){var im=document.createElement('img'),d=imgDim(n);im.className='im';im.src=n.im;im.draggable=false;im.setAttribute('contenteditable','false');im.style.width=d.w+'px';im.style.height=d.h+'px';el.appendChild(im);}
   el.appendChild(document.createTextNode(n.t));
@@ -202,9 +227,13 @@ function renderNodes(){
     keep[n.id]=1;var el=els[n.id];
     if(!el){el=document.createElement('div');el.dataset.id=n.id;el.setAttribute('dir','auto');host.appendChild(el);els[n.id]=el;}
     if(el.dataset.editing!=='1')setContent(el,n);
-    var st=nstyle(n),sh=n.s||0;
+    var st=nstyle(n),sh=n.s||0,z=nodeZ(n),p=PAD[sh]||PAD[0],px=Math.round(p[1]*z);
     el.className='nd sh'+sh+(S.sel===n.id?' sel':'');
     el.style.background=st.bg;el.style.color=st.fg;el.style.borderColor=st.bd;el.style.borderRadius=SHAPES[sh]||SHAPES[0];
+    el.style.fontSize=(15*z)+'px';
+    el.style.padding=Math.round(p[0]*z)+'px '+px+'px';
+    el.style.minWidth=Math.round(90*z)+'px';
+    el.style.maxWidth=Math.max(Math.round(240*z),n.im?imgDim(n).w+2*px+4:0)+'px';
     place(el,n);
   });
   Object.keys(els).forEach(function(id){if(!keep[id]){els[id].remove();delete els[id];}});
@@ -213,19 +242,33 @@ function geom(a,b){
   var sa=size(a),sb=size(b),dx=b.x-a.x,dy=b.y-a.y,x1,y1,x2,y2,k;
   if(Math.abs(dx)>(sa.w+sb.w)/2+16){
     var s=dx<0?-1:1;x1=a.x+s*sa.w/2;y1=a.y;x2=b.x-s*sb.w/2;y2=b.y;k=Math.max(40,Math.abs(x2-x1)/2);
-    return {x1:x1,y1:y1,x2:x2,y2:y2,c1x:x1+s*k,c1y:y1,c2x:x2-s*k,c2y:y2};
+    return {h:true,x1:x1,y1:y1,x2:x2,y2:y2,c1x:x1+s*k,c1y:y1,c2x:x2-s*k,c2y:y2};
   }
   var t=dy<0?-1:1;x1=a.x;y1=a.y+t*sa.h/2;x2=b.x;y2=b.y-t*sb.h/2;k=Math.max(30,Math.abs(y2-y1)/2);
-  return {x1:x1,y1:y1,x2:x2,y2:y2,c1x:x1,c1y:y1+t*k,c2x:x2,c2y:y2-t*k};
+  return {h:false,x1:x1,y1:y1,x2:x2,y2:y2,c1x:x1,c1y:y1+t*k,c2x:x2,c2y:y2-t*k};
 }
-function edgePath(a,b){var g=geom(a,b);return 'M'+g.x1+' '+g.y1+' C'+g.c1x+' '+g.c1y+' '+g.c2x+' '+g.c2y+' '+g.x2+' '+g.y2;}
+function edgePath(a,b,e){
+  var g=geom(a,b),sh=(e&&e.sh)||0;
+  if(sh===1)return 'M'+g.x1+' '+g.y1+' L'+g.x2+' '+g.y2;
+  if(sh===2){
+    if(g.h){var mx=(g.x1+g.x2)/2;return 'M'+g.x1+' '+g.y1+' L'+mx+' '+g.y1+' L'+mx+' '+g.y2+' L'+g.x2+' '+g.y2;}
+    var my=(g.y1+g.y2)/2;return 'M'+g.x1+' '+g.y1+' L'+g.x1+' '+my+' L'+g.x2+' '+my+' L'+g.x2+' '+g.y2;
+  }
+  return 'M'+g.x1+' '+g.y1+' C'+g.c1x+' '+g.c1y+' '+g.c2x+' '+g.c2y+' '+g.x2+' '+g.y2;
+}
+function edgeAngle(q,sh){
+  if(sh===1)return Math.atan2(q.y2-q.y1,q.x2-q.x1);
+  if(sh===2)return q.h?(q.x2>=q.x1?0:Math.PI):(q.y2>=q.y1?Math.PI/2:-Math.PI/2);
+  return Math.atan2(q.y2-q.c2y,q.x2-q.c2x);
+}
 function renderEdges(){
   var m=M(),by={},pal=P();m.nodes.forEach(function(n){by[n.id]=n;});
   var h='<defs>'+pal.map(function(c,i){return '<marker id="ar'+i+'" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" fill="'+c+'"/></marker>';}).join('')+'<marker id="arsel" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0b8fd0"/></marker></defs>';
   m.edges.forEach(function(e){
     var a=by[e.a],b=by[e.b];if(!a||!b)return;
-    var p=edgePath(a,b),c=b.c||0,on=S.edge===e.id;
-    h+='<path d="'+p+'" fill="none" stroke="'+(on?'#0b8fd0':pal[c])+'" stroke-width="'+(on?4:2.5)+'" marker-end="url(#'+(on?'arsel':'ar'+c)+')"/>';
+    var p=edgePath(a,b,e),c=b.c||0,on=S.edge===e.id;
+    var sw=EW[e.w==null?1:e.w]||2.5,da=dashOf(e.st||0,sw).join(' ');
+    h+='<path d="'+p+'" fill="none" stroke="'+(on?'#0b8fd0':pal[c])+'" stroke-width="'+(on?sw+1.5:sw)+'" stroke-linecap="round" stroke-linejoin="round"'+(da?' stroke-dasharray="'+da+'"':'')+(e.ar===0?'':' marker-end="url(#'+(on?'arsel':'ar'+c)+')"')+'/>';
     h+='<path data-e="'+e.id+'" class="hit" d="'+p+'" fill="none" stroke="transparent" stroke-width="22" style="pointer-events:stroke;cursor:pointer"/>';
   });
   $('edges').innerHTML=h;
@@ -250,7 +293,8 @@ function fit(){
 
 /* ---------- الشريط العائم + لوحة التنسيق ---------- */
 function tbHtml(){
-  if(S.edge)return '<button class="tbn del" data-a="edel">'+ic('trash')+'<span>حذف الرابط</span></button>';
+  if(S.edge)return '<button class="tbn'+(S.pp?' on':'')+'" data-a="estyle">'+ic('pal')+'<span>تنسيق</span></button>'+
+    '<button class="tbn del" data-a="edel">'+ic('trash')+'<span>حذف الرابط</span></button>';
   var n=S.sel&&node(S.sel);if(!n)return '';
   return '<button class="tbn" data-a="branch">'+ic('plus')+'<span>تفرع</span></button>'+
   '<button class="tbn'+(S.link?' on':'')+'" data-a="link">'+ic('link')+'<span>وصل</span></button>'+
@@ -268,13 +312,33 @@ function ppHtml(n){
   SHAPES.forEach(function(r,i){h+='<button class="shb'+((n.s||0)===i?' on':'')+'" data-sh="'+i+'"><i style="border-radius:'+r+'"></i></button>';});
   h+='</div><div class="t">التعبئة</div><div class="rw">';
   FILLS.forEach(function(x,i){h+='<button class="fb'+((n.f||0)===i?' on':'')+'" data-f="'+i+'">'+x+'</button>';});
-  h+='</div><label class="sb"><input type="checkbox" id="psub"'+(S.sub?' checked':'')+'> تطبيق على كل الفروع</label>';
+  h+='</div>';
+  h+='<div class="t">حجم العقدة <span id="zv">'+Math.round(nodeZ(n)*100)+'%</span><button class="rs" data-zr="1">إعادة</button></div>'+
+     '<input type="range" id="zs" min="0.6" max="2.5" step="0.05" value="'+nodeZ(n)+'">';
+  if(n.im)h+='<div class="t">حجم الصورة <span id="iv">'+Math.round(imgZ(n)*100)+'%</span><button class="rs" data-ir="1">إعادة</button></div>'+
+     '<input type="range" id="is" min="0.3" max="2.5" step="0.05" value="'+imgZ(n)+'">';
+  h+='<label class="sb"><input type="checkbox" id="psub"'+(S.sub?' checked':'')+'> تطبيق على كل الفروع</label>';
+  return h;
+}
+function epHtml(e){
+  var h='<div class="t">نمط الخط</div><div class="rw">';
+  for(var i=0;i<4;i++)h+='<button class="shb'+((e.st||0)===i?' on':'')+'" data-es="'+i+'" title="'+DASHN[i]+'">'+lineSvg(i,2.5)+'</button>';
+  h+='</div><div class="t">شكل الرابط</div><div class="rw">';
+  ['منحني','مستقيم','زاوية'].forEach(function(nm,i){h+='<button class="shb'+((e.sh||0)===i?' on':'')+'" data-esh="'+i+'" title="'+nm+'">'+shapeSvg(i)+'</button>';});
+  h+='</div><div class="t">السماكة</div><div class="rw">';
+  for(var j=0;j<4;j++)h+='<button class="shb'+((e.w==null?1:e.w)===j?' on':'')+'" data-ew="'+j+'">'+lineSvg(0,EW[j])+'</button>';
+  h+='</div><div class="t">السهم</div><div class="rw">'+
+     '<button class="fb'+(e.ar!==0?' on':'')+'" data-ear="1">بسهم</button>'+
+     '<button class="fb'+(e.ar===0?' on':'')+'" data-ear="0">بدون سهم</button></div>'+
+     '<label class="sb"><input type="checkbox" id="peall"'+(S.eall?' checked':'')+'> تطبيق على كل الروابط</label>';
   return h;
 }
 function updTb(){
-  var tb=$('tb'),pp=$('pp'),h=tbHtml(),n=S.sel&&node(S.sel);
+  var tb=$('tb'),pp=$('pp'),h=tbHtml(),n=S.sel&&node(S.sel),ed=S.edge&&edgeById(S.edge);
   tb.innerHTML=h;tb.style.display=(h&&!editing)?'flex':'none';
-  if(S.pp&&n&&!editing){pp.innerHTML=ppHtml(n);pp.style.display='block';}else pp.style.display='none';
+  if(S.pp&&!editing&&ed){pp.innerHTML=epHtml(ed);pp.style.display='block';}
+  else if(S.pp&&n&&!editing){pp.innerHTML=ppHtml(n);pp.style.display='block';}
+  else pp.style.display='none';
   floatTb();
 }
 function floatTb(){
@@ -329,8 +393,8 @@ function addFree(){
 }
 function addEdge(a,b){var m=M();if(a===b||m.edges.some(function(e){return e.a===a&&e.b===b;})){toast('الرابط موجود');return;}pushH();m.edges.push({id:uid(),a:a,b:b});renderEdges();save();}
 function delNode(id){pushH();var m=M();m.nodes=m.nodes.filter(function(n){return n.id!==id;});m.edges=m.edges.filter(function(e){return e.a!==id&&e.b!==id;});S.sel=null;S.link=false;S.pp=false;renderAll();save();}
-function delEdge(id){pushH();var m=M();m.edges=m.edges.filter(function(e){return e.id!==id;});S.edge=null;renderAll();save();}
-function copyNode(id){var n=node(id);pushH();var c={id:uid(),x:n.x+30,y:n.y+30,t:n.t,c:n.c||0,s:n.s||0,f:n.f||0};if(n.im){c.im=n.im;c.iw=n.iw;c.ih=n.ih;}M().nodes.push(c);S.sel=c.id;renderAll();save();}
+function delEdge(id){pushH();var m=M();m.edges=m.edges.filter(function(e){return e.id!==id;});S.edge=null;S.pp=false;renderAll();save();}
+function copyNode(id){var n=node(id);pushH();var c={id:uid(),x:n.x+30,y:n.y+30,t:n.t,c:n.c||0,s:n.s||0,f:n.f||0};if(n.z)c.z=n.z;if(n.im){c.im=n.im;c.iw=n.iw;c.ih=n.ih;if(n.iz)c.iz=n.iz;}M().nodes.push(c);S.sel=c.id;renderAll();save();}
 function descendants(id){
   var m=M(),seen={},q=[id],out=[];seen[id]=1;
   while(q.length){var c=q.shift();m.edges.forEach(function(e){if(e.a===c&&!seen[e.b]){seen[e.b]=1;out.push(e.b);q.push(e.b);}});}
@@ -339,12 +403,19 @@ function descendants(id){
 function applyStyle(key,val){
   var n=S.sel&&node(S.sel);if(!n)return;
   var ids=[n.id].concat(S.sub?descendants(n.id):[]);
-  pushH();ids.forEach(function(i){var x=node(i);if(x)x[key]=val;});
+  pushH();ids.forEach(function(i){var x=node(i);if(x&&(key!=='iz'||x.im))x[key]=val;});
   renderAll();save();
+}
+function applyEdge(key,val){
+  var e=S.edge&&edgeById(S.edge);if(!e)return;
+  pushH();
+  (S.eall?M().edges:[e]).forEach(function(x){x[key]=val;});
+  renderEdges();updTb();save();
 }
 
 $('tb').addEventListener('click',function(e){
   var b=e.target.closest('[data-a]');if(!b)return;var a=b.dataset.a,id=S.sel;
+  if(a==='estyle'){S.pp=!S.pp;updTb();return;}
   if(a==='edel')return delEdge(S.edge);
   if(!id)return;
   if(a==='branch')addChild(id);
@@ -352,7 +423,7 @@ $('tb').addEventListener('click',function(e){
   else if(a==='style'){S.pp=!S.pp;updTb();}
   else if(a==='copy')copyNode(id);
   else if(a==='img')fi.click();
-  else if(a==='imgdel'){var nn=node(id);pushH();delete nn.im;delete nn.iw;delete nn.ih;renderAll();save();}
+  else if(a==='imgdel'){var nn=node(id);pushH();delete nn.im;delete nn.iw;delete nn.ih;delete nn.iz;renderAll();save();}
   else if(a==='edit')startEdit(id);
   else if(a==='del')delNode(id);
 });
@@ -361,9 +432,29 @@ $('pp').addEventListener('click',function(e){
   if(b.dataset.col!==undefined)applyStyle('c',+b.dataset.col);
   else if(b.dataset.sh!==undefined)applyStyle('s',+b.dataset.sh);
   else if(b.dataset.f!==undefined)applyStyle('f',+b.dataset.f);
+  else if(b.dataset.es!==undefined)applyEdge('st',+b.dataset.es);
+  else if(b.dataset.esh!==undefined)applyEdge('sh',+b.dataset.esh);
+  else if(b.dataset.ew!==undefined)applyEdge('w',+b.dataset.ew);
+  else if(b.dataset.ear!==undefined)applyEdge('ar',+b.dataset.ear);
+  else if(b.dataset.zr!==undefined)applyStyle('z',1);
+  else if(b.dataset.ir!==undefined)applyStyle('iz',1);
 });
-$('pp').addEventListener('change',function(e){if(e.target.id==='psub')S.sub=e.target.checked;});
-
+var sliding=false;
+$('pp').addEventListener('input',function(e){
+  var t=e.target;if(t.id!=='zs'&&t.id!=='is')return;
+  var n=S.sel&&node(S.sel);if(!n)return;
+  if(!sliding){pushH();sliding=true;}
+  var v=+t.value,key=t.id==='zs'?'z':'iz';
+  [n.id].concat(S.sub?descendants(n.id):[]).forEach(function(i){var x=node(i);if(x&&(key==='z'||x.im))x[key]=v;});
+  var lb=$(key==='z'?'zv':'iv');if(lb)lb.textContent=Math.round(v*100)+'%';
+  renderNodes();renderEdges();floatTb();
+});
+$('pp').addEventListener('change',function(e){
+  var t=e.target;
+  if(t.id==='psub')S.sub=t.checked;
+  else if(t.id==='peall')S.eall=t.checked;
+  else if(t.id==='zs'||t.id==='is'){sliding=false;save();}
+});
 
 var fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.style.display='none';document.body.appendChild(fi);
 function totalImgs(){var c=0;S.maps.forEach(function(m){m.nodes.forEach(function(x){if(x.im)c++;});});return c;}
@@ -574,20 +665,29 @@ function drawPng(m,imgs){
   var g=cv.getContext('2d');g.scale(sc,sc);g.fillStyle=u.bg;g.fillRect(0,0,W,H);g.translate(P0-b.x1,P0-b.y1);
   var by={};m.nodes.forEach(function(n){by[n.id]=n;});
   m.edges.forEach(function(e){
-    var a=by[e.a],c=by[e.b];if(!a||!c)return;var q=geom(a,c),col=pal[c.c||0];
-    g.beginPath();g.moveTo(q.x1,q.y1);g.bezierCurveTo(q.c1x,q.c1y,q.c2x,q.c2y,q.x2,q.y2);g.strokeStyle=col;g.lineWidth=2.5;g.stroke();
-    var an=Math.atan2(q.y2-q.c2y,q.x2-q.c2x);g.beginPath();g.moveTo(q.x2,q.y2);
-    g.lineTo(q.x2-12*Math.cos(an-.4),q.y2-12*Math.sin(an-.4));g.lineTo(q.x2-12*Math.cos(an+.4),q.y2-12*Math.sin(an+.4));g.closePath();g.fillStyle=col;g.fill();
+    var a=by[e.a],c=by[e.b];if(!a||!c)return;
+    var q=geom(a,c),col=pal[c.c||0],sh=e.sh||0,sw=EW[e.w==null?1:e.w]||2.5;
+    g.beginPath();g.moveTo(q.x1,q.y1);
+    if(sh===1)g.lineTo(q.x2,q.y2);
+    else if(sh===2){
+      if(q.h){var mx=(q.x1+q.x2)/2;g.lineTo(mx,q.y1);g.lineTo(mx,q.y2);g.lineTo(q.x2,q.y2);}
+      else{var my=(q.y1+q.y2)/2;g.lineTo(q.x1,my);g.lineTo(q.x2,my);g.lineTo(q.x2,q.y2);}
+    }else g.bezierCurveTo(q.c1x,q.c1y,q.c2x,q.c2y,q.x2,q.y2);
+    g.strokeStyle=col;g.lineWidth=sw;g.lineCap='round';g.lineJoin='round';g.setLineDash(dashOf(e.st||0,sw));g.stroke();g.setLineDash([]);
+    if(e.ar!==0){
+      var an=edgeAngle(q,sh);g.beginPath();g.moveTo(q.x2,q.y2);
+      g.lineTo(q.x2-12*Math.cos(an-.4),q.y2-12*Math.sin(an-.4));g.lineTo(q.x2-12*Math.cos(an+.4),q.y2-12*Math.sin(an+.4));g.closePath();g.fillStyle=col;g.fill();
+    }
   });
   m.nodes.forEach(function(n){
-    var s=size(n),x=n.x-s.w/2,y=n.y-s.h/2,st=nstyle(n),sh=n.s||0;
+    var s=size(n),x=n.x-s.w/2,y=n.y-s.h/2,st=nstyle(n),sh=n.s||0,z=nodeZ(n),pd=PAD[sh]||PAD[0];
     shapePath(g,x,y,s.w,s.h,sh);g.fillStyle=st.bg;g.fill();g.lineWidth=2;g.strokeStyle=st.bd;g.stroke();
-    g.font='700 15px Cairo,sans-serif';g.fillStyle=st.fg;g.textAlign='center';g.textBaseline='middle';
+    g.font='700 '+(15*z)+'px Cairo,sans-serif';g.fillStyle=st.fg;g.textAlign='center';g.textBaseline='middle';
     g.direction=/[\u0600-\u06ff]/.test(n.t)?'rtl':'ltr';
-    var padH=sh===2?32:sh===1?26:20,ls=wrap(g,n.t,s.w-2*padH),lh=23.25,y0=n.y-(ls.length-1)*lh/2;
+    var padH=Math.round(pd[1]*z)+2,ls=wrap(g,n.t,s.w-2*padH),lh=23.25*z,y0=n.y-(ls.length-1)*lh/2;
     var im=imgs&&imgs[n.id];
     if(im){
-      var dm=imgDim(n),top=y+(sh===2?14:10);
+      var dm=imgDim(n),top=y+Math.round(pd[0]*z)+2;
       g.save();g.beginPath();g.rect(n.x-dm.w/2,top,dm.w,dm.h);g.clip();g.drawImage(im,n.x-dm.w/2,top,dm.w,dm.h);g.restore();
       y0=top+dm.h+6+lh/2;
     }
