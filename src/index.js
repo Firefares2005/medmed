@@ -8196,10 +8196,12 @@ function mmClean(maps) {
           c: Math.max(0, Math.min(9, Math.round(Number(n?.c) || 0))),
           s: Math.max(0, Math.min(5, Math.round(Number(n?.s) || 0))),
           f: Math.max(0, Math.min(2, Math.round(Number(n?.f) || 0))),
+          k: Math.max(0.5, Math.min(3, Math.round((Number(n?.k) || 1) * 10) / 10)),
         };
         const im = typeof n?.im === "string" ? n.im : "";
         if (im && imgs < 60 && im.length <= 110000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(im)) {
           imgs++;
+          o.iz = Math.max(0.3, Math.min(3, Math.round((Number(n?.iz) || 1) * 10) / 10));
           o.im = im;
           o.iw = Math.max(20, Math.min(600, Math.round(Number(n?.iw) || 190)));
           o.ih = Math.max(20, Math.min(600, Math.round(Number(n?.ih) || 120)));
@@ -8210,7 +8212,13 @@ function mmClean(maps) {
     const ok = new Set(nodes.map((n) => n.id));
     const edges = (Array.isArray(m?.edges) ? m.edges : [])
       .slice(0, MM_MAX_NODES * 3)
-      .map((e) => ({ id: id(e?.id), a: id(e?.a), b: id(e?.b) }))
+      .map((e) => ({
+        id: id(e?.id), a: id(e?.a), b: id(e?.b),
+        d: Math.max(0, Math.min(3, Math.round(Number(e?.d) || 0))),
+        w: Math.max(0, Math.min(2, e?.w === undefined ? 1 : Math.round(Number(e.w) || 0))),
+        sh: Number(e?.sh) === 1 ? 1 : 0,
+        ar: Number(e?.ar) === 0 ? 0 : 1,
+      }))
       .filter((e) => e.id && ok.has(e.a) && ok.has(e.b) && e.a !== e.b);
     return { id: id(m?.id) || Math.random().toString(36).slice(2, 9), name: trunc(m?.name, 60) || "خريطة", nodes, edges };
   });
