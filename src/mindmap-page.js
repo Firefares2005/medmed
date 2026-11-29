@@ -114,7 +114,7 @@ var MARK_RE=/^\s*(?:[•◦▪●■➢➤✓·*\-–—]|\d{1,2}[.)])\s+/;
 function isAr(s){return /[\u0600-\u06ff]/.test(s);}
 /* ينظف النص: يحافظ على الأسطر، يحذف الفراغات الزائدة، ويحذف رموز القوائم إن طُلب */
 function cleanText(t,strip){
-  var ls=String(t).replace(/\r/g,'').replace(/\u00a0/g,' ').split('\n').map(function(l){
+  var ls=String(t).replace(/\r\n?/g,'\n').replace(/[\u2028\u2029\u000b\u000c\u0085]/g,'\n').replace(/\u00a0/g,' ').split('\n').map(function(l)
     l=l.replace(/[ \t]+/g,' ').trim();return strip?l.replace(MARK_RE,''):l;
   });
   var out=[];
@@ -577,7 +577,8 @@ function onPaste(e){
   var cd=e.clipboardData||window.clipboardData;
   var t=cd?cd.getData('text'):'';if(!t)return;
   e.preventDefault();
-  t=t.replace(/\r/g,'');
+  var sp=e.currentTarget;
+  t=t.replace(/\r\n?/g,'\n').replace(/[\u2028\u2029\u000b\u000c\u0085]/g,'\n');
   var lines=t.split('\n').filter(function(l){return l.trim();});
   var n=editing&&node(editing);
   if(lines.length>1){
@@ -586,7 +587,13 @@ function onPaste(e){
     t=lines.join('\n');
     if(n&&!n.ls){n.ls=1;toast('تم تحويل النص إلى قائمة نقاط');updTb();}
   }
-  document.execCommand('insertText',false,t);
+  var sel=getSelection(),rg=sel.rangeCount?sel.getRangeAt(0):null;
+  if(!rg||!sp.contains(rg.commonAncestorContainer)){rg=document.createRange();rg.selectNodeContents(sp);rg.collapse(false);}
+  rg.deleteContents();
+  var tn=document.createTextNode(t);
+  rg.insertNode(tn);
+  rg.setStartAfter(tn);rg.collapse(true);
+  sel.removeAllRanges();sel.addRange(rg);
   floatTb();renderEdges();
 }
 function commitEdit(){
