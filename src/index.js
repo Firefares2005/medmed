@@ -8427,6 +8427,40 @@ async function mmApi(req, env) {
   return mmJson({ err: "bad" }, 400);
 }
 
+// استقبال ملف التصدير الجاهز من المحرر وتمريره إلى تلجرام دون أي معالجة
+async function mmFile(req, env) {
+  try {
+    const user = await chVerify(env, decodeURIComponent(req.headers.get("x-init-data") || ""));
+    if (!user) return mmJson({ err: "auth" }, 401);
+    const q = new URL(req.url).searchParams;
+    const fmt = q.get("fmt");
+    const type = { png: "image/png", pdf: "application/pdf", json: "application/json" }[fmt];
+    if (!type) return mmJson({ err: "bad" }, 400);
+    const bytes = await req.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 45e6) return mmJson({ err: "bad" }, 400);
+    const title = trunc(q.get("name"), 60) || "mindmap";
+    const name = slugOf(title).replace(/^-+|-+$/g, "") || "mindmap";
+    const blob = new Blob([bytes], { type });
+    for (let i = 0; ; i++) {
+      const fd = new FormData();
+      fd.append("chat_id", String(user.id));
+      fd.append("document", blob, `${name}.${fmt}`);
+      fd.append("caption", `🧠 ${title}`);
+      const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: fd });
+      const j = await res.json();
+      if (j.ok) return mmJson({ ok: 1 });
+      const wait = j.parameters?.retry_after;
+      if (i < 2 && wait && wait <= 10) {
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        continue;
+      }
+      return mmJson({ err: "send", msg: j.description }, 502);
+    }
+  } catch (e) {
+    return mmJson({ err: "send", msg: trunc(e?.message || e, 150) }, 500);
+  }
+}
+
 async function doMind(env, msg, args, reply) {
   if (msg.chat.type !== "private") {
     return void (await reply(`🧠 محرر الخرائط يعمل في المحادثة الخاصة:\n${await botUrl(env)}?start=mm`));
@@ -8956,6 +8990,7 @@ export default {
       return new Response(MINDMAP_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
+    if (req.method === "POST" && path === "/api/mm-file") return mmFile(req, env0);
     if (req.method !== "POST") return new Response("OK");
     if (path === "/dzwallet") return dzWebhook(req, env0);
 

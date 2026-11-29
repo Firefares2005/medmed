@@ -840,7 +840,7 @@ function nodeLines(g,n,w,mkw){
   return out;
 }
 function drawPng(m,imgs,max){
-  if(!m.nodes.length)return '';
+  if(!m.nodes.length)return null;
   var u=UI[S.theme],pal=P(),b=bounds(m),P0=60,W=b.x2-b.x1+2*P0,H=b.y2-b.y1+2*P0,sc=Math.min(2,(max||4096)/Math.max(W,H));
   var cv=document.createElement('canvas');cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);
   var g=cv.getContext('2d');g.scale(sc,sc);g.fillStyle=S.bg[S.theme]||u.bg;g.fillRect(0,0,W,H);g.translate(P0-b.x1,P0-b.y1);
@@ -891,31 +891,64 @@ function drawPng(m,imgs,max){
       }
     });
   });
-  return cv.toDataURL('image/png');
+  return cv;
 }
-function sendExport(body){
-  api('export',body).then(function(){toast('✅ وصلك الملف في محادثة البوت');}).catch(function(e){toast(errMsg(e));});
+/* PDF بصفحة واحدة تحتوي صورة JPEG: يُبنى على جهازك حتى لا يعالج الخادم شيئاً */
+function makePdf(jpg,w,h){
+  var parts=[],off=[],len=0;
+  function add(x){var s=typeof x==='string';parts.push(x);len+=s?x.length:x.size;}
+  function obj(n,body){off[n]=len;add(n+' 0 obj\n'+body+'\nendobj\n');}
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+w+' '+h+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>');
+  off[4]=len;
+  add('4 0 obj\n<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.size+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  var c='q '+w+' 0 0 '+h+' 0 0 cm /I Do Q';
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream');
+  var x=len,t='xref\n0 6\n0000000000 65535 f \n';
+  for(var i=1;i<6;i++)t+=('000000000'+off[i]).slice(-10)+' 00000 n \n';
+  add(t+'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  return new Blob(parts,{type:'application/pdf'});
 }
+function upload(fmt,name,blob){
+  return fetch('/api/mm-file?fmt='+fmt+'&name='+encodeURIComponent(name),{method:'POST',headers:{'x-init-data':encodeURIComponent(INIT)},body:blob})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
+}
+var exporting=false;
 function exportMap(fmt){
-  commitEdit();var m=M(),body={fmt:fmt,name:m.name};
-  closeModal();toast('⏳ جاري الإرسال إلى المحادثة…');
-  if(fmt==='json'){body.map=m;return sendExport(body);}
-  var imgs={},pend=m.nodes.filter(function(n){return n.im;}),left=pend.length;
-  /* نبدأ بأعلى دقة، ونصغّر إذا كانت الصورة ثقيلة أو انهار الخادم */
-  var sizes=[4096,3000,2200,1600];
-  function send(i){
-    var last=i===sizes.length-1;
-    body.png=drawPng(m,imgs,sizes[i]);
-    if(!last&&body.png.length>3000000)return send(i+1);
-    api('export',body).then(function(){toast('✅ وصلك الملف في محادثة البوت');})
-      .catch(function(e){if(!last&&!(e&&e.err))return send(i+1);toast(errMsg(e));});
+  if(exporting){toast('⏳ انتظر انتهاء الإرسال');return;}
+  commitEdit();var m=M();
+  closeModal();
+  if(!m.nodes.length){toast('الخريطة فارغة');return;}
+  exporting=true;toast('⏳ جاري الإرسال إلى المحادثة…');
+  function ok(){exporting=false;toast('✅ وصلك الملف في محادثة البوت');}
+  function fail(e){
+    exporting=false;
+    if(e&&e.msg)toast('تعذر الإرسال: '+e.msg);else toast(errMsg(e));
   }
-  function done(){send(0);}
-  if(!left)return done();
+  if(fmt==='json')return upload('json',m.name,new Blob([JSON.stringify(m,null,1)],{type:'application/json'})).then(ok,fail);
+  var imgs={},pend=m.nodes.filter(function(n){return n.im;}),left=pend.length;
+  /* إذا لم يستطع الجهاز رسم الصورة أو انقطع الإرسال نعيد المحاولة بدقة أقل */
+  var sizes=[4096,2800,1800];
+  function send(i){
+    function next(e){if(i<sizes.length-1&&!(e&&e.err))send(i+1);else fail(e);}
+    var cv;
+    try{
+      cv=drawPng(m,imgs,sizes[i]);
+      cv.toBlob(function(b){
+        if(!b)return next();
+        var file=fmt==='pdf'?makePdf(b,cv.width,cv.height):b;
+        upload(fmt,m.name,file).then(ok,next);
+      },fmt==='pdf'?'image/jpeg':'image/png',0.92);
+    }catch(e){next();}
+  }
+  if(!left)return send(0);
   pend.forEach(function(n){
     var im=new Image();
-    im.onload=function(){imgs[n.id]=im;if(--left===0)done();};
-    im.onerror=function(){if(--left===0)done();};
+    im.onload=function(){imgs[n.id]=im;if(--left===0)send(0);};
+    im.onerror=function(){if(--left===0)send(0);};
     im.src=n.im;
   });
 }
