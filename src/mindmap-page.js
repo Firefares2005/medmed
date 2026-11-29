@@ -24,6 +24,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 .db.ai{background:linear-gradient(135deg,#7c4dff,#0b8fd0);color:#fff;border-color:transparent}
 .db.red{color:var(--red)}
 .db .lb{display:none}
+#bms .lb,#bbg .lb{display:inline}
 @media(min-width:700px){.db .lb{display:inline}}
 #zl{font-size:12px;min-width:46px;text-align:center;font-weight:700;color:var(--mut)}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
