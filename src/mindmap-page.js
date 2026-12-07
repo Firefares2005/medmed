@@ -235,7 +235,7 @@ $('md').addEventListener('pointerdown',function(e){if(e.target===$('md'))closeMo
 function api(act,data){
   var body=Object.assign({initData:INIT,act:act},data||{});
   return fetch('/api/mm',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+TOK},body:JSON.stringify(body)})
-    .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
+    .then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){}if(!r.ok||!j)throw (j&&j.err?j:{err:'x',msg:'HTTP '+r.status+' '+t.slice(0,120)});return j;});});
 }
 var lastSaved='';
 function save(){stat('…');clearTimeout(saveT);saveT=setTimeout(doSave,10000);}
@@ -1045,6 +1045,6 @@ api('load').then(function(r){
   buildSel();switchMap(0);
   if(!r.maps||!r.maps.length){save();toast('اضغط مرتين على أي عقدة لتعديلها');}
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){renderAll();});
-}).catch(function(e){toast(errMsg(e));});
+}).catch(function(e){toast(e&&e.msg?e.msg:errMsg(e));});
 })();
 </script></body></html>`;
