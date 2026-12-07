@@ -86,11 +86,14 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 <div id="md"><div class="sh" id="mdc"></div></div>
 <script>
 (function(){
-if(!INIT&&!TOK){document.body.innerHTML=if(TG&&!TG.initData)TG=null;var TOK='';try{TOK=localStorage.getItem('tok')||'';}catch(e){}
+var TG=window.Telegram&&window.Telegram.WebApp;
+if(TG&&!TG.initData)TG=null;
+var TOK='';
+try{TOK=localStorage.getItem('tok')||'';}catch(e){}
 if(TG){try{TG.ready();TG.expand();if(TG.disableVerticalSwipes)TG.disableVerticalSwipes();}catch(e){}}
 var INIT=TG?TG.initData:'';
 var $=function(i){return document.getElementById(i);};
-if(!INIT){document.body.innerHTML='<div style="padding:60px 20px;text-align:center;font-weight:700;font-size:16px">🧠 افتح المحرر من داخل البوت:<br>اكتب /mind في المحادثة الخاصة</div>';return;}
+if(!INIT&&!TOK){document.body.innerHTML='<div style="padding:60px 20px;text-align:center;font-weight:700;font-size:16px">🧠 سجّل الدخول من الموقع أو افتح المحرر من داخل البوت</div>';return;}
 
 /* ---------- الألوان والأشكال ---------- */
 var PAL={
