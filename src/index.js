@@ -8,6 +8,7 @@ import CryptoJS from "crypto-js";
 import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.js";
 import { CHALLENGE_HTML } from "./challenge-page.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
+import { SITE_HTML } from "./site-page.js";
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -7251,13 +7252,106 @@ async function chVerify(env, initData) {
   }
 }
 
+
+// ---------- دخول الموقع: توكن + Telegram Login Widget ----------
+async function signToken(env, uid, name) {
+  const exp = Date.now() + 30 * 86400000;
+  const nm = btoa(encodeURIComponent(name || "Student"));
+  const payload = `${uid}.${exp}.${nm}`;
+  return `${payload}.${await hmacHex(env.BOT_TOKEN + ":web", payload)}`;
+}
+async function verifyToken(env, tok) {
+  const p = String(tok || "").split(".");
+  if (p.length !== 4) return null;
+  const [uid, exp, nm, sig] = p;
+  if (Number(exp) < Date.now()) return null;
+  if (!safeEq(await hmacHex(env.BOT_TOKEN + ":web", `${uid}.${exp}.${nm}`), sig)) return null;
+  let name = "Student";
+  try { name = decodeURIComponent(atob(nm)); } catch {}
+  return { id: Number(uid), name };
+}
+async function verifyLoginWidget(env, d) {
+  if (!d?.hash || !d?.id) return null;
+  const check = Object.keys(d).filter((k) => k !== "hash").sort().map((k) => `${k}=${d[k]}`).join("\n");
+  const secret = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.BOT_TOKEN)));
+  const sig = [...(await hmacRaw(secret, check))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (!safeEq(sig, String(d.hash))) return null;
+  if (Date.now() / 1000 - Number(d.auth_date || 0) > 86400) return null;
+  return { id: Number(d.id), name: d.first_name || "Student" };
+}
+// موحّد: initData (داخل تلجرام) أو Bearer (المتصفح)
+async function authUser(env, req, b) {
+  let u = null;
+  if (b?.initData) u = await chVerify(env, b.initData);
+  else {
+    const h = req.headers.get("authorization") || "";
+    if (h.startsWith("Bearer ")) u = await verifyToken(env, h.slice(7));
+  }
+  if (!u) return null;
+  if (await isBanned(env, u.id)) return null;
+  if (!(await channelMember(env, u.id))) return null;
+  return u;
+}
+
+// ---------- بنك الأسئلة للموقع ----------
+async function qbWebQuota(env, uid) {
+  const limit = LIMITS.qbank;
+  if (isOwnerId(uid) || limit == null || (await subUntil(env, uid))) return true;
+  const k = `lim:${uid}:qbank:${new Date().toISOString().slice(0, 10)}`;
+  const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
+  if (used >= limit) return await bonusTake(env, uid, "qbank");
+  await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+  return true;
+}
+
+async function qbApi(req, env) {
+  let b;
+  try { b = await req.json(); } catch { return mmJson({ err: "bad" }, 400); }
+  const user = await authUser(env, req, b);
+  if (!user) return mmJson({ err: "auth" }, 401);
+  const okId = (x) => /^[\w-]{1,64}$/.test(String(x ?? ""));
+  try {
+    if (b.act === "items" || b.act === "ids") {
+      const s = { step: b.step };
+      if (b.fac) { if (!okId(b.fac.id)) throw 0; s.fac = { id: b.fac.id, years: Number(b.fac.years) || 6 }; }
+      if (b.dept) { if (!QB_DEPTS.includes(b.dept.dept)) throw 0; s.dept = { dept: b.dept.dept, name: trunc(b.dept.name, 40) }; }
+      if (b.subj) { if (!okId(b.subj.id)) throw 0; s.subj = { id: b.subj.id, name: trunc(b.subj.name, 80) }; }
+      if (b.act === "items") {
+        if (!["faculty", "year", "subject", "lesson"].includes(s.step)) throw 0;
+        return mmJson({ items: await qbItems(env, s) });
+      }
+      if (b.lesson) { if (!okId(b.lesson.id)) throw 0; s.lesson = { id: b.lesson.id }; }
+      if (!s.lesson && !s.subj) throw 0;
+      return mmJson({ ids: await qbQuestionIds(env, s) });
+    }
+    if (b.act === "q") {
+      if (!okId(b.id)) throw 0;
+      if (!(await qbWebQuota(env, user.id))) return mmJson({ err: "quota" }, 429);
+      const q = (await sb(env, `all_questions?select=*&id=eq.${b.id}`))[0];
+      if (!q) return mmJson({ err: "notfound" }, 404);
+      const all = qbOptions(q);
+      const opts = all.slice(0, 10);
+      const ans = qbAnswers(q, all.length).filter((x) => x < opts.length);
+      return mmJson({
+        q: {
+          id: q.id, head: [q.subject, q.chapter, q.year].filter(Boolean).join(" • "),
+          text: String(q.question_text || "").trim(), img: q.image_url || "",
+          opts, ans, multi: ans.length > 1 || Number(q.max_selections) > 1,
+          ex: String(q.explanation || "").trim(),
+        },
+      });
+    }
+  } catch {}
+  return mmJson({ err: "bad" }, 400);
+}
+
 // ---------- API الخاص بالصفحة ----------
 async function chApi(req, env) {
   const j = (o, s = 200) =>
     new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   let b;
   try { b = await req.json(); } catch { return j({ err: "bad" }, 400); }
-  const user = await chVerify(env, b.initData);
+  const user = await authUser(env, req, b);
   if (!user) return j({ err: "auth" }, 401);
   await chInit(env);
   const id = String(b.id || "").toLowerCase();
@@ -8491,7 +8585,7 @@ async function mmApi(req, env) {
   } catch {
     return mmJson({ err: "bad" }, 400);
   }
-  const user = await chVerify(env, b.initData);
+  
   if (!user) return mmJson({ err: "auth" }, 401);
   const lang = b.lang === "ar" || b.lang === "fr" ? b.lang : "auto";
 
@@ -8581,7 +8675,7 @@ async function mmApi(req, env) {
 // استقبال ملف التصدير الجاهز من المحرر وتمريره إلى تلجرام دون أي معالجة
 async function mmFile(req, env) {
   try {
-    const user = await chVerify(env, decodeURIComponent(req.headers.get("x-init-data") || ""));
+    const user = await authUser(env, req, { initData: decodeURIComponent(req.headers.get("x-init-data") || "") });
     if (!user) return mmJson({ err: "auth" }, 401);
     const q = new URL(req.url).searchParams;
     const fmt = q.get("fmt");
@@ -9139,10 +9233,23 @@ export default {
       return new Response(CHALLENGE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/ch") return chApi(req, env0);
+    if (req.method === "GET" && (path === "/" || path === "/app")) {
+      const bot = (await botUrl(env0)).split("/").pop();
+      return new Response(SITE_HTML.replace("__BOT__", bot), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
     if (req.method === "GET" && path === "/mind") {
       return new Response(MINDMAP_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
+    if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
+    if (req.method === "POST" && path === "/api/auth/tg") {
+      const d = await req.json().catch(() => null);
+      const u = d?.initData ? await chVerify(env0, d.initData) : await verifyLoginWidget(env0, d);
+      if (!u) return mmJson({ err: "auth" }, 401);
+      if (await isBanned(env0, u.id)) return mmJson({ err: "auth" }, 401);
+      if (!(await channelMember(env0, u.id))) return mmJson({ err: "chan" }, 403);
+      return mmJson({ token: await signToken(env0, u.id, u.name), user: u });
+    }
     if (req.method === "POST" && path === "/api/mm-file") return mmFile(req, env0);
     if (req.method !== "POST") return new Response("OK");
     if (path === "/dzwallet") return dzWebhook(req, env0);

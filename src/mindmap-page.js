@@ -86,7 +86,7 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 <div id="md"><div class="sh" id="mdc"></div></div>
 <script>
 (function(){
-var TG=window.Telegram&&window.Telegram.WebApp;
+if(!INIT&&!TOK){document.body.innerHTML=if(TG&&!TG.initData)TG=null;var TOK='';try{TOK=localStorage.getItem('tok')||'';}catch(e){}
 if(TG){try{TG.ready();TG.expand();if(TG.disableVerticalSwipes)TG.disableVerticalSwipes();}catch(e){}}
 var INIT=TG?TG.initData:'';
 var $=function(i){return document.getElementById(i);};
@@ -231,7 +231,7 @@ $('md').addEventListener('pointerdown',function(e){if(e.target===$('md'))closeMo
 
 function api(act,data){
   var body=Object.assign({initData:INIT,act:act},data||{});
-  return fetch('/api/mm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+  return fetch('/api/mm',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+TOK},body:JSON.stringify(body)})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
 }
 var lastSaved='';
@@ -913,7 +913,7 @@ function makePdf(jpg,w,h){
   return new Blob(parts,{type:'application/pdf'});
 }
 function upload(fmt,name,blob){
-  return fetch('/api/mm-file?fmt='+fmt+'&name='+encodeURIComponent(name),{method:'POST',headers:{'x-init-data':encodeURIComponent(INIT)},body:blob})
+  return fetch('/api/mm-file?fmt='+fmt+'&name='+encodeURIComponent(name),{method:'POST',headers:{'x-init-data':encodeURIComponent(INIT),'authorization':'Bearer '+TOK},body:blob})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
 }
 var exporting=false;

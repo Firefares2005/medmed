@@ -102,7 +102,8 @@ details .in{padding:0 14px 12px}
 
 </div>
 <script>
-var tg = window.Telegram && window.Telegram.WebApp;
+var tg = window.Telegram && window.Telegram.WebApp; if (tg && !tg.initData) tg = null;
+var TOK = ""; try { TOK = localStorage.getItem("tok") || ""; } catch (e) {}
 if (tg) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} }
 var ID = location.pathname.split("/").pop();
 var INIT = tg ? tg.initData : "";
@@ -117,7 +118,7 @@ function show(n) { ["load", "msg", "lobby", "quiz", "wait", "res"].forEach(funct
 function msg(t) { $("msgt").textContent = t; show("msg"); }
 function api(act, extra) {
   var body = Object.assign({ id: ID, act: act, initData: INIT }, extra || {});
-  return fetch("/api/ch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  return fetch("/api/ch", { method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer " + TOK }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); });
 }
 var ERR = { auth: "تعذر التحقق من هويتك. افتح الرابط من داخل تلجرام عبر البوت.", notfound: "هذا التحدي غير موجود.", expired: "انتهت صلاحية هذا التحدي.", closed: "توقف استقبال المشاركين في هذا التحدي 🔒", bad: "طلب غير صحيح." };
@@ -132,7 +133,7 @@ document.querySelectorAll(".th").forEach(function (x) { x.onclick = function () 
 try { setTheme(localStorage.getItem("ch_theme") || "cream"); } catch (e) { setTheme("cream"); }
 
 function init() {
-  if (!INIT) { msg("افتح هذا الرابط من داخل تلجرام عبر البوت."); return; }
+  if (!INIT && !TOK) { msg("سجّل الدخول من الموقع أو افتح الرابط عبر البوت."); return; }
   api("info").then(function (r) {
     if (r.err) { msg(ERR[r.err] || "خطأ"); return; }
     off = r.now - Date.now(); S.info = r;
