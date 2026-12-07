@@ -5923,6 +5923,157 @@ async function doQuota(env, msg, reply) {
   });
 }
 
+// /users (للمالك): إحصائيات البوت
+async function trackActive(env, uid) {
+
+  const day = new Date().toISOString().slice(0, 10);
+
+  const k = `act:${day}:${uid}`;
+
+  if (await env.CASES.get(k))
+
+    return;
+
+  await env.CASES.put(k, "1", { expirationTtl: 60 * 60 * 24 * 8 });
+
+}
+
+async function doUsers(env, msg, reply) {
+
+  if (!isOwnerId(msg.from?.id))
+
+    return void await reply("🔒 هذا الأمر لمالك البوت فقط.");
+
+  const ls = async (prefix) => (await env.CASES.list({ prefix, limit: 1e9 })).keys;
+
+  const one = async (sql, ...b) => {
+
+    try {
+
+      return (await env.DB.prepare(sql).bind(...b).first())?.n || 0;
+
+    } catch {
+
+      return 0;
+
+    }
+
+  };
+
+  const day = new Date().toISOString().slice(0, 10);
+
+  const weekAgo = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+
+  const [seen, refd, chb, st, lim, act] = await Promise.all([
+
+    ls("seen:"), ls("refd:"), ls("chbonus:"), ls("st:"), ls("lim:"), ls("act:")
+
+  ]);
+
+  const todaySet = new Set(), weekSet = new Set();
+
+  for (const k of act) {
+
+    const [, d, u] = k.name.split(":");
+
+    if (d === day)
+
+      todaySet.add(u);
+
+    if (d >= weekAgo)
+
+      weekSet.add(u);
+
+  }
+
+  const limToday = new Set(
+
+    lim.filter((k) => k.name.endsWith(":" + day)).map((k) => k.name.split(":")[1])
+
+  );
+
+  const chats = new Set(), players = new Set();
+
+  let C = 0, W = 0;
+
+  for (const k of st) {
+
+    const [, chat, uid] = k.name.split(":");
+
+    chats.add(chat);
+
+    players.add(uid);
+
+    C += k.metadata?.c || 0;
+
+    W += k.metadata?.w || 0;
+
+  }
+
+  const top = st.map((k) => ({ n: k.metadata?.n || "?", c: k.metadata?.c || 0 })).sort((a, b) => b.c - a.c).slice(0, 3);
+
+  const now = Date.now();
+
+  const [subAct, subAll, bans, nopoll, chs, chp] = await Promise.all([
+
+    one("SELECT COUNT(*) AS n FROM subscriptions WHERE until > ?", now),
+
+    one("SELECT COUNT(*) AS n FROM subscriptions"),
+
+    one("SELECT COUNT(*) AS n FROM bot_bans"),
+
+    one("SELECT COUNT(*) AS n FROM bot_blocks"),
+
+    one("SELECT COUNT(*) AS n FROM challenges"),
+
+    one("SELECT COUNT(*) AS n FROM ch_players")
+
+  ]);
+
+  const accPct = C + W ? Math.round(C / (C + W) * 100) : 0;
+
+  await reply(
+
+    `📊 إحصائيات البوت
+
+
+
+👥 المستخدمون (ضغطوا /start): ${seen.length}
+
+🟢 نشطون اليوم: ${todaySet.size}  |  آخر 7 أيام: ${weekSet.size}
+
+⚡ استخدموا أوامر محدودة اليوم: ${limToday.size}
+
+🔗 دخلوا عبر دعوة: ${refd.length}
+
+📢 استلموا مكافأة القناة: ${chb.length}
+
+
+
+💳 اشتراكات فعّالة: ${subAct} (الإجمالي: ${subAll})
+
+🚫 محظورون: ${bans}  |  ممنوعون من التصويت: ${nopoll}
+
+
+
+🎯 الاختبارات
+
+مجموعات/محادثات: ${chats.size}
+
+لاعبون: ${players.size}
+
+✅ ${C}  ❌ ${W}  دقة ${accPct}%
+
+🏆 ${top.map((t, i) => `${i + 1}. ${t.n} (${t.c})`).join("  ") || "—"}
+
+
+
+⚔️ تحديات: ${chs}  |  مشاركات: ${chp}`
+
+  );
+
+}
+
 // /resetquota (للمالك): رد على رسالة شخص أو اكتب رقمه، لإعادة حصته
 async function doResetQuota(env, msg, args, reply) {
   if (!isOwnerId(msg.from?.id)) return void (await reply("🔒 هذا الأمر لمالك البوت فقط."));
@@ -8546,7 +8697,8 @@ const START_ADMIN_TEXT =
   "\n\n🛡 أوامر الإدارة (مالك المجموعة أو مالك البوت)\n" +
   "/mute (أو /mute 60) ← كتم، و/unmute ← فك الكتم\n" +
   "/nopoll ← منع شخص من احتساب إجاباته، و/unpoll ← إعادة السماح\n" +
-  "/resetquota ← إعادة حصة شخص (مالك البوت فقط)";
+  "/resetquota ← إعادة حصة شخص (مالك البوت فقط)\n" +
+  "/users ← إحصائيات البوت (مالك البوت فقط)";
 
 async function sendStart(env, msg) {
   const owner = isOwnerId(msg.from?.id);
@@ -8715,6 +8867,7 @@ async function handle(env, msg) {
       return void (await reply(`❌ ${trunc(e.message, 400)}`));
     }
   }
+  if (cmd === "/users" || cmd === "/stats") return void (await doUsers(env, msg, reply));
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
   if (cmd === "/migratesubs") return void (await doMigrateSubs(env, msg, reply));
 
@@ -9021,6 +9174,7 @@ export default {
           }
           return;
         }
+        if (bu) await trackActive(env, bu).catch(() => {});
         // ===== بوابة القناة =====
         if (update.message) {
           const m = update.message;
