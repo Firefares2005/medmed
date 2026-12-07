@@ -132,6 +132,7 @@ function setTheme(t) {
 document.querySelectorAll(".th").forEach(function (x) { x.onclick = function () { setTheme(x.getAttribute("data-t")); }; });
 try { setTheme(localStorage.getItem("ch_theme") || "cream"); } catch (e) { setTheme("cream"); }
 
+window.addEventListener("storage", function (e) { if (e.key === "ch_theme" && e.newValue) setTheme(e.newValue); });
 function init() {
   if (!INIT && !TOK) { msg("سجّل الدخول من الموقع أو افتح الرابط عبر البوت."); return; }
   api("info").then(function (r) {

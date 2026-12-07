@@ -92,6 +92,7 @@ var TOK='';
 try{TOK=localStorage.getItem('tok')||'';}catch(e){}
 if(TG){try{TG.ready();TG.expand();if(TG.disableVerticalSwipes)TG.disableVerticalSwipes();}catch(e){}}
 var INIT=TG?TG.initData:'';
+var GUEST=!TG&&TOK.charAt(0)==='-';
 var $=function(i){return document.getElementById(i);};
 if(!INIT&&!TOK){document.body.innerHTML='<div style="padding:60px 20px;text-align:center;font-weight:700;font-size:16px">🧠 سجّل الدخول من الموقع أو افتح المحرر من داخل البوت</div>';return;}
 
@@ -233,6 +234,13 @@ function closeModal(){$('md').style.display='none';}
 $('md').addEventListener('pointerdown',function(e){if(e.target===$('md'))closeModal();});
 
 function api(act,data){
+  if(GUEST){
+    try{
+      if(act==='load')return Promise.resolve({maps:JSON.parse(localStorage.getItem('mm_guest')||'[]')});
+      if(act==='save'){localStorage.setItem('mm_guest',JSON.stringify(data.maps));return Promise.resolve({});}
+    }catch(e){return Promise.reject({msg:'تعذر الحفظ في المتصفح'});}
+    return Promise.reject({msg:'التوليد بالذكاء يتطلب الدخول بتلجرام'});
+  }
   var body=Object.assign({initData:INIT,act:act},data||{});
   return fetch('/api/mm',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+TOK},body:JSON.stringify(body)})
     .then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){}if(!r.ok||!j)throw (j&&j.err?j:{err:'x',msg:'HTTP '+r.status+' '+t.slice(0,120)});return j;});});
@@ -814,7 +822,7 @@ function openAI(){
     var b=this,label=b.textContent;b.disabled=true;b.textContent='⏳ جاري العمل…';
     var d={focus:$('af').value.trim(),text:$('at').value.trim(),lang:$('al').value};
     api('gen',d).then(function(r){closeModal();fromTree(r.tree);toast('✅ تم إنشاء الخريطة');})
-      .catch(function(e){b.disabled=false;b.textContent=label;toast(errMsg(e));});
+      .catch(function(e){b.disabled=false;b.textContent=label;toast(e.msg||errMsg(e));});
   };
 }
 
@@ -916,6 +924,7 @@ function makePdf(jpg,w,h){
   return new Blob(parts,{type:'application/pdf'});
 }
 function upload(fmt,name,blob){
+  if(GUEST){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(name||'mindmap')+'.'+fmt;document.body.appendChild(a);a.click();a.remove();return Promise.resolve();}
   return fetch('/api/mm-file?fmt='+fmt+'&name='+encodeURIComponent(name),{method:'POST',headers:{'x-init-data':encodeURIComponent(INIT),'authorization':'Bearer '+TOK},body:blob})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
 }
@@ -926,7 +935,7 @@ function exportMap(fmt){
   closeModal();
   if(!m.nodes.length){toast('الخريطة فارغة');return;}
   exporting=true;toast('⏳ جاري الإرسال إلى المحادثة…');
-  function ok(){exporting=false;toast('✅ وصلك الملف في محادثة البوت');}
+  function ok(){exporting=false;toast(GUEST?'✅ تم تنزيل الملف':'✅ وصلك الملف في محادثة البوت');}
   function fail(e){
     exporting=false;
     if(e&&e.msg)toast('تعذر الإرسال: '+e.msg);else toast(errMsg(e));
@@ -1037,6 +1046,10 @@ function openBg(){
   $('bgx').onclick=closeModal;
 }
 
+window.addEventListener('storage',function(e){
+  if(e.key==='mmtheme'&&e.newValue){S.theme=e.newValue;applyTheme();if(M())renderAll();}
+  if(e.key==='mmbg'&&e.newValue){S.bg=JSON.parse(e.newValue);applyBg();}
+});
 /* ---------- البداية ---------- */
 try{var sb0=JSON.parse(localStorage.getItem('mmbg')||'null');if(sb0){S.bg.light=sb0.light||'';S.bg.dark=sb0.dark||'';}}catch(e){}
 applyTheme();

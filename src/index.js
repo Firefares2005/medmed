@@ -7280,7 +7280,7 @@ async function verifyLoginWidget(env, d) {
   return { id: Number(d.id), name: d.first_name || "Student" };
 }
 // موحّد: initData (داخل تلجرام) أو Bearer (المتصفح)
-async function authUser(env, req, b) {
+async function authUser(env, req, b, guestOk = false) {
   let u = null;
   if (b?.initData) u = await chVerify(env, b.initData);
   else {
@@ -7288,6 +7288,7 @@ async function authUser(env, req, b) {
     if (h.startsWith("Bearer ")) u = await verifyToken(env, h.slice(7));
   }
   if (!u) return null;
+  if (u.id < 0) return guestOk ? u : null; // الزائر
   if (await isBanned(env, u.id)) return null;
   if (!(await channelMember(env, u.id))) return null;
   return u;
@@ -7307,7 +7308,7 @@ async function qbWebQuota(env, uid) {
 async function qbApi(req, env) {
   let b;
   try { b = await req.json(); } catch { return mmJson({ err: "bad" }, 400); }
-  const user = await authUser(env, req, b);
+  const user = await authUser(env, req, b, true);
   if (!user) return mmJson({ err: "auth" }, 401);
   const okId = (x) => /^[\w-]{1,64}$/.test(String(x ?? ""));
   try {
@@ -7326,7 +7327,8 @@ async function qbApi(req, env) {
     }
     if (b.act === "q") {
       if (!okId(b.id)) throw 0;
-      if (!(await qbWebQuota(env, user.id))) return mmJson({ err: "quota" }, 429);
+      const qid = user.id < 0 ? "ip" + (req.headers.get("cf-connecting-ip") || "") : user.id;
+      if (!(await qbWebQuota(env, qid))) return mmJson({ err: "quota" }, 429);
       const q = (await sb(env, `all_questions?select=*&id=eq.${b.id}`))[0];
       if (!q) return mmJson({ err: "notfound" }, 404);
       const all = qbOptions(q);
@@ -7351,7 +7353,7 @@ async function chApi(req, env) {
     new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   let b;
   try { b = await req.json(); } catch { return j({ err: "bad" }, 400); }
-  const user = await authUser(env, req, b);
+  const user = await authUser(env, req, b, true);
   if (!user) return j({ err: "auth" }, 401);
   await chInit(env);
   const id = String(b.id || "").toLowerCase();
@@ -9242,6 +9244,15 @@ export default {
     }
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
+    if (req.method === "POST" && path === "/api/auth/guest") {
+      const d = await req.json().catch(() => null);
+      const old = await verifyToken(env0, d?.token);
+      const r = crypto.getRandomValues(new Uint32Array(2));
+      const id = old?.id < 0 ? old.id : -((r[0] % 1000000) * 4294967296 + r[1] + 1);
+      const typed = String(d?.name || "").trim().slice(0, 30);
+      const name = typed ? `${typed} (زائر)` : old?.id < 0 ? old.name : "زائر";
+      return mmJson({ token: await signToken(env0, id, name), user: { id, name } });
+    }
     if (req.method === "POST" && path === "/api/auth/tg") {
       const d = await req.json().catch(() => null);
       const u = d?.initData ? await chVerify(env0, d.initData) : await verifyLoginWidget(env0, d);
