@@ -8585,7 +8585,7 @@ async function mmApi(req, env) {
   } catch {
     return mmJson({ err: "bad" }, 400);
   }
-  
+  const user = await authUser(env, req, b);
   if (!user) return mmJson({ err: "auth" }, 401);
   const lang = b.lang === "ar" || b.lang === "fr" ? b.lang : "auto";
 
