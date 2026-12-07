@@ -1,226 +1,255 @@
-export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="cream"><head><meta charset="utf-8">
+export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>MedStudy</title>
+<title>Banque QCM Médicale</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f3f6f7;--card:#fff;--ink:#12252d;--mut:#5d727b;--line:#dbe4e7;--ac:#0c6e7a;--on:#fff;--ok:#237a4b;--no:#b23b32}
-[data-theme=cream]{--bg:#f3ead8;--card:#fbf6e9;--ink:#2d2619;--mut:#75684f;--line:#dfd1b1;--ac:#1d6660}
-[data-theme=dark]{--bg:#101920;--card:#18242d;--ink:#e5edf0;--mut:#93a7b1;--line:#2a3a45;--ac:#52c2c9;--on:#08151a;--ok:#6cc592;--no:#e8837a}
+:root{--bg:#fff;--side:#f8f8f8;--card:#fff;--soft:#f3f3f3;--ink:#111;--mut:#737373;--line:#e7e7e7;--ok:#15803d;--no:#c0362c}
+[data-theme=cream]{--bg:#f6efdf;--side:#f0e7d2;--card:#fcf7ea;--soft:#ede3cb;--ink:#2b2417;--mut:#7a6e55;--line:#e0d3b5}
+[data-theme=dark]{--bg:#0d0d0d;--side:#0d0d0d;--card:#171717;--soft:#202020;--ink:#f5f5f5;--mut:#8f8f8f;--line:#292929;--ok:#4ade80;--no:#f87171}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;line-height:1.7;display:flex;height:100vh;height:100dvh;overflow:hidden}
+body{margin:0;height:100vh;height:100dvh;display:flex;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Inter,'IBM Plex Sans Arabic',sans-serif;line-height:1.5}
 button,input{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-aside{width:240px;flex:none;background:var(--card);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:18px 12px;overflow:auto}
-.logo{font-size:21px;font-weight:700;padding:0 10px 14px}
-.nav{border:0;background:none;text-align:start;padding:10px 12px;border-radius:10px;font-weight:500}
-.nav:hover{background:var(--bg)}
-.nav.on{background:var(--ac);color:var(--on)}
-.themes{margin-top:auto;display:flex;gap:4px;background:var(--bg);border-radius:12px;padding:4px}
-.themes button{flex:1;border:0;background:none;border-radius:9px;padding:6px 0;font-size:13px}
-.themes button.on{background:var(--card);font-weight:700}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px}
+button:disabled{opacity:.35;cursor:default}
+button.on,button.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+[hidden]{display:none!important}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
+aside{width:76px;flex:none;background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:18px;padding:16px 10px}
+aside button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:48px;height:48px;padding:0 13px}
+aside span{display:none}
+body.wide aside{width:210px;align-items:stretch}
+body.wide aside span{display:inline}
+body.wide aside button{justify-content:flex-start}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
-header{display:none;align-items:center;gap:12px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
-#menu{border:1px solid var(--line);background:none;border-radius:8px;padding:2px 12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.group{display:flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:4px;flex-wrap:wrap}
+.group button{border:0;padding:6px 10px;font-size:13px;font-weight:600}
 #panes{flex:1;min-height:0;position:relative}
 .pane{position:absolute;inset:0;overflow:auto;display:none}
 .pane.on{display:block}
 iframe{width:100%;height:100%;border:0;display:block}
-.wrap{max-width:760px;margin:0 auto;padding:28px 18px}
-h1{font-size:30px;line-height:1.4;margin:0 0 6px}
-h2{font-size:21px;margin:0 0 10px}
-.mut{color:var(--mut);font-size:14px}
-.ecg{width:100%;height:70px;margin:14px 0;fill:none;stroke:var(--ac);stroke-width:2.5;stroke-linejoin:round}
-.list{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden;margin:14px 0}
-.row{display:block;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:14px 16px}
-.row:last-child{border:0}
-.row:hover{background:var(--bg)}
-.row b{display:block}
-.btn{border:1px solid var(--ac);background:var(--ac);color:var(--on);border-radius:10px;padding:10px 18px;font-weight:700;text-decoration:none;display:inline-block}
-.btn.g{background:none;color:var(--ink);border-color:var(--line)}
-.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-input{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:11px;margin:6px 0}
-.q{font-size:18px;font-weight:500;margin:14px 0}
-.q img{max-width:100%;display:block;border-radius:10px;margin-top:10px}
-.opt{display:flex;gap:12px;width:100%;text-align:start;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px;margin:8px 0}
-.opt.sel{border-color:var(--ac)}
-.opt.ok{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
-.opt.no{border-color:var(--no);box-shadow:inset 0 0 0 1px var(--no)}
-progress{width:100%;height:6px;accent-color:var(--ac)}
-#shade{display:none}
-@media(max-width:760px){
-header{display:flex}
-aside{position:fixed;top:0;bottom:0;right:0;z-index:20;transform:translateX(105%);transition:transform .2s}
-body.open aside{transform:none}
-body.open #shade{display:block;position:fixed;inset:0;background:#0007;z-index:10}
-}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px}
+h1{font-size:30px;margin:4px 0}
+.mut{color:var(--mut)}
+.chips{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.crumbs{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--line);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:20px;margin-top:20px}
+.card{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;text-align:start;border-radius:20px;padding:24px;min-height:150px}
+.card:hover{border-color:var(--mut)}
+.card.all{border-inline-start:6px solid var(--ink)}
+.card b{display:block;font-size:20px}
+.badge{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:14px;font-weight:700}
+input{width:100%;max-width:420px;display:block;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;margin:10px 0}
+#quiz{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+#quiz header{justify-content:flex-start}
+#qt{flex:1;min-width:0}
+progress{width:100%;height:4px;appearance:none;border:0;background:var(--line);display:block}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--ink)}
+#qb{flex:1;overflow:auto;padding:20px}
+.col{max-width:900px;margin:0 auto}
+.box{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.box .chips{font-size:13px;font-weight:600;border-bottom:1px solid var(--line);padding-bottom:14px}
+.box p{font-size:18px;font-weight:600;white-space:pre-wrap;margin:16px 0 0}
+.box img{max-width:100%;border-radius:12px;margin-top:12px}
+.opt{display:flex;gap:16px;width:100%;text-align:start;border-radius:18px;padding:18px;margin-top:14px;border-width:2px}
+.opt.sel{border-color:var(--ink)}
+.opt.ok{border-color:var(--ok);color:var(--ok);opacity:1}
+.opt.no{border-color:var(--no);color:var(--no);opacity:1}
+footer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+#pal{display:flex;gap:6px;flex-wrap:wrap;max-height:30vh;overflow:auto;padding:12px;border-top:1px solid var(--line)}
+@media(max-width:600px){aside{width:56px;padding:10px 4px}aside button{min-width:44px;padding:0 11px}header{padding:8px}.wrap{padding:16px 12px}h1{font-size:24px}.grid{gap:10px}}
 </style></head><body>
 <aside>
-  <div class="logo">MedStudy 🩺</div>
-  <button class="nav" data-p="home">الرئيسية</button>
-  <button class="nav" data-p="qb">بنك الأسئلة</button>
-  <button class="nav" data-p="mind">الخرائط الذهنية</button>
-  <button class="nav" data-p="ch">التحديات</button>
-  <button class="nav" data-p="acc">حسابي</button>
-  <div class="themes"><button data-t="light">فاتح</button><button data-t="cream">كريمي</button><button data-t="dark">داكن</button></div>
+  <button id="wide" aria-label="menu"></button>
+  <button id="new" class="solid"></button>
+  <button data-p="mind"></button>
+  <button data-p="ch"></button>
+  <button data-p="acc"></button>
 </aside>
-<div id="shade"></div>
 <main>
-  <header><button id="menu" aria-label="القائمة">☰</button><b id="title"></b></header>
+  <header><b id="title"></b><div class="chips">
+    <div class="group" id="langs"><button data-l="ar">AR</button><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+    <div class="group"><button data-t="light"></button><button data-t="cream"></button><button data-t="dark"></button></div>
+  </div></header>
   <div id="panes">
-    <section class="pane" id="p-home"><div class="wrap">
-      <h1>راجع الطب بالأسئلة والخرائط</h1>
-      <div class="mut">ابدأ مباشرة، دون تسجيل.</div>
-      <svg class="ecg" viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 45H150l15-8 15 8h30l10 10 14-50 16 62 10-22h50q20-26 40 0H600"/></svg>
-      <div class="list">
-        <button class="row" data-p="qb"><b>بنك الأسئلة</b><span class="mut">اختر الكلية والسنة والمادة ثم الدرس</span></button>
-        <button class="row" data-p="mind"><b>الخرائط الذهنية</b><span class="mut">ارسم خريطة الدرس ونزّلها</span></button>
-        <button class="row" data-p="ch"><b>التحديات</b><span class="mut">امتحان جماعي بوقت محدد وترتيب</span></button>
-      </div>
-      <a class="btn g" id="botlink" target="_blank" rel="noopener">افتح البوت في تلجرام</a>
-    </div></section>
-    <section class="pane" id="p-qb"><div class="wrap" id="qb"></div></section>
+    <section class="pane on" id="p-qb"><div class="wrap" id="home"></div></section>
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-ch"><div class="wrap">
-      <h2>ادخل تحدياً</h2>
-      <div id="gn"><input id="name" maxlength="30" placeholder="اسمك في لوحة الترتيب"></div>
-      <input id="code" placeholder="رمز التحدي أو رابطه" dir="auto">
-      <button class="btn" id="join">دخول التحدي</button>
+      <h1 data-k="ch"></h1><input id="name" maxlength="30"><input id="code" dir="auto">
+      <button class="solid" id="join" data-k="join"></button>
     </div></section>
     <section class="pane" id="p-acc"><div class="wrap">
-      <h2>حسابي</h2><p id="who"></p>
-      <div class="mut" id="accnote"></div><div id="lw"></div>
-      <button class="btn g" id="out">تسجيل الخروج</button>
+      <h1 data-k="acc"></h1><p id="who"></p><p class="mut" id="note"></p><div id="lw"></div>
+      <button id="out" data-k="out"></button>
     </div></section>
   </div>
 </main>
+<div id="quiz" hidden>
+  <header><button id="back" aria-label="back"></button><div id="qt"></div><button id="cok"></button><button id="cno"></button></header>
+  <progress id="pr"></progress>
+  <div id="qb"></div>
+  <div id="pal" hidden></div>
+  <footer><button id="prev" data-k="prev"></button><button id="grid"></button><button id="next" class="solid" data-k="next"></button></footer>
+</div>
 <script>
 var BOT='__BOT__',TW=window.Telegram&&Telegram.WebApp;
 function $(i){return document.getElementById(i);}
 function all(s,f){Array.prototype.forEach.call(document.querySelectorAll(s),f);}
 function get(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
 function set(k,v){try{localStorage.setItem(k,v);}catch(e){}}
-var TOK=get('tok');
-function guest(){return TOK.charAt(0)==='-';}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function post(url,body){
-  return fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+TOK},body:JSON.stringify(body)})
-  .then(function(r){return r.json().then(function(j){if(!r.ok){j.status=r.status;throw j;}return j;});});
-}
+function ic(d){return '<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';}
+function btn(p,cls,html,fn){var b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;p.appendChild(b);return b;}
+var I={panel:'M4 4h16v16H4zM9 4v16',plus:'M12 5v14M5 12h14',map:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',cup:'M8 4h8v5a4 4 0 0 1-8 0zM12 13v5M8 20h8',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',coffee:'M5 9h11v6a5 5 0 0 1-11 0zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3',moon:'M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9'};
+var K='title,new,mind,ch,acc,faculty,year,subject,lesson,sub,all,years,prev,next,join,out,name,code,question,single,multi,check,load,empty,fail,quota,guest'.split(',');
+var L={
+ar:'بنك الأسئلة الطبية|جلسة جديدة|الخرائط|التحديات|حسابي|اختر الكلية|اختر السنة|اختر المادة|اختر الدرس|تدرّب على درس واحد أو كل أسئلة المادة|كل الأسئلة|السنوات|السابق|التالي|دخول التحدي|تسجيل الخروج|اسمك في الترتيب|رمز التحدي|سؤال|إجابة واحدة|عدة إجابات|تحقق|جارٍ التحميل…|لا توجد أسئلة هنا|تعذر التحميل|انتهى حدك اليومي، يتجدد غداً|تتصفح كزائر. الدخول بتلجرام اختياري ويضيف اشتراكك وخرائطك السحابية.',
+fr:'Banque QCM Médicale|Nouvelle session|Cartes mentales|Défis|Mon compte|Choisir la faculté|Choisir l’année|Choisir le module|Choisir le cours|Un cours précis ou toutes les questions du module|Toutes les questions|Années|Précédent|Suivant|Rejoindre|Déconnexion|Votre nom|Code du défi|Question|Choix unique|Choix multiple|Valider|Chargement…|Aucune question|Échec du chargement|Limite du jour atteinte|Mode invité. La connexion Telegram est facultative.',
+en:'Medical QCM Bank|New session|Mind maps|Challenges|Account|Select faculty|Select year|Select subject|Select lesson|Practice one lesson or every question in the subject|All questions|Years|Previous|Next|Join|Sign out|Your name|Challenge code|Question|Single choice|Multiple choice|Validate|Loading…|No questions here|Could not load|Daily limit reached|Browsing as guest. Telegram sign-in is optional.'};
+var lang=get('lang')||'ar',T={},TOK=get('tok');
+function guest(){return TOK.charAt(0)==='-';}
+function post(url,body){return fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+TOK},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(!r.ok){j.status=r.status;throw j;}return j;});});}
 function keep(j){TOK=j.token;set('tok',TOK);set('uname',j.user.name);}
-function asGuest(name){return post('/api/auth/guest',{name:name||'',token:TOK}).then(keep);}
+function asGuest(n){return post('/api/auth/guest',{name:n||'',token:TOK}).then(keep);}
 
 function theme(t){
   document.documentElement.setAttribute('data-theme',t);set('site_theme',t);
-  set('mmtheme',t==='dark'?'dark':'light');
-  set('mmbg',JSON.stringify({light:t==='light'?'#ffffff':'',dark:''}));
+  set('mmtheme',t==='dark'?'dark':'light');set('mmbg',JSON.stringify({light:t==='light'?'#ffffff':'',dark:''}));
   set('ch_theme',{light:'white',cream:'cream',dark:'black'}[t]);
   all('[data-t]',function(b){b.classList.toggle('on',b.dataset.t===t);});
 }
-all('[data-t]',function(b){b.onclick=function(){theme(b.dataset.t);};});
-theme(get('site_theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'cream'));
+function setLang(l){
+  lang=L[l]?l:'ar';set('lang',lang);L[lang].split('|').forEach(function(v,i){T[K[i]]=v;});
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
+  all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
+  $('title').textContent=T.title;$('name').placeholder=T.name;$('code').placeholder=T.code;
+  $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';
+  [['mind','map'],['ch','cup'],['acc','user']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];});
+  draw();
+}
 
-var NAMES={home:'الرئيسية',qb:'بنك الأسئلة',mind:'الخرائط الذهنية',ch:'التحديات',acc:'حسابي'},loaded={},ready;
-function open_(p){
-  all('.nav',function(b){b.classList.toggle('on',b.dataset.p===p);});
+/* التنقل */
+var ready,mindOn;
+function pane(p){
   all('.pane',function(x){x.classList.toggle('on',x.id==='p-'+p);});
-  $('title').textContent=NAMES[p];document.body.classList.remove('open');
+  all('[data-p]',function(b){b.classList.toggle('on',b.dataset.p===p);});
   ready.then(function(){
-    if(p==='mind'&&!loaded.mind){loaded.mind=1;$('p-mind').innerHTML='<iframe src="/mind" title="الخرائط"></iframe>';}
-    if(p==='qb'&&!loaded.qb){loaded.qb=1;menu('faculty');}
-    if(p==='ch')$('gn').hidden=!guest();
+    if(p==='mind'&&!mindOn){mindOn=1;$('p-mind').innerHTML='<iframe src="/mind"></iframe>';}
+    if(p==='ch')$('name').hidden=!guest();
     if(p==='acc')account();
   });
 }
-all('[data-p]',function(b){b.onclick=function(){open_(b.dataset.p);};});
-$('menu').onclick=function(){document.body.classList.add('open');};
-$('shade').onclick=function(){document.body.classList.remove('open');};
-$('botlink').href='https://t.me/'+BOT;
-
 function account(){
-  $('who').textContent=get('uname');
-  $('out').hidden=guest();
-  $('accnote').textContent=guest()?'تتصفح كزائر، وخرائطك محفوظة في هذا المتصفح فقط. الدخول بتلجرام اختياري: يضيف اشتراكك وخرائطك السحابية والتوليد بالذكاء.':'';
+  $('who').textContent=get('uname');$('out').hidden=guest();$('note').textContent=guest()?T.guest:'';
   if(guest()&&!$('lw').firstChild){
     var s=document.createElement('script');s.src='https://telegram.org/js/telegram-widget.js?22';
-    s.setAttribute('data-telegram-login',BOT);s.setAttribute('data-size','large');
-    s.setAttribute('data-onauth','onTg(user)');s.setAttribute('data-request-access','write');
+    s.setAttribute('data-telegram-login',BOT);s.setAttribute('data-size','large');s.setAttribute('data-onauth','onTg(user)');s.setAttribute('data-request-access','write');
     $('lw').appendChild(s);
   }
 }
-window.onTg=function(u){
-  post('/api/auth/tg',u).then(function(j){keep(j);location.reload();})
-  .catch(function(e){alert(e.err==='chan'?'اشترك في قناة البوت ثم أعد المحاولة':'تعذر تسجيل الدخول');});
-};
-$('out').onclick=function(){TOK='';set('tok','');location.reload();};
+window.onTg=function(u){post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){alert(T.fail);});};
 
-$('join').onclick=function(){
-  var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase();
-  if(!/^[a-z0-9]{4,10}$/.test(v))return alert('رمز التحدي غير صحيح');
-  var n=$('name').value.trim();
-  (guest()&&n?asGuest(n):Promise.resolve()).then(function(){
-    $('p-ch').innerHTML='<iframe src="/ch/'+v+'" title="التحدي"></iframe>';
-  }).catch(function(){alert('تعذر الدخول، أعد المحاولة');});
-};
-
-var Q={},TITLE={faculty:'اختر الكلية',year:'اختر السنة',subject:'اختر المادة',lesson:'اختر الدرس'},
-    PREV={year:'faculty',subject:'year',lesson:'subject'},NEXT={faculty:['fac','year'],year:['dept','subject'],subject:['subj','lesson']};
-function btn(parent,cls,html,fn){var b=document.createElement('button');b.className=cls;b.innerHTML=html;b.onclick=fn;parent.appendChild(b);return b;}
-function fail(msg){$('qb').innerHTML='<p>'+msg+'</p>';btn($('qb'),'btn g','العودة للقائمة',function(){menu('faculty');});}
-function menu(step){
-  var box=$('qb');box.innerHTML='<p class="mut">جارٍ التحميل…</p>';
-  post('/api/qb',{act:'items',step:step,fac:Q.fac,dept:Q.dept,subj:Q.subj}).then(function(r){
-    box.innerHTML='<h2>'+TITLE[step]+'</h2>';
-    if(PREV[step])btn(box,'btn g','رجوع',function(){menu(PREV[step]);});
-    var list=document.createElement('div');list.className='list';box.appendChild(list);
-    if(!r.items.length)list.innerHTML='<p class="row">لا يوجد محتوى هنا بعد</p>';
-    r.items.forEach(function(it){
-      btn(list,'row',esc(it.label),function(){
-        if(NEXT[step]){Q[NEXT[step][0]]=it.val;return menu(NEXT[step][1]);}
-        post('/api/qb',{act:'ids',lesson:it.all?null:it.val,subj:Q.subj}).then(function(x){
-          if(!x.ids.length)return fail('لا توجد أسئلة في هذا الدرس');
-          Q.ids=x.ids;Q.done={};Q.score=0;show(0);
-        }).catch(function(){fail('تعذر التحميل');});
-      });
-    });
-  }).catch(function(){fail('تعذر التحميل');});
+/* القوائم */
+var S={step:'faculty',items:null,yr:''},ORDER=['faculty','year','subject','lesson'],KEY={faculty:'fac',year:'dept',subject:'subj'};
+function go(step){
+  S.step=step;S.items=null;S.data=null;S.err='';S.yr='';draw();
+  var req=step==='lesson'?{act:'overview',subj:S.subj}:{act:'items',step:step,fac:S.fac,dept:S.dept};
+  post('/api/qb',req).then(function(r){if(S.step!==step)return;if(step==='lesson')S.data=r;else S.items=r.items;draw();})
+  .catch(function(){S.err=T.fail;draw();});
 }
+function yearName(d){var i=['first','second','third','fourth','fifth','sixth'].indexOf(d.dept);return lang==='ar'?d.name:(lang==='fr'?'Année ':'Year ')+(i+1);}
+function card(g,name,count,cls,fn){btn(g,'card '+cls,'<div><b dir="auto">'+esc(name)+'</b>'+(count===null?'':'<span class="mut">'+count+' QCM</span>')+'</div>'+(count===null?'':'<span class="badge">'+count+'</span>'),fn);}
+function draw(){
+  var h=$('home'),n=ORDER.indexOf(S.step);h.innerHTML='';
+  if(n){var c=document.createElement('div');c.className='chips crumbs';h.appendChild(c);
+    ORDER.slice(0,n).forEach(function(s){var v=S[KEY[s]];btn(c,'',esc(s==='year'?yearName(v):v.name)+' ✎',function(){go(s);});});}
+  h.insertAdjacentHTML('beforeend','<b class="mut">'+(n+1)+' / 4</b><h1>'+T[S.step]+'</h1>');
+  if(S.step==='lesson')h.insertAdjacentHTML('beforeend','<div class="mut">'+T.sub+'</div>');
+  if(S.err){h.insertAdjacentHTML('beforeend','<p>'+S.err+'</p>');btn(h,'',T['new'],function(){go('faculty');});return;}
+  if(!(S.step==='lesson'?S.data:S.items)){h.insertAdjacentHTML('beforeend','<p class="mut">'+T.load+'</p>');return;}
+  var g=document.createElement('div');g.className='grid';
+  if(S.step!=='lesson'){
+    h.appendChild(g);
+    S.items.forEach(function(it){card(g,S.step==='year'?yearName(it.val):it.label,null,'',function(){S[KEY[S.step]]=it.val;go(ORDER[n+1]);});});
+    return;
+  }
+  var years={},f=document.createElement('div');f.className='chips';h.appendChild(f);h.appendChild(g);
+  S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;});
+  f.insertAdjacentHTML('beforeend','<span class="mut">'+T.years+':</span>');
+  [''].concat(Object.keys(years).sort().reverse()).forEach(function(y){btn(f,S.yr===y?'on':'',y?esc(y):'∗',function(){S.yr=y;draw();});});
+  var rows=S.data.rows.filter(function(r){return !S.yr||String(r.year)===S.yr;});
+  card(g,T.all,rows.length,'all',function(){start(rows,T.all);});
+  S.data.lessons.forEach(function(l){var x=rows.filter(function(r){return r.lesson_id===l.id;});card(g,l.name,x.length,'',function(){start(x,l.name);});});
+}
+
+/* الاختبار */
+var Z,cache={};
+function start(rows,name){if(!rows.length)return alert(T.empty);Z={rows:rows,name:name,i:0,a:{}};$('quiz').hidden=false;$('pal').hidden=true;show(0);}
 function show(i){
-  var n=Q.ids.length;i=(i+n)%n;
-  post('/api/qb',{act:'q',id:Q.ids[i]}).then(function(r){
-    var q=r.q,box=$('qb'),sel=[],done=false,opts=[];
-    box.innerHTML='<progress max="'+n+'" value="'+(i+1)+'"></progress><div class="mut">سؤال '+(i+1)+' من '+n+'، الصحيحة: '+Q.score+'</div><div class="mut">'+esc(q.head)+'</div><div class="q" dir="auto">'+esc(q.text)+(q.img?'<img src="'+esc(q.img)+'" alt="صورة السؤال">':'')+'</div>'+(q.multi?'<div class="mut">أكثر من إجابة ممكنة</div>':'');
-    q.opts.forEach(function(o,k){
-      var b=btn(box,'opt','<b>'+'ABCDEFGHIJ'[k]+'</b><span dir="auto">'+esc(o)+'</span>',function(){
-        if(done)return;
-        if(!q.multi)sel=[k];else if(sel.indexOf(k)<0)sel.push(k);else sel.splice(sel.indexOf(k),1);
-        opts.forEach(function(x,j){x.classList.toggle('sel',sel.indexOf(j)>-1);});
-      });opts.push(b);
+  if(i<0||i>=Z.rows.length)return;
+  Z.i=i;var r=Z.rows[i];nav();
+  if(cache[r.id])return paint(cache[r.id]);
+  $('qb').innerHTML='<p class="mut col">'+T.load+'</p>';
+  post('/api/qb',{act:'q',id:r.id}).then(function(x){cache[r.id]=x.q;if(Z.rows[Z.i].id===r.id)paint(x.q);})
+  .catch(function(e){$('qb').innerHTML='<p class="col">'+(e.err==='quota'?T.quota:T.fail)+'</p>';});
+}
+function nav(){
+  var n=Z.rows.length,ok=0,no=0,dots='';
+  Z.rows.forEach(function(r){var a=Z.a[r.id];if(a&&a.done){if(a.ok)ok++;else no++;}});
+  $('cok').textContent='✓ '+ok;$('cno').textContent='✗ '+no;
+  $('qt').innerHTML='<b dir="auto">'+esc(Z.name)+'</b> <span class="mut">'+esc(S.subj.name)+'</span>';
+  $('pr').max=n;$('pr').value=Z.i+1;$('prev').disabled=!Z.i;$('next').disabled=Z.i===n-1;
+  if(n<=12)for(var k=0;k<n;k++)dots+=k===Z.i?' ●':' ·';
+  $('grid').textContent='▦ '+(Z.i+1)+' / '+n+dots;
+  var p=$('pal');p.innerHTML='';
+  Z.rows.forEach(function(r,k){var a=Z.a[r.id];btn(p,k===Z.i?'on':'',(k+1)+(a&&a.done?(a.ok?' ✓':' ✗'):''),function(){p.hidden=true;show(k);});});
+}
+function paint(q){
+  var r=Z.rows[Z.i],a=Z.a[r.id]||(Z.a[r.id]={sel:[]}),box=$('qb');
+  var tags=[T.question+' '+(Z.i+1)+' / '+Z.rows.length,r.year,r.state,q.multi?T.multi:T.single].filter(Boolean);
+  box.innerHTML='<div class="col"><div class="box"><div class="chips">'+tags.map(function(t){return '<span class="badge">'+esc(t)+'</span>';}).join('')+'</div><p dir="auto">'+esc(q.text)+'</p>'+(q.img?'<img src="'+esc(q.img)+'" alt="">':'')+'</div></div>';
+  var col=box.firstChild;
+  function check(){a.done=true;a.ok=q.ans.length===a.sel.length&&a.sel.every(function(x){return q.ans.indexOf(x)>-1;});nav();paint(q);}
+  q.opts.forEach(function(o,k){
+    var on=a.sel.indexOf(k)>-1,cls='opt';
+    if(a.done)cls+=q.ans.indexOf(k)>-1?' ok':on?' no':'';else if(on)cls+=' sel';
+    btn(col,cls,'<b>'+'ABCDEFGHIJ'[k]+'</b><span dir="auto">'+esc(o)+'</span>',function(){
+      if(a.done)return;
+      if(!q.multi){a.sel=[k];if(q.ans.length)return check();}
+      else if(on)a.sel.splice(a.sel.indexOf(k),1);else a.sel.push(k);
+      paint(q);
     });
-    var bar=document.createElement('div');bar.className='bar';box.appendChild(bar);
-    var ex=document.createElement('p');ex.dir='auto';box.appendChild(ex);
-    btn(bar,'btn','تحقق',function(){
-      if(done||!sel.length)return;done=true;
-      var right=sel.length===q.ans.length&&sel.every(function(x){return q.ans.indexOf(x)>-1;});
-      if(right&&!Q.done[i]){Q.score++;Q.done[i]=1;}
-      opts.forEach(function(x,j){x.classList.remove('sel');if(q.ans.indexOf(j)>-1)x.classList.add('ok');else if(sel.indexOf(j)>-1)x.classList.add('no');});
-      ex.textContent=!q.ans.length?'لا توجد إجابة مسجلة':(right?'إجابة صحيحة. ':'إجابة خاطئة. ')+(q.ex||'');
-    });
-    btn(bar,'btn g','السابق',function(){show(i-1);});
-    btn(bar,'btn g','التالي',function(){show(i+1);});
-    btn(bar,'btn g','عشوائي',function(){show(Math.floor(Math.random()*n));});
-    btn(bar,'btn g','الدروس',function(){menu('lesson');});
-    box.parentNode.scrollTop=0;
-  }).catch(function(e){fail(e.err==='quota'?'انتهى حدك اليومي من الأسئلة، ويتجدد غداً.':'تعذر تحميل السؤال');});
+  });
+  if(q.multi&&!a.done)btn(col,'solid opt',T.check,function(){if(a.sel.length)check();});
+  if(a.done&&q.ex)col.insertAdjacentHTML('beforeend','<div class="box" style="margin-top:14px" dir="auto">💡 '+esc(q.ex)+'</div>');
 }
 
+$('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
+all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.onclick=function(){theme(b.dataset.t);};});
+all('[data-l]',function(b){b.onclick=function(){setLang(b.dataset.l);};});
+all('[data-p]',function(b){b.onclick=function(){pane(b.dataset.p);};});
+$('wide').onclick=function(){document.body.classList.toggle('wide');};
+$('new').onclick=function(){pane('qb');ready.then(function(){go('faculty');});};
+$('back').onclick=function(){$('quiz').hidden=true;};
+$('prev').onclick=function(){show(Z.i-1);};
+$('next').onclick=function(){show(Z.i+1);};
+$('grid').onclick=function(){$('pal').hidden=!$('pal').hidden;};
+$('out').onclick=function(){set('tok','');location.reload();};
+$('join').onclick=function(){
+  var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
+  if(!/^[a-z0-9]{4,10}$/.test(v))return alert(T.code+' ؟');
+  (guest()&&n?asGuest(n):Promise.resolve()).then(function(){$('p-ch').innerHTML='<iframe src="/ch/'+v+'"></iframe>';}).catch(function(){alert(T.fail);});
+};
 function boot(){
   if(TW&&TW.initData){TW.ready();TW.expand();return post('/api/auth/tg',{initData:TW.initData}).then(keep);}
   if(!TOK)return asGuest();
   return post('/api/qb',{act:'items',step:'faculty'}).catch(function(e){if(e.status!==401)throw e;TOK='';return asGuest();});
 }
-ready=boot().catch(function(){alert('تعذر الاتصال بالموقع، حدّث الصفحة');return Promise.reject();});
-open_('home');
+theme(get('site_theme')||'light');
+setLang(lang);
+ready=boot();
+ready.then(function(){go('faculty');},function(){S.err=T.fail;draw();});
 </script></body></html>`;
