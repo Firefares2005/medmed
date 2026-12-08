@@ -7250,6 +7250,8 @@ RÈGLES:
 - Sokolow et Cornell UNIQUEMENT si l'amplitude est ample (Sokolow = SV1 + RV5 ou RV6, pathologique > 35 mm; Cornell = RaVL + SV3, pathologique > 28 mm chez l'homme et > 20 mm chez la femme), sans inventer de valeurs mesurées: écris "à calculer" si absentes.
 - Ne calcule pas le QT corrigé.
 - La conclusion mentionne le rythme, s'il est régulier ou non, la fréquence, puis les principales anomalies, de façon cohérente avec ce qui a été décrit${strong ? "; elle retient le diagnostic cible" : "; formule le diagnostic au conditionnel prudent"}.
+- Le DIAGNOSTIC CIBLE est confirmé par la source. Si l'observation contredit un signe classique de ce diagnostic, n'affirme pas ce signe: écris "à vérifier sur le tracé".
+- N'affirme jamais une valeur (fréquence, axe, durée, PR) absente de l'observation.
 - Français médical, pas de Markdown, pas de liste à puces.
 
 GABARIT:
@@ -7441,7 +7443,6 @@ async function ecgPass(env, plan, tried, deadline, stats, B, pass, pool) {
   const best = snap[bi];
   const pick = { url: best.c.url, blob: best.c.blob, credit: best.c.credit, caption: best.c.caption || "", o: best.o, fit: fits[bi] };
   if (fits[bi] >= 7) return { pick, weak: false };
-  if (fits[bi] >= 5) return { pick, weak: true };
   return { pick: null, weak: false };
 }
 
@@ -7477,6 +7478,7 @@ async function ecgPublish(env, chatId, plan, found, opts = {}) {
     `ecgc:${id}`,
     JSON.stringify({
       plan, obs: pick.o, caption: pick.caption, credit: pick.credit, fit: pick.fit, weak: !!weak,
+      url: pick.url,
       used: [...(opts.used || []), pick.url].slice(-30),
     }),
     { expirationTtl: 60 * 60 * 24 * 7 }
@@ -7494,15 +7496,53 @@ async function ecgPublish(env, chatId, plan, found, opts = {}) {
   });
 }
 
+// قراءة ثانية متأنية، والقارئ يعرف التشخيص المؤكَّد من المصدر
+function ecgGuidedPrompt(c) {
+  return `CONTEXTE CONFIRMÉ PAR LA SOURCE: cet ECG montre ${c.plan.diagnosis_fr} (${c.plan.diagnosis_en}).
+${c.caption ? `Légende des auteurs: ${trunc(c.caption, 300)}\n` : ""}Relis ce tracé lentement, dérivation par dérivation. Vérifie un par un les signes classiques de ce diagnostic et ne note que ceux que tu vois réellement. Compte la fréquence sur la grille. Si un élément n'est pas lisible, écris "non évaluable" au lieu de deviner.
+
+${ECG_OBS_PROMPT}`;
+}
+
+async function ecgReread(env, c) {
+  const url = c.url || (c.used || []).at(-1);
+  if (!url) return null;
+  try {
+    const blob = await downloadImage(url, null); // الصورة الأصلية بدقة كاملة
+    if (blob.size > VISION_MAX_BYTES) return null;
+    const out = await geminiChat(env, {
+      prompt: ecgGuidedPrompt(c),
+      dataUrl: await blobToDataUrl(blob),
+      maxTokens: 6000,
+      json: true,
+      timeoutMs: 50000,
+      effort: "high",
+    });
+    const o = parseJson(out);
+    return o && o.rythme ? o : null;
+  } catch {
+    return null;
+  }
+}
+
 async function ecgModel(env, id, c) {
-  const key = `ecgm:${id}`;
+  const key = `ecgm2:${id}`; // مفتاح جديد حتى لا تُعاد النموذجيات الخاطئة القديمة
   try {
     const cached = await env.CASES.get(key);
     if (cached) return cached;
   } catch {}
+
+  if (!c.obs2) {
+    c.obs2 = await ecgReread(env, c);
+    if (c.obs2) {
+      await env.CASES.put(`ecgc:${id}`, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 7 }).catch(() => {});
+    }
+  }
+  const cc = c.obs2 ? { ...c, obs: c.obs2, fit: 10 } : c;
+
   let out = "";
   for (let a = 0; a < 2; a++) {
-    out = await askGroq(env, TEXT_SYSTEM, ecgFillPrompt(c), 5000, false, 55000, { temperature: 0.2, effort: "low" });
+    out = await askGroq(env, TEXT_SYSTEM, ecgFillPrompt(cc), 5000, false, 55000, { temperature: 0.2, effort: "low" });
     if (/Conclusion/i.test(out) && out.length > 500) break;
   }
   if (!/Conclusion/i.test(out)) throw new Error("الرد ناقص، أعد المحاولة");
