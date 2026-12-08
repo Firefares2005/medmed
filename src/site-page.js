@@ -1,7 +1,7 @@
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>sinusale</title>
-<link rel="icon" href="data:image/png;base64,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">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -22,7 +22,7 @@ button.on,button.solid{background:var(--ink);color:var(--bg);border-color:var(--
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
 aside{width:64px;flex:none;background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px 8px;transition:width .35s var(--ease)}
 aside button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:44px;height:44px;padding:0 12px;white-space:nowrap;animation:up .5s var(--ease) backwards}
-aside button:nth-child(2){animation-delay:.05s}aside button:nth-child(3){animation-delay:.1s}aside button:nth-child(4){animation-delay:.15s}aside button:nth-child(5){animation-delay:.2s}
+aside button:nth-child(2){animation-delay:.05s}aside button:nth-child(3){animation-delay:.1s}aside button:nth-child(4){animation-delay:.15s}aside button:nth-child(5){animation-delay:.2s}aside button:nth-child(6){animation-delay:.25s}
 aside svg{transition:transform .35s var(--spring)}
 aside span{display:none}
 body.wide aside{width:190px;align-items:stretch}
@@ -137,6 +137,22 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.2}}
 
+/* الأدوات */
+.acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.acts button{border-radius:14px;padding:10px 12px;text-align:start;font-size:13px;font-weight:600}
+#txt{width:100%;min-height:120px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px;font:inherit;margin:8px 0;resize:vertical}
+#srcv{cursor:pointer;font-size:13px}
+#feed{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;white-space:pre-wrap;word-wrap:break-word;animation:up .35s var(--ease) backwards}
+.msg.me{background:var(--soft);align-self:flex-end;max-width:85%;font-weight:600}
+.msg.spin{opacity:.6}
+.msg img{max-width:100%;border-radius:12px;display:block;margin-bottom:8px}
+.msg .kbd{margin-top:10px}
+.msg .opt{font-size:14px}
+a.file{display:inline-flex;gap:6px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;color:inherit;text-decoration:none;font-weight:600;margin-bottom:6px}
+.say{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--bg);border-top:1px solid var(--line)}
+.say input{margin:0;max-width:none;flex:1}
+
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -162,6 +178,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
   #toast{bottom:80px}
   .sbox{flex:1 1 100%;max-width:none}
   .yrs{margin-inline-start:0;width:100%}
+  .acts{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
 }
 @media(max-width:380px){.grid{grid-template-columns:1fr 1fr}.group button{padding:4px 7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -169,6 +186,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 <aside>
   <button id="wide" aria-label="menu"></button>
   <button id="new" class="solid"></button>
+  <button data-p="tools"></button>
   <button data-p="mind"></button>
   <button data-p="ch"></button>
   <button data-p="acc"></button>
@@ -180,6 +198,17 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
   </div></header>
   <div id="panes">
     <section class="pane on" id="p-qb"><div class="wrap" id="home"></div></section>
+    <section class="pane" id="p-tools"><div class="wrap">
+      <h1 data-k="tools"></h1>
+      <div class="chips" style="margin-top:10px"><button id="up" data-k="upload"></button><button id="pst" data-k="paste"></button><span id="srcv" class="mut"></span></div>
+      <textarea id="txt" dir="auto" hidden></textarea>
+      <input id="extra" dir="auto">
+      <div class="acts" id="acts"></div>
+      <div id="feed"></div>
+    </div>
+    <div class="say"><button id="mic" aria-label="mic">🎤</button><input id="say" dir="auto" enterkeyhint="send"><button id="send" class="solid" data-k="send"></button></div>
+    <input type="file" id="fi" hidden accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,image/*,audio/*,video/*">
+    </section>
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-ch"><div class="wrap">
       <h1 data-k="ch"></h1><input id="name" maxlength="30"><input id="code" dir="auto">
@@ -214,12 +243,12 @@ function rtl(){return document.documentElement.dir==='rtl';}
 function hap(type){try{if(TW&&TW.initData){if(type==='tap')TW.HapticFeedback.selectionChanged();else TW.HapticFeedback.notificationOccurred(type);}}catch(e){}}
 var toastT;
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on');},2200);}
-var I={panel:'M4 4h16v16H4zM9 4v16',plus:'M12 5v14M5 12h14',map:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',cup:'M8 4h8v5a4 4 0 0 1-8 0zM12 13v5M8 20h8',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',coffee:'M5 9h11v6a5 5 0 0 1-11 0zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3',moon:'M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9'};
-var K='title,new,mind,ch,acc,faculty,year,subject,lesson,sub,all,years,prev,next,join,out,name,code,question,single,multi,check,load,empty,fail,quota,guest,finish,score,retry,redo,search,close,clear,none'.split(',');
+var I={panel:'M4 4h16v16H4zM9 4v16',plus:'M12 5v14M5 12h14',map:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',cup:'M8 4h8v5a4 4 0 0 1-8 0zM12 13v5M8 20h8',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',coffee:'M5 9h11v6a5 5 0 0 1-11 0zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3',moon:'M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9',bolt:'M13 2L4 14h7l-1 8 9-12h-7z'};
+var K='title,new,mind,ch,acc,faculty,year,subject,lesson,sub,all,years,prev,next,join,out,name,code,question,single,multi,check,load,empty,fail,quota,guest,finish,score,retry,redo,search,close,clear,none,tools,upload,paste,extra,answer,send,login,running,noSrc'.split(',');
 var L={
-ar:'sinusale|جلسة جديدة|الخرائط|التحديات|حسابي|اختر الكلية|اختر السنة|اختر المادة|اختر الدرس|تدرّب على درس واحد أو كل أسئلة المادة|كل الأسئلة|السنوات|السابق|التالي|دخول التحدي|تسجيل الخروج|اسمك في الترتيب|رمز التحدي|سؤال|إجابة واحدة|عدة إجابات|تحقق|جارٍ التحميل…|لا توجد أسئلة هنا|تعذر التحميل|انتهى حدك اليومي، يتجدد غداً|تتصفح كزائر. الدخول بتلجرام اختياري ويضيف اشتراكك وخرائطك السحابية.|إنهاء|نتيجتك|أعد الأخطاء|إعادة الجلسة|ابحث…|إغلاق|مسح|لا توجد نتائج',
-fr:'sinusale|Nouvelle session|Cartes mentales|Défis|Mon compte|Choisir la faculté|Choisir l’année|Choisir le module|Choisir le cours|Un cours précis ou toutes les questions du module|Toutes les questions|Années|Précédent|Suivant|Rejoindre|Déconnexion|Votre nom|Code du défi|Question|Choix unique|Choix multiple|Valider|Chargement…|Aucune question|Échec du chargement|Limite du jour atteinte|Mode invité. La connexion Telegram est facultative.|Terminer|Votre score|Revoir les erreurs|Recommencer|Rechercher…|Fermer|Effacer|Aucun résultat',
-en:'sinusale|New session|Mind maps|Challenges|Account|Select faculty|Select year|Select subject|Select lesson|Practice one lesson or every question in the subject|All questions|Years|Previous|Next|Join|Sign out|Your name|Challenge code|Question|Single choice|Multiple choice|Validate|Loading…|No questions here|Could not load|Daily limit reached|Browsing as guest. Telegram sign-in is optional.|Finish|Your score|Retry mistakes|Restart|Search…|Close|Clear|No results'};
+ar:'sinusale|جلسة جديدة|الخرائط|التحديات|حسابي|اختر الكلية|اختر السنة|اختر المادة|اختر الدرس|تدرّب على درس واحد أو كل أسئلة المادة|كل الأسئلة|السنوات|السابق|التالي|دخول التحدي|تسجيل الخروج|اسمك في الترتيب|رمز التحدي|سؤال|إجابة واحدة|عدة إجابات|تحقق|جارٍ التحميل…|لا توجد أسئلة هنا|تعذر التحميل|انتهى حدك اليومي، يتجدد غداً|تتصفح كزائر. الدخول بتلجرام اختياري ويضيف اشتراكك وخرائطك السحابية.|إنهاء|نتيجتك|أعد الأخطاء|إعادة الجلسة|ابحث…|إغلاق|مسح|لا توجد نتائج|الأدوات|رفع ملف|لصق نص|تفاصيل إضافية (اختياري)|اكتب إجابتك أو أمراً…|إرسال|سجّل الدخول بتلجرام من «حسابي» لاستعمال الأدوات|جارٍ التنفيذ…|ارفع ملفاً أو الصق نصاً أولاً',
+fr:'sinusale|Nouvelle session|Cartes mentales|Défis|Mon compte|Choisir la faculté|Choisir l’année|Choisir le module|Choisir le cours|Un cours précis ou toutes les questions du module|Toutes les questions|Années|Précédent|Suivant|Rejoindre|Déconnexion|Votre nom|Code du défi|Question|Choix unique|Choix multiple|Valider|Chargement…|Aucune question|Échec du chargement|Limite du jour atteinte|Mode invité. La connexion Telegram est facultative.|Terminer|Votre score|Revoir les erreurs|Recommencer|Rechercher…|Fermer|Effacer|Aucun résultat|Outils|Importer|Coller un texte|Détails (optionnel)|Votre réponse ou une commande…|Envoyer|Connectez-vous avec Telegram dans « Compte »|En cours…|Importez un fichier ou collez un texte',
+en:'sinusale|New session|Mind maps|Challenges|Account|Select faculty|Select year|Select subject|Select lesson|Practice one lesson or every question in the subject|All questions|Years|Previous|Next|Join|Sign out|Your name|Challenge code|Question|Single choice|Multiple choice|Validate|Loading…|No questions here|Could not load|Daily limit reached|Browsing as guest. Telegram sign-in is optional.|Finish|Your score|Retry mistakes|Restart|Search…|Close|Clear|No results|Tools|Upload|Paste text|Extra details (optional)|Your answer or a command…|Send|Sign in with Telegram in Account|Working…|Upload a file or paste text first'};
 function detect(){var c=((TW&&TW.initDataUnsafe&&TW.initDataUnsafe.user&&TW.initDataUnsafe.user.language_code)||navigator.language||'ar').slice(0,2).toLowerCase();return L[c]?c:'ar';}
 var lang=get('lang')||detect(),T={},TOK=get('tok');
 function guest(){return TOK.charAt(0)==='-';}
@@ -248,8 +277,9 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;$('name').placeholder=T.name;$('code').placeholder=T.code;
+  $('extra').placeholder=T.extra;$('say').placeholder=T.answer;drawActs();srcView();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
-  [['mind','map'],['ch','cup'],['acc','user']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
+  [['tools','bolt'],['mind','map'],['ch','cup'],['acc','user']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   all('iframe',function(f){try{f.contentWindow.postMessage({lang:lang,dir:document.documentElement.dir},'*');}catch(e){}});
   draw();
   if(Z&&!$('quiz').hidden){nav();var cr=Z.rows[Z.i];if(Z.end)result(1);else if(cache[cr.id])paint(cache[cr.id],0);}
@@ -429,6 +459,118 @@ function confetti(){
   }
 }
 
+/* الأدوات: كل أوامر البوت داخل الموقع */
+var ACTS=[
+ ['📄','/explain short',{ar:'ملخص PDF',fr:'Résumé PDF',en:'Summary PDF'},1],
+ ['📘','/explain long',{ar:'شرح مفصل',fr:'Explication détaillée',en:'Detailed explanation'},1],
+ ['📖','/cours',{ar:'شرح فر/عر',fr:'Cours FR/AR',en:'Course FR/AR'},1],
+ ['📋','/notes',{ar:'نقاط الدرس',fr:'Notes',en:'Notes'},1],
+ ['📊','/table',{ar:'جدول ملخص',fr:'Tableau',en:'Summary table'},1],
+ ['🗺','/schema',{ar:'خريطة ذهنية',fr:'Schéma',en:'Mind map'},1],
+ ['🆘','/sos',{ar:'مراجعة طوارئ',fr:'Révision SOS',en:'SOS review'},1],
+ ['❓','/quiz',{ar:'سؤال QCM',fr:'QCM',en:'MCQ'},1],
+ ['🎯','/qf',{ar:'أسئلة بتوجيهك',fr:'QCM ciblés',en:'Focused MCQ'},1],
+ ['🩺','/quiz_cc',{ar:'حالة + QCM',fr:'Cas + QCM',en:'Case + MCQ'},1],
+ ['📚','/session',{ar:'جلسة أسئلة',fr:'Session',en:'Session'},1],
+ ['🏥','/bigcase',{ar:'حالة ضخمة',fr:'Grand cas',en:'Big case'},1],
+ ['💬','/ask',{ar:'اسأل الدرس',fr:'Question au cours',en:'Ask the lesson'},3],
+ ['⚖️','/vs',{ar:'جدول فروق',fr:'Diagnostic différentiel',en:'Differential'},2],
+ ['🎧','/transcribe',{ar:'تفريغ صوت',fr:'Transcrire',en:'Transcribe'},1],
+ ['📝','/audiosum',{ar:'تلخيص صوت',fr:'Résumé audio',en:'Audio summary'},1],
+ ['🩻','/tlt',{ar:'تفسير TLT',fr:'Lecture TLT',en:'Chest X-ray reading'},1],
+ ['📄','/pdf',{ar:'نص إلى PDF',fr:'Texte → PDF',en:'Text → PDF'},1],
+ ['🧑‍⚕️','/patient',{ar:'مريض افتراضي',fr:'Patient simulé',en:'Simulated patient'},0],
+ ['📋','/ecos',{ar:'ECOS',fr:'ECOS',en:'OSCE'},0],
+ ['🫀','/ecg',{ar:'ECG',fr:'ECG',en:'ECG'},0],
+ ['🩻','/thorax',{ar:'Télé-thorax',fr:'Télé-thorax',en:'Chest X-ray case'},0],
+ ['📝','/observation',{ar:'Observation',fr:'Observation',en:'Observation'},0],
+ ['📊','/quota',{ar:'حصتي',fr:'Mon quota',en:'My quota'},0]
+];
+var SRC=null,ITEMS={},busy=0,rec=null;
+function needLogin(){if(!guest())return false;toast(T.login);pane('acc');return true;}
+function srcBody(){return SRC?(SRC.key?{key:SRC.key}:{text:SRC.text}):null;}
+function srcView(){$('srcv').textContent=SRC?(SRC.key?'📎 '+SRC.name+'  ✕':'✎ '+SRC.text.slice(0,40)+'…  ✕'):'';}
+function drawActs(){
+  var g=$('acts');g.innerHTML='';
+  ACTS.forEach(function(a){btn(g,'',a[0]+' '+esc(a[2][lang]||a[2].ar),function(){act(a);});});
+}
+function act(a){
+  if(needLogin())return;
+  var ex=$('extra').value.trim();
+  if((a[3]&1)&&!SRC)return toast(T.noSrc);
+  if((a[3]&2)&&!ex){$('extra').focus();return toast(T.extra);}
+  run({text:(a[1]+' '+ex).trim(),src:srcBody()},a[0]+' '+(a[2][lang]||a[2].ar)+(ex?' — '+ex:''));
+}
+function lastBot(){var m=document.querySelectorAll('#feed .msg:not(.me) [dir=auto]');return m.length?m[m.length-1].textContent:'';}
+function run(body,label){
+  if(busy)return toast(T.running);
+  busy=1;
+  if(label)el($('feed'),'div','msg me').textContent=label;
+  var w=el($('feed'),'div','msg spin');w.textContent=T.running;
+  w.scrollIntoView({behavior:'smooth',block:'end'});
+  post('/api/run',body).then(function(r){w.remove();apply(r.out||[]);})
+  .catch(function(e){w.remove();if(e.status===401){toast(T.login);pane('acc');}else toast(T.fail);})
+  .then(function(){busy=0;});
+}
+function apply(out){
+  var first=null;
+  out.forEach(function(o){
+    var e=ITEMS[o.id];
+    if(o.t==='toast')return toast(o.text);
+    if(o.t==='del'){if(e){e.remove();delete ITEMS[o.id];}return;}
+    if(o.t==='kb'){if(e)keys(e,o.kb);return;}
+    if(!e){e=ITEMS[o.id]=el($('feed'),'div','msg');e.dataset.id=o.id;first=first||e;}
+    if(o.t==='poll')poll(e,o);else fill(e,o);
+  });
+  if(first)first.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function fill(e,o){
+  e.innerHTML='';
+  if(o.t==='img'){var im=el(e,'img','');im.src=o.url;im.alt='';}
+  if(o.t==='file'){
+    var a=el(e,'a','file');a.href=o.url;a.target='_blank';a.rel='noopener';a.textContent='📄 '+(o.name||'file');
+    a.onclick=function(){try{if(TW&&TW.initData){TW.openLink(location.origin+o.url);return false;}}catch(x){}};
+  }
+  if(o.text){var p=el(e,'div','');p.setAttribute('dir','auto');p.textContent=o.text;}
+  keys(e,o.kb);
+}
+function keys(e,kb){
+  var old=e.querySelector('.kbd');if(old)old.remove();
+  if(!kb||!kb.length)return;
+  var c=el(e,'div','chips kbd');
+  kb.forEach(function(row){row.forEach(function(b){
+    btn(c,'',esc(b.text),function(){
+      var u=b.url||(b.web_app&&b.web_app.url);
+      if(u){try{if(TW&&TW.initData){/^https:\/\/t\.me\//.test(u)?TW.openTelegramLink(u):TW.openLink(u);return;}}catch(x){}return window.open(u,'_blank');}
+      if(b.callback_data)run({cb:b.callback_data,mid:+e.dataset.id});
+    });
+  });});
+}
+function poll(e,o){
+  e.innerHTML='';
+  var q=el(e,'div','');q.setAttribute('dir','auto');q.style.fontWeight='600';q.textContent=o.q;
+  var done=false;
+  o.opts.forEach(function(t,k){
+    btn(e,'opt','<b>'+'ABCDEFGHIJ'[k]+'</b><span dir="auto">'+esc(t)+'</span>',function(){
+      if(done)return;done=true;
+      var opts=e.querySelectorAll('.opt');
+      if(o.ok<0){opts[k].classList.add('sel');return;}
+      hap(k===o.ok?'success':'error');
+      opts[o.ok].classList.add('ok');if(k!==o.ok)opts[k].classList.add('no');
+      e.classList.add('done');
+      if(o.ex)el(e,'div','why mut').textContent='💡 '+o.ex;
+      keys(e,o.kb);
+    }).style.setProperty('--i',k);
+  });
+  keys(e,o.kb);
+}
+function upload(f,name){
+  var fd=new FormData();fd.append('file',f,name||f.name||'file');
+  toast(T.running);
+  return fetch('/api/upload',{method:'POST',headers:{authorization:'Bearer '+TOK},body:fd})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
+}
+
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
 all('[data-l]',function(b){b.onclick=function(){setLang(b.dataset.l);};});
@@ -444,6 +586,36 @@ $('join').onclick=function(){
   var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
   if(!/^[a-z0-9]{4,10}$/.test(v))return toast(T.code+' ?');
   (guest()&&n?asGuest(n):Promise.resolve()).then(function(){$('p-ch').innerHTML='<iframe src="/ch/'+v+'?lang='+lang+'"></iframe>';}).catch(function(){toast(T.fail);});
+};
+$('up').onclick=function(){if(!needLogin())$('fi').click();};
+$('fi').onchange=function(){
+  var f=$('fi').files[0];$('fi').value='';if(!f)return;
+  upload(f).then(function(j){SRC={key:j.key,name:j.name};$('txt').hidden=true;$('txt').value='';srcView();toast('✓ '+j.name);})
+  .catch(function(e){toast((e&&e.msg)||T.fail);});
+};
+$('pst').onclick=function(){$('txt').hidden=!$('txt').hidden;if(!$('txt').hidden)$('txt').focus();};
+$('txt').oninput=function(){var v=$('txt').value.trim();SRC=v?{text:v}:null;srcView();};
+$('srcv').onclick=function(){SRC=null;$('txt').value='';srcView();};
+$('send').onclick=function(){
+  var v=$('say').value.trim();if(!v||needLogin())return;
+  $('say').value='';
+  run(v.charAt(0)==='/'?{text:v,src:srcBody()}:{text:v,replyText:lastBot()},v);
+};
+$('say').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();$('send').click();}};
+$('mic').onclick=function(){
+  if(needLogin())return;
+  if(rec){rec.stop();return;}
+  if(!navigator.mediaDevices||!window.MediaRecorder)return toast('🎤 ✗');
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+    var parts=[];rec=new MediaRecorder(st);
+    rec.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data);};
+    rec.onstop=function(){
+      st.getTracks().forEach(function(t){t.stop();});rec=null;$('mic').classList.remove('on');
+      var type=(parts[0]&&parts[0].type)||'audio/webm',ext=/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm';
+      upload(new Blob(parts,{type:type}),'voice.'+ext).then(function(j){run({audio:j.key,replyText:lastBot()},'🎤');}).catch(function(){toast(T.fail);});
+    };
+    rec.start();$('mic').classList.add('on');
+  }).catch(function(){toast('🎤 ✗');});
 };
 
 /* تأثير الضغط */

@@ -147,7 +147,11 @@ function fetchB(B, url, opts = {}, ms = 8000) {
 const THREAD_METHODS = new Set(["sendMessage", "sendPoll", "sendPhoto", "sendDocument"]);
 
 // env.THREAD يُضبط لكل طلب على حدة (انظر fetch في آخر الملف)، فلا يختلط بين طلبين متزامنين
+// طلبات القراءة تمر إلى تلجرام حتى من الموقع
+const SINK_PASS = new Set(["getChatMember", "getMe", "getChat", "getFile"]);
+
 async function tg(env, method, body) {
+  if (env.SINK && !SINK_PASS.has(method)) return sinkTg(env, method, body);
   if (env.THREAD && THREAD_METHODS.has(method) && body.message_thread_id == null) {
     body = { ...body, message_thread_id: env.THREAD };
   }
@@ -469,11 +473,7 @@ async function getPdfFull(env, doc) {
   const problem = fileProblem(f);
   if (problem) throw new Error(problem.replace("⚠️ ", ""));
 
-  const info = await tg(env, "getFile", { file_id: f.file_id });
-  if (!info.ok) throw new Error("تعذر الحصول على الملف");
-  const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
-  if (!res.ok) throw new Error("فشل تحميل الملف");
-  const buf = new Uint8Array(await res.arrayBuffer());
+  const buf = await fileBytes(env, f);
 
   let text;
   try {
@@ -537,6 +537,10 @@ async function blobToDataUrl(blob) {
 }
 
 async function sendMedia(env, method, field, chatId, blob, caption, extra = {}) {
+  if (env.SINK) {
+    const name = blob.type?.includes("png") ? "image.png" : "image.jpg";
+    return sinkFile(env, blob, name, blob.type || "image/jpeg", caption, extra.reply_markup, method === "sendPhoto" ? "img" : "file");
+  }
   const fd = new FormData();
   fd.append("chat_id", String(chatId));
   if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
@@ -996,6 +1000,7 @@ async function buildExplainPdf(raw, fallbackTitle, label) {
 }
 
 async function sendPdf(env, chatId, bytes, filename, caption, replyTo) {
+  if (env.SINK) return sinkFile(env, bytes, filename, "application/pdf", caption, null, "file");
   const fd = new FormData();
   fd.append("chat_id", String(chatId));
   if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
@@ -5699,13 +5704,19 @@ async function getAudioText(env, a, lang) {
   } catch {}
 
   if (a.size > MAX_PDF_BYTES) throw new Error("الملف أكبر من 20MB (حد تلجرام للبوتات)");
-  const info = await tg(env, "getFile", { file_id: a.file_id });
-  if (!info.ok) throw new Error("تعذر الحصول على الملف (ربما أكبر من 20MB)");
-  const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
-  if (!res.ok) throw new Error("فشل تحميل الملف");
-  const buf = new Uint8Array(await res.arrayBuffer());
+  let buf, path = "";
+  if (String(a.file_id).startsWith("web:")) {
+    buf = await fileBytes(env, a);
+  } else {
+    const info = await tg(env, "getFile", { file_id: a.file_id });
+    if (!info.ok) throw new Error("تعذر الحصول على الملف (ربما أكبر من 20MB)");
+    path = info.result.file_path;
+    const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${path}`);
+    if (!res.ok) throw new Error("فشل تحميل الملف");
+    buf = new Uint8Array(await res.arrayBuffer());
+  }
 
-  let ext = (a.name.match(/\.(\w+)$/) || info.result.file_path.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || "ogg";
+  let ext = (a.name.match(/\.(\w+)$/) || path.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || "ogg";
   if (ext === "oga" || ext === "opus") ext = "ogg";
   const text = await groqTranscribe(env, buf, `audio.${ext}`, lang);
   if (!text) throw new Error("لم أسمع كلاماً واضحاً في هذا الملف");
@@ -5717,6 +5728,7 @@ async function getAudioText(env, a, lang) {
 }
 
 async function sendTextFile(env, chatId, text, filename, caption, replyTo) {
+  if (env.SINK) return sinkFile(env, new TextEncoder().encode(text), filename, "text/plain; charset=utf-8", caption, null, "file");
   const fd = new FormData();
   fd.append("chat_id", String(chatId));
   if (env.THREAD) fd.append("message_thread_id", String(env.THREAD));
@@ -6934,10 +6946,21 @@ La trachée est [centrée / déviée vers la droite / déviée vers la gauche], 
 
 Au total, il s'agit d'une radiographie thoracique de face montrant une opacité [unique / multiple], située au niveau [localisation et côté], de forme [arrondie / ovalaire], de densité [...], de structure [homogène / hétérogène], à limites [nettes / floues] et à contours [réguliers / irréguliers / spiculés]. Cet aspect radiologique évoque principalement [diagnostic à discuter], à confronter aux données cliniques et biologiques et à compléter, si nécessaire, par une TDM thoracique.`;
 async function tgDownload(env, f) {
-  const info = await tg(env, "getFile", { file_id: f.file_id });
-  if (!info.ok) throw new Error("تعذر الحصول على الصورة");
+  return fileBytes(env, f);
+}
+
+// يقرأ الملف من تلجرام، أو من التخزين إن كان مرفوعاً من الموقع
+async function fileBytes(env, f) {
+  const fid = String(f.file_id || "");
+  if (fid.startsWith("web:")) {
+    const b = await env.CASES.get(`wup:${fid.slice(4)}`, "arrayBuffer");
+    if (!b) throw new Error("انتهت صلاحية الملف المرفوع، ارفعه من جديد");
+    return new Uint8Array(b);
+  }
+  const info = await tg(env, "getFile", { file_id: fid });
+  if (!info.ok) throw new Error("تعذر الحصول على الملف");
   const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
-  if (!res.ok) throw new Error("فشل تحميل الصورة");
+  if (!res.ok) throw new Error("فشل تحميل الملف");
   return new Uint8Array(await res.arrayBuffer());
 }
 
@@ -9800,6 +9823,174 @@ function d1kv(db, old) {
   };
 }
 
+
+// ================== الموقع: تشغيل أوامر البوت عبر /api/run ==================
+// بدل الإرسال إلى تلجرام، تُجمع النتائج وتُعاد إلى الموقع
+function sinkTg(env, method, body) {
+  const S = env.SINK;
+  const kb = body.reply_markup?.inline_keyboard;
+  const okId = (id) => ({ ok: true, result: { message_id: id, chat: { id: body.chat_id } } });
+  switch (method) {
+    case "sendMessage": {
+      const id = ++S.n;
+      S.out.push({ t: "msg", id, text: body.text, kb });
+      return okId(id);
+    }
+    case "sendPhoto": {
+      const id = ++S.n;
+      const ph = String(body.photo || "");
+      S.out.push({ t: /^https?:/.test(ph) ? "img" : "msg", id, url: ph, text: body.caption || "", kb });
+      return okId(id);
+    }
+    case "sendPoll": {
+      const id = ++S.n;
+      S.out.push({
+        t: "poll", id, q: body.question, opts: body.options,
+        ok: body.type === "quiz" ? body.correct_option_id : -1, ex: body.explanation || "", kb,
+      });
+      return { ok: true, result: { message_id: id, poll: { id: `web${id}` } } };
+    }
+    case "editMessageText":
+      S.out.push({ t: "edit", id: body.message_id, text: body.text, kb });
+      return okId(body.message_id);
+    case "editMessageMedia":
+      S.out.push({ t: "edit", id: body.message_id, text: body.media?.caption || "", kb });
+      return okId(body.message_id);
+    case "editMessageReplyMarkup":
+      S.out.push({ t: "kb", id: body.message_id, kb: kb || [] });
+      return okId(body.message_id);
+    case "deleteMessage":
+      S.out.push({ t: "del", id: body.message_id });
+      return { ok: true, result: true };
+    case "answerCallbackQuery":
+      if (body.text) S.out.push({ t: "toast", text: body.text });
+      return { ok: true, result: true };
+    default:
+      return { ok: true, result: true };
+  }
+}
+
+// يحفظ الملف الناتج (PDF أو صورة) ويعطي الموقع رابطاً له
+async function sinkFile(env, data, name, mime, caption, markup, kind) {
+  const key = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  const u8 = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : new Uint8Array(data);
+  await env.CASES.put(`wf:${key}`, u8, {
+    expirationTtl: 60 * 60 * 24 * 3,
+    metadata: { n: String(name || "file").slice(0, 80), t: mime || "application/octet-stream" },
+  });
+  const id = ++env.SINK.n;
+  env.SINK.out.push({ t: kind, id, url: `/api/file/${key}`, name: name || "file", text: caption || "", kb: markup?.inline_keyboard });
+  return { ok: true, result: { message_id: id, chat: { id: 0 } } };
+}
+
+async function webFile(env, key) {
+  if (!/^[a-f0-9]{20}$/.test(key)) return new Response("not found", { status: 404 });
+  const r = await env.CASES.getWithMetadata(`wf:${key}`, "arrayBuffer");
+  if (!r?.value) return new Response("expired", { status: 404 });
+  const m = r.metadata || {};
+  return new Response(r.value, {
+    headers: {
+      "content-type": m.t || "application/octet-stream",
+      "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(m.n || "file")}`,
+      "cache-control": "private, max-age=86400",
+    },
+  });
+}
+
+// رفع ملف من الموقع (PDF، Word، صور، صوت...)
+async function webUpload(req, env) {
+  const user = await authUser(env, req, {});
+  if (!user) return mmJson({ err: "auth" }, 401);
+  const fd = await req.formData().catch(() => null);
+  const file = fd?.get("file");
+  if (!file || typeof file === "string") return mmJson({ err: "bad" }, 400);
+  if (file.size > MAX_PDF_BYTES) return mmJson({ err: "big", msg: "⚠️ الملف أكبر من 20MB." }, 413);
+  const full = String(file.name || "file");
+  const name = full.length > 80 ? full.slice(-80) : full;
+  const mime = String(file.type || "");
+  let kind = detectKind(full, mime);
+  if (kind === "unknown" && (mime.startsWith("audio/") || mime.startsWith("video/") || AUDIO_EXT.test(full))) kind = "audio";
+  const pr = kind === "audio" ? null : fileProblem({ kind, size: file.size });
+  if (pr) return mmJson({ err: "type", msg: pr }, 415);
+  const key = "w" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  const ttl = { expirationTtl: 60 * 60 * 24 * 3 };
+  await env.CASES.put(`wup:${key}`, new Uint8Array(await file.arrayBuffer()), ttl);
+  await env.CASES.put(`wupm:${key}`, JSON.stringify({ uid: user.id, name, mime, size: file.size, kind }), ttl);
+  return mmJson({ key, name, kind, size: file.size });
+}
+
+const WEB_CMDS = new Set([
+  "/explain", "/quiz", "/quiz_cc", "/qf", "/session", "/ask", "/sos", "/vs", "/schema", "/cours", "/notes",
+  "/table", "/bigcase", "/patient", "/diag", "/observation", "/ecos", "/thorax", "/tlt", "/ecg",
+  "/transcribe", "/audiosum", "/pdf", "/done", "/browse", "/quota", "/subscribe", "/top", "/me",
+]);
+
+async function webMeta(env, uid, key) {
+  if (!/^w[a-f0-9]{20}$/.test(String(key || ""))) return null;
+  try {
+    const m = JSON.parse((await env.CASES.get(`wupm:${key}`)) || "null");
+    return m && m.uid === uid ? m : null; // كل مستخدم يصل إلى ملفاته فقط
+  } catch {
+    return null;
+  }
+}
+
+// يحوّل المصدر المختار في الموقع إلى «رسالة مردود عليها» كما في تلجرام
+async function webSrc(env, uid, s) {
+  if (!s) return null;
+  if (s.text) return { message_id: 1, text: String(s.text).slice(0, PDF_STORE_CHARS) };
+  const m = await webMeta(env, uid, s.key);
+  if (!m) return null;
+  const base = { file_id: `web:${s.key}`, file_unique_id: s.key, file_size: m.size };
+  if (m.kind === "audio") return { message_id: 1, audio: { ...base, file_name: m.name } };
+  return { message_id: 1, document: { ...base, file_name: m.name, mime_type: m.mime } };
+}
+
+async function webRun(req, env0) {
+  let b;
+  try {
+    b = await req.json();
+  } catch {
+    return mmJson({ err: "bad" }, 400);
+  }
+  const user = await authUser(env0, req, b); // الزوار مرفوضون: الأدوات للمسجلين فقط
+  if (!user) return mmJson({ err: "auth" }, 401);
+
+  const env = { ...env0, SINK: { n: Date.now() % 1e9, out: [] }, ORIGIN: new URL(req.url).origin };
+  const chat = { id: user.id, type: "private" };
+  const from = { id: user.id, first_name: user.name, is_bot: false };
+
+  try {
+    if (b.cb) {
+      const data = String(b.cb).slice(0, 64);
+      if (/^(fm|agc|ch|cm|qb|qq|lsm|lso|lsn):/.test(data)) return mmJson({ out: [{ t: "toast", text: "🚫" }] });
+      await handleCallback(env, { id: "web", data, from, message: { message_id: Number(b.mid) || 1, chat } });
+    } else {
+      const text = String(b.text || "").trim().slice(0, 4000);
+      const msg = { message_id: ++env.SINK.n, chat, from, text };
+      if (text.startsWith("/")) {
+        if (!WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase())) return mmJson({ err: "cmd" }, 400);
+        const rt = await webSrc(env, user.id, b.src);
+        if (rt) msg.reply_to_message = rt;
+      } else {
+        if (b.audio) {
+          const m = await webMeta(env, user.id, b.audio);
+          if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
+          msg.audio = { file_id: `web:${b.audio}`, file_unique_id: b.audio, file_name: m.name, file_size: m.size };
+        } else if (!text) return mmJson({ err: "bad" }, 400);
+        if (b.replyText) {
+          msg.reply_to_message = { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) };
+        }
+      }
+      await handle(env, msg);
+    }
+  } catch (e) {
+    env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: `❌ خطأ داخلي: ${trunc(e?.message || e, 300)}` });
+  }
+  return mmJson({ out: env.SINK.out });
+}
+
+
 export default {
   async fetch(req, rawEnv, ctx) {
     // كل env.CASES أصبح يكتب في D1
@@ -9837,6 +10028,9 @@ export default {
       return mmJson({ token: await signToken(env0, u.id, u.name), user: u });
     }
     if (req.method === "POST" && path === "/api/mm-file") return mmFile(req, env0);
+    if (req.method === "GET" && path.startsWith("/api/file/")) return webFile(env0, path.slice(10));
+    if (req.method === "POST" && path === "/api/run") return webRun(req, env0);
+    if (req.method === "POST" && path === "/api/upload") return webUpload(req, env0);
     if (req.method !== "POST") return new Response("OK");
     if (path === "/dzwallet") return dzWebhook(req, env0);
 
