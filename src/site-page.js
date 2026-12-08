@@ -279,7 +279,7 @@ window.onTg=function(u){post('/api/auth/tg',u).then(function(j){keep(j);location
 var S={step:'faculty',items:null,yr:'',q:''},ORDER=['faculty','year','subject','lesson'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
 function go(step){
   var id=++seq;
-  S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.q='';draw();
+  S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.wil='';S.q='';draw();
   var req=step==='lesson'?{act:'overview',subj:S.subj}:{act:'items',step:step,fac:S.fac,dept:S.dept};
   post('/api/qb',req).then(function(r){if(id!==seq)return;if(step==='lesson')S.data=r;else S.items=r.items;draw();})
   .catch(function(){if(id!==seq)return;S.err=T.fail;draw();});
@@ -328,13 +328,21 @@ function draw(){
     if(filter)filter();
     return;
   }
-  var years={};
+  var years={},wils={};
+  function wilOf(r){return String(r.state||'').replace(/^ولاية\s+/,'').trim();}
   filter=search(h,g);h.appendChild(g);
-  S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;});
+  S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;var w=wilOf(r);if(w)wils[w]=1;});
   var f=el(filter.bar,'div','yrs');
   f.insertAdjacentHTML('beforeend','<span class="mut">'+T.years+':</span>');
   [''].concat(Object.keys(years).sort().reverse()).forEach(function(y){btn(f,S.yr===y?'on':'',y?esc(y):'∗',function(){S.yr=y;draw();});});
-  var rows=S.data.rows.filter(function(r){return !S.yr||String(r.year)===S.yr;});
+  var wk=Object.keys(wils).sort(function(a,b){return a.localeCompare(b,'ar');});
+  if(wk.length>1){
+    var fw=el(filter.bar,'div','yrs');
+    fw.style.cssText='margin-inline-start:0;flex-basis:100%';
+    fw.insertAdjacentHTML('beforeend','<span class="mut">'+tr({ar:'الولاية',fr:'Wilaya',en:'State'})+':</span>');
+    [''].concat(wk).forEach(function(w){btn(fw,S.wil===w?'on':'',w?esc(w):'∗',function(){S.wil=w;draw();});});
+  }
+  var rows=S.data.rows.filter(function(r){return (!S.yr||String(r.year)===S.yr)&&(!S.wil||wilOf(r)===S.wil);});
   card(g,T.all,rows.length,'all',function(){start(rows,T.all);});
   S.data.lessons.forEach(function(l){var x=rows.filter(function(r){return r.lesson_id===l.id;});card(g,l.name,x.length,'',function(){start(x,l.name);});});
   filter();
