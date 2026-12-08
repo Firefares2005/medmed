@@ -1,8 +1,11 @@
+import { ICON } from './icon-data.js';
+import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
+
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>sinusale</title>
-<link rel="icon" type="image/png" href="/icon.png">
-<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" type="image/png" href="data:image/png;base64,${ICON}">
+<link rel="apple-touch-icon" href="data:image/png;base64,${ICON}">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -12,7 +15,7 @@ export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" dat
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;height:100vh;height:100dvh;display:flex;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Inter,'IBM Plex Sans Arabic',sans-serif;font-size:14px;line-height:1.45}
-button,input{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 button{position:relative;overflow:hidden;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;transition:transform .25s var(--spring),border-color .2s,background-color .2s,color .2s,box-shadow .25s,opacity .2s}
 button:active:not(:disabled){transform:scale(.96)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -118,63 +121,12 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 #toast.on{opacity:1;transform:translate(-50%,0) scale(1)}
 .fall{position:fixed;z-index:30;top:-14px;width:8px;height:14px;border-radius:2px;pointer-events:none;animation:fall 2s ease-in forwards}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
-
-/* ===== الأدوات (AI) ===== */
-#p-tools.on{display:flex;flex-direction:column;overflow:hidden}
-.tscroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.tscroll .wrap{padding-bottom:18px}
-.src{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:14px;animation:rise .5s .05s var(--ease) backwards;transition:border-color .25s,box-shadow .3s}
-.src.has{border-color:var(--ink);box-shadow:0 14px 30px -24px rgba(0,0,0,.45)}
-.src-top{display:flex;align-items:center;gap:12px}
-.src-ic{width:42px;height:42px;flex:none;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:18px;transition:transform .35s var(--spring),background-color .2s}
-.src.has .src-ic{transform:scale(1.08)}
-.src-info{flex:1;min-width:0;display:flex;flex-direction:column}
-.src-info b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.src-info span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.src .xb{width:30px;height:30px;padding:0;border:0;background:var(--soft);display:grid;place-items:center;flex:none}
-.src .xb svg{width:13px;height:13px}
-.src .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.src .row button{display:inline-flex;align-items:center;gap:7px;font-size:13px;padding:7px 14px}
-.src .row svg{width:15px;height:15px}
-#txt{display:block;width:100%;min-height:110px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;margin:12px 0 0;resize:vertical;transition:border-color .2s,box-shadow .25s}
-#txt:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 4px var(--soft)}
-.src input{max-width:none;height:40px;margin:12px 0 0;background:var(--bg)}
-.tg{animation:up .5s var(--ease) backwards;animation-delay:calc(var(--g,0) * 70ms + 100ms)}
-.tgh{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-size:13px;font-weight:700;color:var(--mut)}
-.tgh::after{content:"";flex:1;height:1px;background:var(--line)}
-.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px}
-.a{display:flex;align-items:center;gap:10px;text-align:start;border-radius:14px;padding:9px 12px;min-height:56px;font-size:13px;font-weight:600;animation:rise .45s var(--ease) backwards;animation-delay:calc(var(--i,0) * 30ms)}
-.ai{width:34px;height:34px;flex:none;border-radius:10px;background:var(--soft);display:grid;place-items:center;font-size:17px;transition:transform .35s var(--spring),background-color .2s}
-.al{min-width:0;line-height:1.3}
-.a.need{opacity:.5}
-#feed{display:flex;flex-direction:column;gap:10px;margin-top:22px;padding-top:6px}
-#feed:empty{display:none}
-.msg{background:var(--card);border:1px solid var(--line);border-radius:18px;border-start-start-radius:5px;padding:12px 14px;white-space:pre-wrap;word-wrap:break-word;animation:up .35s var(--ease) backwards}
-.msg.me{background:var(--ink);color:var(--bg);border-color:var(--ink);align-self:flex-end;max-width:85%;font-weight:600;border-start-start-radius:18px;border-end-end-radius:5px}
-.msg.spin{color:var(--mut)}
-.msg img{max-width:100%;border-radius:12px;display:block;margin-bottom:8px}
-.msg .kbd{margin-top:10px}
-.msg .opt{font-size:14px}
-a.file{display:inline-flex;gap:6px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;color:inherit;text-decoration:none;font-weight:600;margin-bottom:6px;transition:border-color .2s,transform .25s var(--spring)}
-a.file:hover{border-color:var(--mut)}
-.dots{display:inline-flex;gap:4px;margin-inline-end:10px;vertical-align:middle}
-.dots i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:dot 1s infinite ease-in-out}
-.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
-.say{flex:none;padding:10px 12px;background:var(--bg);border-top:1px solid var(--line)}
-.say-in{max-width:1100px;margin:0 auto;display:flex;gap:8px;align-items:center}
-.say input{margin:0;max-width:none;flex:1;height:42px;border-radius:999px;padding:0 16px}
-.say button{width:42px;height:42px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
-#mic.on{background:var(--no);border-color:var(--no);color:#fff;animation:pulse 1.2s infinite}
-[dir=rtl] #send svg{transform:scaleX(-1)}
-
 @media(hover:hover){
   .card:hover{border-color:var(--mut);transform:translateY(-3px);box-shadow:0 12px 26px -18px rgba(0,0,0,.35)}
   .card:hover .badge{background:var(--ink);color:var(--bg);transform:scale(1.1)}
   .opt:not(.solid):hover{border-color:var(--mut);transform:translateY(-2px)}
   .opt.ok:hover{border-color:var(--ok)!important}.opt.no:hover{border-color:var(--no)!important}
   aside button:hover svg{transform:scale(1.2) rotate(-6deg)}
-  .a:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 10px 22px -18px rgba(0,0,0,.4)}
-  .a:hover .ai{transform:scale(1.12) rotate(-6deg)}
 }
 @keyframes ripple{to{transform:scale(1);opacity:0}}
 @keyframes fade{from{opacity:0}}
@@ -188,9 +140,7 @@ a.file:hover{border-color:var(--mut)}
 @keyframes pop{50%{transform:scale(1.025)}}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.2}}
-@keyframes dot{0%,80%,100%{transform:scale(.6);opacity:.4}40%{transform:scale(1);opacity:1}}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--no) 45%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
-
+${TOOLS_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -216,10 +166,6 @@ a.file:hover{border-color:var(--mut)}
   #toast{bottom:80px}
   .sbox{flex:1 1 100%;max-width:none}
   .yrs{margin-inline-start:0;width:100%}
-  .agrid{grid-template-columns:repeat(2,1fr)}
-  .a{padding:8px 10px;gap:8px;font-size:12.5px}
-  .ai{width:30px;height:30px;font-size:15px}
-  .say{padding:8px 10px}
 }
 @media(max-width:380px){.grid{grid-template-columns:1fr 1fr}.group button{padding:4px 7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -239,30 +185,7 @@ a.file:hover{border-color:var(--mut)}
   </div></header>
   <div id="panes">
     <section class="pane on" id="p-qb"><div class="wrap" id="home"></div></section>
-    <section class="pane" id="p-tools">
-      <div class="tscroll"><div class="wrap">
-        <h1 data-k="tools"></h1>
-        <div class="mut sub" id="tsub"></div>
-        <div class="src" id="srcbox">
-          <div class="src-top">
-            <div class="src-ic" id="srcic"></div>
-            <div class="src-info"><b id="srct" dir="auto"></b><span class="mut" id="srcv" dir="auto"></span></div>
-            <button class="xb" id="srcx" aria-label="clear"></button>
-          </div>
-          <div class="row"><button id="up"></button><button id="pst"></button></div>
-          <textarea id="txt" dir="auto" hidden></textarea>
-          <input id="extra" dir="auto">
-        </div>
-        <div id="acts"></div>
-        <div id="feed"></div>
-      </div></div>
-      <div class="say"><div class="say-in">
-        <button id="mic" aria-label="mic"></button>
-        <input id="say" dir="auto" enterkeyhint="send">
-        <button id="send" class="solid" aria-label="send"></button>
-      </div></div>
-      <input type="file" id="fi" hidden accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,image/*,audio/*,video/*">
-    </section>
+    <section class="pane" id="p-tools">${TOOLS_HTML}</section>
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-ch"><div class="wrap">
       <h1 data-k="ch"></h1><input id="name" maxlength="30"><input id="code" dir="auto">
@@ -332,13 +255,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;$('name').placeholder=T.name;$('code').placeholder=T.code;
-  $('extra').placeholder=T.extra;$('say').placeholder=T.answer;
-  $('up').innerHTML=ic(I.up)+'<span>'+esc(T.upload)+'</span>';
-  $('pst').innerHTML=ic(I.doc)+'<span>'+esc(T.paste)+'</span>';
-  $('send').innerHTML=ic(I.send);$('send').setAttribute('aria-label',T.send);
-  $('mic').innerHTML=ic(I.mic);
-  $('srcx').innerHTML=ic(I.x);$('srcx').setAttribute('aria-label',T.clear);
-  drawActs();srcView();
+  toolsLang();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map'],['ch','cup'],['acc','user']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   all('iframe',function(f){try{f.contentWindow.postMessage({lang:lang,dir:document.documentElement.dir},'*');}catch(e){}});
@@ -520,147 +437,7 @@ function confetti(){
   }
 }
 
-/* الأدوات: كل أوامر البوت داخل الموقع (مرتبة في مجموعات) */
-var TX={
- sub:{ar:'ارفع درسك أو الصق نصاً، ثم اختر الأداة المناسبة',fr:'Importez votre cours ou collez un texte, puis choisissez un outil',en:'Upload your lesson or paste text, then pick a tool'},
- src:{ar:'مصدر الدرس',fr:'Source du cours',en:'Lesson source'},
- file:{ar:'ملف مرفوع',fr:'Fichier importé',en:'Uploaded file'},
- text:{ar:'نص ملصوق',fr:'Texte collé',en:'Pasted text'}
-};
-var GR=[
- {k:'study',n:{ar:'الدراسة والتلخيص',fr:'Étude et résumés',en:'Study & summaries'}},
- {k:'practice',n:{ar:'أسئلة وتدريب',fr:'Questions et entraînement',en:'Questions & practice'}},
- {k:'sim',n:{ar:'محاكاة سريرية',fr:'Simulation clinique',en:'Clinical simulation'}},
- {k:'media',n:{ar:'صوت وملفات',fr:'Audio et fichiers',en:'Audio & files'}}
-];
-var ACTS=[
- ['📄','/explain short',{ar:'ملخص PDF',fr:'Résumé PDF',en:'Summary PDF'},1,'study'],
- ['📘','/explain long',{ar:'شرح مفصل',fr:'Explication détaillée',en:'Detailed explanation'},1,'study'],
- ['📖','/cours',{ar:'شرح فر/عر',fr:'Cours FR/AR',en:'Course FR/AR'},1,'study'],
- ['📋','/notes',{ar:'نقاط الدرس',fr:'Notes',en:'Notes'},1,'study'],
- ['📊','/table',{ar:'جدول ملخص',fr:'Tableau',en:'Summary table'},1,'study'],
- ['🗺','/schema',{ar:'خريطة ذهنية',fr:'Schéma',en:'Mind map'},1,'study'],
- ['🆘','/sos',{ar:'مراجعة طوارئ',fr:'Révision SOS',en:'SOS review'},1,'study'],
- ['💬','/ask',{ar:'اسأل الدرس',fr:'Question au cours',en:'Ask the lesson'},3,'study'],
- ['❓','/quiz',{ar:'سؤال QCM',fr:'QCM',en:'MCQ'},1,'practice'],
- ['🎯','/qf',{ar:'أسئلة بتوجيهك',fr:'QCM ciblés',en:'Focused MCQ'},1,'practice'],
- ['🩺','/quiz_cc',{ar:'حالة + QCM',fr:'Cas + QCM',en:'Case + MCQ'},1,'practice'],
- ['📚','/session',{ar:'جلسة أسئلة',fr:'Session',en:'Session'},1,'practice'],
- ['🏥','/bigcase',{ar:'حالة ضخمة',fr:'Grand cas',en:'Big case'},1,'practice'],
- ['⚖️','/vs',{ar:'جدول فروق',fr:'Diagnostic différentiel',en:'Differential'},2,'practice'],
- ['🧑‍⚕️','/patient',{ar:'مريض افتراضي',fr:'Patient simulé',en:'Simulated patient'},0,'sim'],
- ['📋','/ecos',{ar:'ECOS',fr:'ECOS',en:'OSCE'},0,'sim'],
- ['🫀','/ecg',{ar:'ECG',fr:'ECG',en:'ECG'},0,'sim'],
- ['🩻','/thorax',{ar:'Télé-thorax',fr:'Télé-thorax',en:'Chest X-ray case'},0,'sim'],
- ['📝','/observation',{ar:'Observation',fr:'Observation',en:'Observation'},0,'sim'],
- ['🎧','/transcribe',{ar:'تفريغ صوت',fr:'Transcrire',en:'Transcribe'},1,'media'],
- ['📝','/audiosum',{ar:'تلخيص صوت',fr:'Résumé audio',en:'Audio summary'},1,'media'],
- ['🩻','/tlt',{ar:'تفسير TLT',fr:'Lecture TLT',en:'Chest X-ray reading'},1,'media'],
- ['📄','/pdf',{ar:'نص إلى PDF',fr:'Texte → PDF',en:'Text → PDF'},1,'media'],
- ['📊','/quota',{ar:'حصتي',fr:'Mon quota',en:'My quota'},0,'media']
-];
-var SRC=null,ITEMS={},busy=0,rec=null;
-function needLogin(){if(!guest())return false;toast(T.login);pane('acc');return true;}
-function srcBody(){return SRC?(SRC.key?{key:SRC.key}:{text:SRC.text}):null;}
-function srcView(){
-  var has=!!SRC;
-  $('srcbox').classList.toggle('has',has);
-  $('srct').textContent=has?(SRC.key?SRC.name:SRC.text.slice(0,50)+(SRC.text.length>50?'…':'')):tr(TX.src);
-  $('srcv').textContent=has?tr(SRC.key?TX.file:TX.text):T.noSrc;
-  $('srcic').textContent=has?(SRC.key?'📎':'✎'):'＋';
-  $('srcx').hidden=!has;
-  all('#acts .a',function(b){b.classList.toggle('need',!has&&b.dataset.f==='1');});
-}
-function drawActs(){
-  var g=$('acts'),n=0;g.innerHTML='';
-  $('tsub').textContent=tr(TX.sub);
-  GR.forEach(function(gr,gi){
-    var sec=el(g,'section','tg');sec.style.setProperty('--g',gi);
-    el(sec,'h2','tgh',esc(tr(gr.n)));
-    var grid=el(sec,'div','agrid');
-    ACTS.forEach(function(a){
-      if(a[4]!==gr.k)return;
-      var b=btn(grid,'a','<span class="ai">'+a[0]+'</span><span class="al" dir="auto">'+esc(tr(a[2]))+'</span>',function(){act(a);});
-      b.dataset.f=(a[3]&1)?'1':'0';b.style.setProperty('--i',n++);
-    });
-  });
-}
-function act(a){
-  if(needLogin())return;
-  var ex=$('extra').value.trim();
-  if((a[3]&1)&&!SRC)return toast(T.noSrc);
-  if((a[3]&2)&&!ex){$('extra').focus();return toast(T.extra);}
-  run({text:(a[1]+' '+ex).trim(),src:srcBody()},a[0]+' '+tr(a[2])+(ex?' — '+ex:''));
-}
-function lastBot(){var m=document.querySelectorAll('#feed .msg:not(.me) [dir=auto]');return m.length?m[m.length-1].textContent:'';}
-function run(body,label){
-  if(busy)return toast(T.running);
-  busy=1;
-  if(label)el($('feed'),'div','msg me').textContent=label;
-  var w=el($('feed'),'div','msg spin','<span class="dots"><i></i><i></i><i></i></span>'+esc(T.running));
-  w.scrollIntoView({behavior:'smooth',block:'end'});
-  post('/api/run',body).then(function(r){w.remove();apply(r.out||[]);})
-  .catch(function(e){w.remove();if(e.status===401){toast(T.login);pane('acc');}else toast(T.fail);})
-  .then(function(){busy=0;});
-}
-function apply(out){
-  var first=null;
-  out.forEach(function(o){
-    var e=ITEMS[o.id];
-    if(o.t==='toast')return toast(o.text);
-    if(o.t==='del'){if(e){e.remove();delete ITEMS[o.id];}return;}
-    if(o.t==='kb'){if(e)keys(e,o.kb);return;}
-    if(!e){e=ITEMS[o.id]=el($('feed'),'div','msg');e.dataset.id=o.id;first=first||e;}
-    if(o.t==='poll')poll(e,o);else fill(e,o);
-  });
-  if(first)first.scrollIntoView({behavior:'smooth',block:'start'});
-}
-function fill(e,o){
-  e.innerHTML='';
-  if(o.t==='img'){var im=el(e,'img','');im.src=o.url;im.alt='';}
-  if(o.t==='file'){
-    var a=el(e,'a','file');a.href=o.url;a.target='_blank';a.rel='noopener';a.textContent='📄 '+(o.name||'file');
-    a.onclick=function(){try{if(TW&&TW.initData){TW.openLink(location.origin+o.url);return false;}}catch(x){}};
-  }
-  if(o.text){var p=el(e,'div','');p.setAttribute('dir','auto');p.textContent=o.text;}
-  keys(e,o.kb);
-}
-function keys(e,kb){
-  var old=e.querySelector('.kbd');if(old)old.remove();
-  if(!kb||!kb.length)return;
-  var c=el(e,'div','chips kbd');
-  kb.forEach(function(row){row.forEach(function(b){
-    btn(c,'',esc(b.text),function(){
-      var u=b.url||(b.web_app&&b.web_app.url);
-      if(u){try{if(TW&&TW.initData){/^https:\/\/t\.me\//.test(u)?TW.openTelegramLink(u):TW.openLink(u);return;}}catch(x){}return window.open(u,'_blank');}
-      if(b.callback_data)run({cb:b.callback_data,mid:+e.dataset.id});
-    });
-  });});
-}
-function poll(e,o){
-  e.innerHTML='';
-  var q=el(e,'div','');q.setAttribute('dir','auto');q.style.fontWeight='600';q.textContent=o.q;
-  var done=false;
-  o.opts.forEach(function(t,k){
-    btn(e,'opt','<b>'+'ABCDEFGHIJ'[k]+'</b><span dir="auto">'+esc(t)+'</span>',function(){
-      if(done)return;done=true;
-      var opts=e.querySelectorAll('.opt');
-      if(o.ok<0){opts[k].classList.add('sel');return;}
-      hap(k===o.ok?'success':'error');
-      opts[o.ok].classList.add('ok');if(k!==o.ok)opts[k].classList.add('no');
-      e.classList.add('done');
-      if(o.ex)el(e,'div','why mut').textContent='💡 '+o.ex;
-      keys(e,o.kb);
-    }).style.setProperty('--i',k);
-  });
-  keys(e,o.kb);
-}
-function upload(f,name){
-  var fd=new FormData();fd.append('file',f,name||f.name||'file');
-  toast(T.running);
-  return fetch('/api/upload',{method:'POST',headers:{authorization:'Bearer '+TOK},body:fd})
-    .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
-}
+${TOOLS_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
@@ -677,36 +454,6 @@ $('join').onclick=function(){
   var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
   if(!/^[a-z0-9]{4,10}$/.test(v))return toast(T.code+' ?');
   (guest()&&n?asGuest(n):Promise.resolve()).then(function(){$('p-ch').innerHTML='<iframe src="/ch/'+v+'?lang='+lang+'"></iframe>';}).catch(function(){toast(T.fail);});
-};
-$('up').onclick=function(){if(!needLogin())$('fi').click();};
-$('fi').onchange=function(){
-  var f=$('fi').files[0];$('fi').value='';if(!f)return;
-  upload(f).then(function(j){SRC={key:j.key,name:j.name};$('txt').hidden=true;$('txt').value='';srcView();toast('✓ '+j.name);})
-  .catch(function(e){toast((e&&e.msg)||T.fail);});
-};
-$('pst').onclick=function(){$('txt').hidden=!$('txt').hidden;if(!$('txt').hidden)$('txt').focus();};
-$('txt').oninput=function(){var v=$('txt').value.trim();SRC=v?{text:v}:null;srcView();};
-$('srcx').onclick=function(){SRC=null;$('txt').value='';$('txt').hidden=true;srcView();};
-$('send').onclick=function(){
-  var v=$('say').value.trim();if(!v||needLogin())return;
-  $('say').value='';
-  run(v.charAt(0)==='/'?{text:v,src:srcBody()}:{text:v,replyText:lastBot()},v);
-};
-$('say').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();$('send').click();}};
-$('mic').onclick=function(){
-  if(needLogin())return;
-  if(rec){rec.stop();return;}
-  if(!navigator.mediaDevices||!window.MediaRecorder)return toast('🎤 ✗');
-  navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
-    var parts=[];rec=new MediaRecorder(st);
-    rec.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data);};
-    rec.onstop=function(){
-      st.getTracks().forEach(function(t){t.stop();});rec=null;$('mic').classList.remove('on');
-      var type=(parts[0]&&parts[0].type)||'audio/webm',ext=/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm';
-      upload(new Blob(parts,{type:type}),'voice.'+ext).then(function(j){run({audio:j.key,replyText:lastBot()},'🎤');}).catch(function(){toast(T.fail);});
-    };
-    rec.start();$('mic').classList.add('on');
-  }).catch(function(){toast('🎤 ✗');});
 };
 
 /* تأثير الضغط */
