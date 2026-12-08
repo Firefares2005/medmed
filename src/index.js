@@ -65,6 +65,7 @@ const LIMITS = {
   addlesson: 5,   // جديد
   observation: 1, // مرة يومياً (يُحتسب عند نجاح التوليد فقط)
   tlt: 1,
+  ecg: 3,
   merge: 1,
   bigcase: 2, // حالة ضخمة مرة يومياً
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
@@ -99,6 +100,7 @@ const CMD_KEY = {
   "/lessons": "lessons", "/lesson": "lessons",
   "/addlesson": "addlesson",
   "/tlt": "tlt", "/rxt": "tlt",
+  "/ecg": "ecg", "/ekg": "ecg",
   "/mergego": "merge", // داخلي: يُستعمل عند ضغط زر «ابدأ» فقط
   "/bigcase": "bigcase", "/gc": "bigcase",
 };
@@ -1560,7 +1562,7 @@ async function wikipediaImages(term, lang, B) {
 }
 
 // 3) NIH Open-i: PubMed Central + MedPix (coll=mpx) + أشعة صدر Indiana (coll=iu)
-async function openiImages(query, { coll = "", it = "", page = 1 } = {}, stats = null, B = null) {
+async function openiImages(query, { coll = "", it = "", page = 1, noSkip = false } = {}, stats = null, B = null) {
   if (!query) return [];
   try {
     const m = (page - 1) * 12 + 1;
@@ -1580,7 +1582,7 @@ async function openiImages(query, { coll = "", it = "", page = 1 } = {}, stats =
     const data = await res.json();
     const label = coll === "mpx" ? "MedPix" : coll === "iu" ? "Indiana U. Chest X-rays" : "NIH Open-i";
     return (data.list || [])
-      .filter((x) => x.imgLarge && !OPENI_SKIP.has(String(x.modalityMajor || "")))
+      .filter((x) => x.imgLarge && (noSkip || !OPENI_SKIP.has(String(x.modalityMajor || ""))))
       .map((x) => {
         const caption = trunc(stripHtml(x.image?.caption), 400);
         return {
@@ -2234,6 +2236,7 @@ async function handleCallback(env, cb) {
   if (data.startsWith("agc:")) return void (await agentCallback(env, AGENT_DEPS, cb));   if (data.startsWith("fm:")) return void (await fileMenuCallback(env, cb));
   if (data.startsWith("obs:")) return void (await obsCallback(env, cb));
   if (data.startsWith("tl:")) return void (await tltCallback(env, cb));
+  if (data.startsWith("ecg:")) return void (await ecgCallback(env, cb));
   if (data.startsWith("mg:")) return void (await mergeCallback(env, cb));
   if (data.startsWith("ch:")) return void (await chCallback(env, cb));
   if (data.startsWith("bc:")) return void (await bcCallback(env, cb));
@@ -7159,6 +7162,483 @@ async function tltMaybeAnswer(env, msg) {
 }
 
 
+// ================== /ecg : ECG حقيقي ← وصفك (كتابة/صوت) ← تقييم + نموذجية ==================
+const ECG_TTL = 60 * 60 * 3;
+const ecgsKey = (chatId, uid) => `ecgs:${chatId}:${uid}`;
+const d = (fr, en, re) => ({ fr, en, re: new RegExp(re) });
+
+// الترتيب مهم: الأخص قبل الأعم (inferior قبل anterior)
+const ECG_DX = [
+  d("Fibrillation atriale", "atrial fibrillation", "fibrillation auriculaire|fibrillation atriale|atrial fib|afib|acfa|\\bfa\\b"),
+  d("Flutter auriculaire", "atrial flutter", "flutter"),
+  d("Torsades de pointes", "torsades de pointes", "torsade"),
+  d("Tachycardie ventriculaire", "ventricular tachycardia", "tachycardie ventriculaire|ventricular tachy|\\btv\\b"),
+  d("Tachycardie supraventriculaire (jonctionnelle)", "supraventricular tachycardia", "tsv|jonctionnelle|supraventric|svt|bouveret"),
+  d("Extrasystoles ventriculaires", "premature ventricular contractions", "extrasystole|\\bpvc\\b|\\besv\\b"),
+  d("BAV du 1er degré", "first-degree atrioventricular block", "bav 1|bav i\\b|premier degre|1er degre|first degree|pr long"),
+  d("BAV 2e degré Mobitz I (Wenckebach)", "Wenckebach Mobitz type I second degree AV block", "wenckebach|mobitz 1|mobitz i\\b"),
+  d("BAV 2e degré Mobitz II", "Mobitz type II second degree AV block", "mobitz 2|mobitz ii"),
+  d("BAV complet", "complete heart block third degree AV block", "bav complet|bav 3|troisieme degre|third degree|complete heart"),
+  d("Bloc de branche gauche", "left bundle branch block", "bbg|bloc de branche gauche|left bundle|lbbb"),
+  d("Bloc de branche droit", "right bundle branch block", "bbd|bloc de branche droit|right bundle|rbbb"),
+  d("Hémibloc antérieur gauche", "left anterior fascicular block", "hemibloc|fascicular|\\bhba\\b"),
+  d("Syndrome de Wolff-Parkinson-White", "Wolff-Parkinson-White syndrome", "wpw|wolff"),
+  d("SCA ST+ inférieur", "inferior wall myocardial infarction STEMI", "inferieur|inferior"),
+  d("SCA ST+ antérieur", "anterior wall myocardial infarction STEMI", "anterieur|anterior|stemi|sca st|\\bidm\\b|infarctus|myocardial infarction|st elevation"),
+  d("Péricardite aiguë", "acute pericarditis", "pericardite|pericarditis"),
+  d("Hyperkaliémie", "hyperkalemia", "hyperkal"),
+  d("Hypokaliémie", "hypokalemia", "hypokal"),
+  d("Embolie pulmonaire", "pulmonary embolism", "embolie|pulmonary embolism|\\bep\\b|s1q3t3"),
+  d("Hypertrophie ventriculaire gauche", "left ventricular hypertrophy", "hvg|hypertrophie ventriculaire|left ventricular hypertrophy|lvh"),
+  d("Bradycardie sinusale", "sinus bradycardia", "bradycardie"),
+  d("Syndrome de Brugada", "Brugada syndrome", "brugada"),
+  d("QT long", "long QT syndrome", "qt long|long qt"),
+  d("ECG normal (rythme sinusal)", "normal sinus rhythm", "normal"),
+];
+
+const ECG_TEMPLATE = `INTERPRÉTATION D'UN ECG
+
+Sur cet ECG à 12 dérivations [non nommé / nommé: préciser le nom], [non daté / daté: préciser la date], réalisé à l'étalonnage [standard (25 mm/s, 10 mm/mV) / non standard: préciser / non précisé], de [bonne / moyenne / mauvaise] qualité, on retrouve les éléments suivants :
+
+1. Rythme : [sinusal / non sinusal: préciser lequel].
+2. Régularité : [régulier / irrégulier].
+3. Fréquence cardiaque : [...] bpm.
+4. Ondes P : [normales / anomalie à décrire]. [Hypertrophie auriculaire gauche / droite / auriculogramme normal].
+5. Conduction auriculo-ventriculaire : [conduction auriculo-ventriculaire normale / PR allongé / PR raccourci / autre anomalie].
+6. QRS (ADAM) : Axe [normal / dévié à gauche / dévié à droite / extrême droit]. Durée [fin / large]. Amplitude [normale / ample: indices de Sokolow et de Cornell]. Morphologie en V1-V2 et V5-V6 [...], zone de transition en [...].
+7. Repolarisation : segment ST [...], onde T [...].
+
+Conclusion : il s'agit d'un [rythme] [régulier / irrégulier] à [...] bpm, avec [principales anomalies retrouvées].`;
+
+const ECG_OBS_PROMPT = `Tu es cardiologue expert en lecture d'ECG. Analyse cette image avec la méthode: identité, étalonnage, qualité, rythme, régularité, fréquence, ondes P, PR, QRS (axe, durée, amplitude, morphologie), repolarisation.
+RÈGLES: décris ce que tu VOIS. Ne dis "normal" que si c'est clairement normal, sinon "incertain". Axe via D1 et D2 (positifs dans les deux = normal; positif D1 et négatif D2 = gauche; négatif D1 et positif D2 = droit; négatifs dans les deux = extrême droit). Fréquence: calcule avec la grille si visible (300 / nombre de grands carreaux entre deux R), sinon "non évaluable". Cherche les ondes P en D2 et V1.
+Réponds UNIQUEMENT en JSON:
+{"is_real_ecg":true ou false (vrai tracé ECG enregistré; false pour schéma, dessin, page de livre, image sans tracé),
+"leads_visible":nombre de dérivations distinctes lisibles (12 si complet),
+"text_reveals_diagnosis":true ou false (vrai SEULEMENT si un texte lisible nomme explicitement le diagnostic ou l'interprétation; nom, date et étiquettes de dérivations ne comptent pas),
+"quality":0 à 10,
+"identite":"nom ou date visibles sur le tracé (oui: précise / non)",
+"etalonnage":"standard 25 mm/s et 10 mm/mV / non standard (précise) / non visible",
+"qualite_detail":"bonne/moyenne/mauvaise + raison (artefacts, ligne de base...)",
+"rythme":"sinusal / non sinusal (précise: fibrillation atriale, flutter, jonctionnel, ventriculaire...)",
+"regularite":"régulier / irrégulier (précise si irrégulièrement irrégulier)",
+"frequence":"nombre approximatif en bpm / non évaluable",
+"ondes_P":"présentes devant chaque QRS ou absentes; morphologie; hypertrophie auriculaire gauche/droite ou auriculogramme normal",
+"PR":"normal / allongé / raccourci / variable / non évaluable",
+"QRS":{"axe":"...","duree":"fin / large","amplitude":"normale / ample (précise)","morphologie":"V1-V2, V5-V6, zone de transition"},
+"repolarisation":{"ST":"sus-décalage / sous-décalage / isoélectrique (dérivations concernées)","T":"normales / négatives / amples / aplaties (dérivations)"},
+"diagnostics":["le plus probable","2e","3e"]}`;
+
+function ecgFillPrompt(c) {
+  const strong = Number(c.fit) >= 7;
+  return `Tu es professeur de cardiologie. Rédige la réponse modèle d'un étudiant pour l'interprétation d'un ECG, en suivant le GABARIT, à partir de l'OBSERVATION JSON (tirée de l'image)${strong ? " et du DIAGNOSTIC CIBLE (fiable)" : ""}.
+
+RÈGLES:
+- Commence EXACTEMENT par la phrase d'ouverture du gabarit ("Sur cet ECG à 12 dérivations ... on retrouve les éléments suivants :"), puis suis les points 1 à 7 dans l'ordre, puis la conclusion. Phrases simples, sans sous-titres supplémentaires.
+- Remplace chaque crochet par UNE seule option tirée de l'observation et supprime les crochets. Donnée absente: "non évaluable sur ce tracé". N'invente aucune valeur.
+- Nommé/daté: si l'observation signale un nom ou une date, dis qu'il est nommé/daté et que c'est à mentionner; sinon "non nommé, non daté".
+- Étalonnage: reprends l'observation (standard ou non); si non visible, écris "étalonnage non précisé".
+- Rythme sinusal seulement si l'observation confirme des ondes P avant chaque QRS.
+- Si les ondes P sont normales écris "auriculogramme normal"; si le PR est normal écris "conduction auriculo-ventriculaire normale".
+- Sokolow et Cornell UNIQUEMENT si l'amplitude est ample (Sokolow = SV1 + RV5 ou RV6, pathologique > 35 mm; Cornell = RaVL + SV3, pathologique > 28 mm chez l'homme et > 20 mm chez la femme), sans inventer de valeurs mesurées: écris "à calculer" si absentes.
+- Ne calcule pas le QT corrigé.
+- La conclusion mentionne le rythme, s'il est régulier ou non, la fréquence, puis les principales anomalies, de façon cohérente avec ce qui a été décrit${strong ? "; elle retient le diagnostic cible" : "; formule le diagnostic au conditionnel prudent"}.
+- Français médical, pas de Markdown, pas de liste à puces.
+
+GABARIT:
+${ECG_TEMPLATE}
+
+${strong ? `DIAGNOSTIC CIBLE: ${c.plan.diagnosis_fr} (${c.plan.diagnosis_en})\n` : ""}${c.caption ? `LÉGENDE DES AUTEURS: ${trunc(c.caption, 300)}\n` : ""}
+OBSERVATION:
+${JSON.stringify(c.obs)}`;
+}
+
+function ecgEvalPrompt(model, student) {
+  return `Tu es examinateur de cardiologie. Compare la réponse d'un étudiant à la RÉPONSE MODÈLE (la vérité, établie à partir de l'ECG) pour une interprétation d'ECG selon la méthode: étalonnage et qualité, rythme, régularité, fréquence, ondes P, conduction AV (PR), QRS (axe, durée, amplitude, morphologie), repolarisation, conclusion.
+Règles: juge le fond, tolère le style, l'ordre, les fautes d'orthographe et le mélange arabe/français (transcription vocale possible). Ce qui n'est pas dit = manquant. Sois précis et bienveillant. Commentaires en arabe simple, termes médicaux en français.
+
+RÉPONSE MODÈLE:
+${model}
+
+RÉPONSE DE L'ÉTUDIANT:
+${student}
+
+Réponds UNIQUEMENT avec un objet JSON:
+{"items":[{"part":"Qualité | Rythme | Régularité | Fréquence | Ondes P | PR | QRS: axe | QRS: durée | QRS: amplitude | QRS: morphologie | Repolarisation | Conclusion","ok":"oui ou partiel ou non","comment":"max 200 car."}],"missed":["éléments importants oubliés"],"errors":["affirmations fausses de l'étudiant"],"score":0,"tip":"un conseil en une phrase"}
+(score sur 10)`;
+}
+
+// ---------- اختيار التشخيص ----------
+async function ecgPlan(env, args) {
+  const a = norm(args);
+  let dx = a ? ECG_DX.find((x) => x.re.test(a)) : pickOne(ECG_DX);
+  let plan;
+  if (dx) plan = { diagnosis_fr: dx.fr, diagnosis_en: dx.en };
+  else {
+    const p = await makePlan(env, `${args} (ECG)`, "");
+    plan = { diagnosis_fr: p.diagnosis_fr, diagnosis_en: p.diagnosis_en };
+  }
+  const en = plan.diagnosis_en;
+  plan.image_queries = [`${en} ECG`, `${en} electrocardiogram 12 lead`, `${en} EKG`];
+  return plan;
+}
+
+// ---------- البحث والتحقق ----------
+async function ecgObserve(env, blob) {
+  if (blob.size > VISION_MAX_BYTES) throw new Error("كبيرة للفحص");
+  const dataUrl = await blobToDataUrl(blob);
+  const out = await geminiChat(env, { prompt: ECG_OBS_PROMPT, dataUrl, maxTokens: 3000, json: true, timeoutMs: 35000 });
+  const o = parseJson(out);
+  if (!o || typeof o.is_real_ecg === "undefined") throw new Error("وصف غير مفهوم");
+  return o;
+}
+
+function ecgReject(o) {
+  if (o.is_real_ecg !== true) return "ليس ECG حقيقياً";
+  if (!(Number(o.leads_visible) >= 6)) return "اشتقاقات ناقصة";
+  if (o.text_reveals_diagnosis === true) return "نص يكشف التشخيص";
+  if ((Number(o.quality) || 0) < 4) return "جودة ضعيفة";
+  return null;
+}
+
+const ECG_HINT = /\b(ecg|ekg|electrocardiogra\w*)\b/;
+
+async function ecgCandidates(plan, tried, stats, B, pass) {
+  const q = plan.image_queries;
+  const en = plan.diagnosis_en;
+  const jobs =
+    pass === 1
+      ? [
+          commonsSearch(q[0], B),
+          commonsSearch(q[1], B),
+          commonsCategory(en, B),
+          wikipediaImages(en, "en", B),
+          openiImages(q[0], { noSkip: true }, stats, B),
+          openiImages(q[1], { noSkip: true }, stats, B),
+        ]
+      : [
+          commonsSearch(q[2], B),
+          wikipediaImages(plan.diagnosis_fr, "fr", B),
+          openiImages(q[0], { noSkip: true, page: 2 }, stats, B),
+          openiImages(q[2], { noSkip: true }, stats, B),
+        ];
+  const lists = await Promise.all(jobs);
+  const map = new Map();
+  const maxLen = Math.max(...lists.map((l) => l.length), 0);
+  for (let i = 0; i < maxLen; i++) {
+    for (const l of lists) {
+      const x = l[i];
+      if (!x || tried.has(x.url) || map.has(x.url)) continue;
+      if (CAPTION_BAD.test(x.hint || "")) continue;
+      map.set(x.url, x);
+    }
+  }
+  const kws = [...new Set(en.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !GENERIC.has(w)))];
+  const all = [...map.values()]
+    .map((c, i) => {
+      const h = String(c.hint || c.credit || "").toLowerCase();
+      return { c, i, s: Math.min(kws.filter((w) => h.includes(w)).length, 4) + (ECG_HINT.test(h) ? 3 : 0) };
+    })
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.c);
+  for (const c of all) stats.src[c.src] = (stats.src[c.src] || 0) + 1;
+  return all.slice(0, 6);
+}
+
+async function ecgJudge(env, plan, items) {
+  const list = items
+    .map(
+      (x, i) =>
+        `#${i}: rhythm=${x.o.rythme}; regularity=${x.o.regularite}; rate=${x.o.frequence}; QRS=${JSON.stringify(x.o.QRS)}; repolarisation=${JSON.stringify(x.o.repolarisation)}; likely=${(Array.isArray(x.o.diagnostics) ? x.o.diagnostics : []).join(" | ")}` +
+        (x.c.caption ? `; source_caption=${trunc(x.c.caption, 260)}` : "")
+    )
+    .join("\n");
+  const prompt = `TARGET DIAGNOSIS: ${plan.diagnosis_en} (${plan.diagnosis_fr})
+Below are descriptions of candidate ECGs. The descriptions were written BLIND (the describer did not know the target). Some include source_caption written by the authors: treat it as reliable evidence.
+Rate how likely each ECG really shows the target diagnosis: 9-10 classic clear example, 7-8 consistent, 4-6 uncertain, 0-3 different or unrelated. Be strict.
+${list}
+Reply ONLY with JSON: {"ratings":[{"i":0,"fit":0}]}`;
+  const out = await askGroq(env, "You are a strict cardiologist.", prompt, 700, true, 10000);
+  const fits = new Array(items.length).fill(0);
+  for (const x of Array.isArray(parseJson(out)?.ratings) ? parseJson(out).ratings : []) {
+    const i = Number(x.i);
+    if (Number.isInteger(i) && i >= 0 && i < items.length) fits[i] = Number(x.fit) || 0;
+  }
+  return fits;
+}
+
+async function ecgPass(env, plan, tried, deadline, stats, B, pass) {
+  const cands = await ecgCandidates(plan, tried, stats, B, pass);
+  for (const c of cands) tried.add(c.url);
+  stats.cands += cands.length;
+
+  const valid = [];
+  let stop = false, idx = 0;
+  const worker = async () => {
+    while (!stop && idx < cands.length && valid.length < 2 && B.left > 4) {
+      const c = cands[idx++];
+      try {
+        c.blob = await downloadImage(c.url, B);
+      } catch (e) {
+        stats.err ||= `تحميل: ${trunc(e.message, 60)}`;
+        continue;
+      }
+      B.left--;
+      try {
+        const o = await ecgObserve(env, c.blob);
+        stats.described++;
+        const why = ecgReject(o);
+        if (why) {
+          stats.rejects[why] = (stats.rejects[why] || 0) + 1;
+          c.blob = null;
+        } else valid.push({ c, o });
+      } catch (e) {
+        stats.err ||= `رؤية: ${trunc(e.message, 120)}`;
+        c.blob = null;
+      }
+    }
+  };
+  const work = Promise.all([worker(), worker()]);
+  await Promise.race([work, new Promise((r) => setTimeout(r, Math.max(2500, deadline - Date.now())))]);
+  stop = true;
+
+  const snap = [...valid];
+  stats.valid += snap.length;
+  if (!snap.length) return { pick: null, weak: false };
+
+  B.left--;
+  let fits;
+  try {
+    fits = await ecgJudge(env, plan, snap);
+  } catch (e) {
+    stats.err ||= `تحكيم: ${trunc(e.message, 120)}`;
+    return { pick: null, weak: false };
+  }
+  let bi = 0;
+  fits.forEach((f, i) => { if (f > fits[bi]) bi = i; });
+  stats.best = Math.max(stats.best, fits[bi]);
+  const best = snap[bi];
+  const pick = { url: best.c.url, blob: best.c.blob, credit: best.c.credit, caption: best.c.caption || "", o: best.o, fit: fits[bi] };
+  if (fits[bi] >= 7) return { pick, weak: false };
+  if (fits[bi] >= 5) return { pick, weak: true };
+  return { pick: null, weak: false };
+}
+
+async function ecgFind(env, plan, exclude, t0) {
+  const stats = { src: {}, cands: 0, described: 0, valid: 0, best: 0, rejects: {}, err: "", openiErr: "" };
+  const B = { left: 36 };
+  const tried = new Set(exclude);
+  let result = { pick: null, weak: false };
+  for (let pass = 1; pass <= 2 && !result.pick; pass++) {
+    if (pass === 2 && (Date.now() - t0 > 26000 || B.left < 12)) break;
+    result = await ecgPass(env, plan, tried, t0 + (pass === 1 ? 24000 : 40000), stats, B, pass);
+  }
+  return { pick: result.pick, weak: result.weak, stats };
+}
+
+// ---------- النشر ----------
+async function ecgPublish(env, chatId, plan, found, opts = {}) {
+  const { pick, weak } = found;
+  const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+  await env.CASES.put(
+    `ecgc:${id}`,
+    JSON.stringify({
+      plan, obs: pick.o, caption: pick.caption, credit: pick.credit, fit: pick.fit, weak: !!weak,
+      used: [...(opts.used || []), pick.url].slice(-30),
+    }),
+    { expirationTtl: 60 * 60 * 24 * 7 }
+  );
+  const kb = {
+    inline_keyboard: [
+      [{ text: "✍️ سأجرّب أولاً", callback_data: `ecg:t:${id}` }, { text: "📋 النموذجية", callback_data: `ecg:m:${id}` }],
+      [{ text: "🔁 ECG آخر", callback_data: `ecg:n:${id}` }],
+    ],
+  };
+  if (opts.beforeSend) await opts.beforeSend();
+  await sendImage(env, chatId, pick.blob, "🫀 ECG\n\nصِف هذا التخطيط حسب الطريقة (الإيقاع ← المنتظم؟ ← التردد ← P ← PR ← QRS (ADAM) ← الارتشاف ← الخلاصة)", {
+    reply_markup: kb,
+    ...(opts.replyTo ? { reply_parameters: { message_id: opts.replyTo } } : {}),
+  });
+}
+
+async function ecgModel(env, id, c) {
+  const key = `ecgm:${id}`;
+  try {
+    const cached = await env.CASES.get(key);
+    if (cached) return cached;
+  } catch {}
+  let out = "";
+  for (let a = 0; a < 2; a++) {
+    out = await askGroq(env, TEXT_SYSTEM, ecgFillPrompt(c), 5000, false, 55000, { temperature: 0.2, effort: "low" });
+    if (/Conclusion/i.test(out) && out.length > 500) break;
+  }
+  if (!/Conclusion/i.test(out)) throw new Error("الرد ناقص، أعد المحاولة");
+  try { await env.CASES.put(key, out, { expirationTtl: 60 * 60 * 24 * 7 }); } catch {}
+  return out;
+}
+
+function ecgModelText(c, model, intro) {
+  return (
+    `${intro}\n🎯 التشخيص: ${c.plan.diagnosis_fr}\n\n${model}\n\n🔗 ${c.credit || ""}` +
+    `\n⚠️ تحليل آلي للصورة، راجعه مع أستاذك.` +
+    (c.weak ? `\n⚠️ تطابق التخطيط مع التشخيص غير مؤكد تماماً.` : "")
+  );
+}
+
+async function doEcg(env, msg, args, reply) {
+  const t0 = Date.now();
+  const chatId = msg.chat.id;
+  const wait = await reply("🫀 جاري اختيار ECG والتحقق منه...");
+  const waitId = wait?.result?.message_id;
+  const secs = () => Math.round((Date.now() - t0) / 1000);
+  try {
+    const plan = await ecgPlan(env, args.trim());
+    const found = await ecgFind(env, plan, [], t0);
+    console.log("ECG:", JSON.stringify(found.stats));
+    if (!found.pick) throw new Error("لم أجد ECG موثوقاً لهذا التشخيص، أعد المحاولة أو جرّب تشخيصاً آخر");
+    await ecgPublish(env, chatId, plan, found, {
+      replyTo: msg.message_id,
+      beforeSend: async () => { if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {}); },
+    });
+  } catch (e) {
+    const err = `❌ خطأ (${secs()}s): ${trunc(e.message, 300)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: chatId, message_id: waitId, text: err }).catch(() => {});
+    else await reply(err);
+  }
+}
+
+async function ecgCallback(env, cb) {
+  const chatId = cb.message.chat.id;
+  const [, act, id] = String(cb.data).split(":");
+  const ack = (text, alert = false) =>
+    tg(env, "answerCallbackQuery", { callback_query_id: cb.id, ...(text ? { text, show_alert: alert } : {}) });
+
+  if (act === "x") {
+    await env.CASES.delete(ecgsKey(chatId, cb.from.id)).catch(() => {});
+    await ack("أُلغيت");
+    return void (await tg(env, "editMessageReplyMarkup", {
+      chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] },
+    }).catch(() => {}));
+  }
+
+  const raw = await env.CASES.get(`ecgc:${id}`);
+  if (!raw) return void (await ack("انتهت الصلاحية، اكتب /ecg من جديد", true));
+  const c = JSON.parse(raw);
+
+  if (act === "m") {
+    await ack("⏳ جاري كتابة النموذجية...");
+    await env.CASES.delete(ecgsKey(chatId, cb.from.id)).catch(() => {});
+    try {
+      const model = await ecgModel(env, id, c);
+      for (const part of splitMessage(ecgModelText(c, model, "📋 الإجابة النموذجية"))) {
+        await tg(env, "sendMessage", { chat_id: chatId, text: part, reply_parameters: { message_id: cb.message.message_id } });
+      }
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `❌ خطأ: ${trunc(e.message, 250)}` });
+    }
+    return;
+  }
+
+  if (act === "t") {
+    await ack();
+    const r = await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text:
+        "✍️ اكتب تفسيرك للتخطيط حسب الطريقة:\n" +
+        "الجودة/المعايرة ← الإيقاع ← منتظم؟ ← التردد ← الموجات P ← PR ← QRS (ADAM) ← ST وT ← الخلاصة\n" +
+        "🎤 أو سجّله صوتاً. في المجموعات: رد على هذه الرسالة.",
+      reply_markup: {
+        inline_keyboard: [[{ text: "📋 أظهر النموذجية", callback_data: `ecg:m:${id}` }, { text: "❌ إلغاء", callback_data: `ecg:x:${id}` }]],
+      },
+    });
+    await env.CASES.put(
+      ecgsKey(chatId, cb.from.id),
+      JSON.stringify({ id, name: cb.from.first_name || "Student", qmsg: r?.result?.message_id || 0 }),
+      { expirationTtl: ECG_TTL }
+    );
+    return;
+  }
+
+  if (act === "n") {
+    await ack("🔎 جاري البحث عن ECG آخر...");
+    try {
+      const found = await ecgFind(env, c.plan, c.used || [], Date.now());
+      console.log("ECG:", JSON.stringify(found.stats));
+      if (!found.pick) return void (await tg(env, "sendMessage", { chat_id: chatId, text: "😕 لم أجد ECG آخر يجتاز التحقق." }));
+      await ecgPublish(env, chatId, c.plan, found, { used: c.used || [], replyTo: cb.message.message_id });
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: `❌ خطأ: ${trunc(e.message, 250)}` });
+    }
+  }
+}
+
+// تُستدعى لكل رسالة غير أمر؛ ترجع true إن كانت محاولة طالب في جلسة ECG
+async function ecgMaybeAnswer(env, msg) {
+  const uid = msg.from?.id;
+  if (!uid) return false;
+  const raw = await env.CASES.get(ecgsKey(msg.chat.id, uid));
+  if (!raw) return false;
+  const s = JSON.parse(raw);
+  if (msg.chat.type !== "private" && msg.reply_to_message?.message_id !== s.qmsg) return false;
+
+  let text = (msg.text || "").trim();
+  const a = audioOf(msg);
+  if (!text && a) {
+    try {
+      text = await getAudioText(env, a, "");
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id, text: `🎤 ${trunc(text, 600)}`, reply_parameters: { message_id: msg.message_id },
+      });
+    } catch (e) {
+      await tg(env, "sendMessage", {
+        chat_id: msg.chat.id, text: `❌ تعذر تفريغ الصوت: ${trunc(e.message, 150)}\nأعد التسجيل أو اكتب إجابتك.`,
+        reply_parameters: { message_id: msg.message_id },
+      });
+      return true;
+    }
+  }
+  if (!text) return false;
+  if (text.length < 20) {
+    await tg(env, "sendMessage", { chat_id: msg.chat.id, text: "✍️ أجبتك قصيرة جداً، اكتب تفسيراً أكمل.", reply_parameters: { message_id: msg.message_id } });
+    return true;
+  }
+
+  await env.CASES.delete(ecgsKey(msg.chat.id, uid)).catch(() => {});
+  const wait = await tg(env, "sendMessage", { chat_id: msg.chat.id, text: `🧪 جاري تقييم ${s.name}...`, reply_parameters: { message_id: msg.message_id } });
+  const waitId = wait?.result?.message_id;
+  try {
+    const rawc = await env.CASES.get(`ecgc:${s.id}`);
+    if (!rawc) throw new Error("انتهت صلاحية التخطيط");
+    const c = JSON.parse(rawc);
+    const model = await ecgModel(env, s.id, c);
+    const out = await askGroq(env, TEXT_SYSTEM, ecgEvalPrompt(model, trunc(text, 3000)), 2500, true, 30000, {
+      temperature: 0.2, effort: "medium",
+    });
+    const e = parseJson(out);
+    if (!e) throw new Error("فشل التقييم");
+    const okMap = { oui: "✅", partiel: "🟡", non: "❌" };
+    const items = Array.isArray(e.items) ? e.items : [];
+    let txt = `🧪 نتيجة ${s.name}\n⭐ العلامة: ${Number(e.score) || 0}/10\n`;
+    for (const it of items) txt += `\n${okMap[it.ok] || "❔"} ${trunc(it.part, 60)}: ${trunc(it.comment, 220)}`;
+    const missed = asArr(e.missed), errs = asArr(e.errors);
+    if (missed.length) txt += `\n\n❓ نسيته:\n${missed.map((x) => "- " + trunc(x, 160)).join("\n")}`;
+    if (errs.length) txt += `\n\n⚠️ أخطاء:\n${errs.map((x) => "- " + trunc(x, 160)).join("\n")}`;
+    if (e.tip) txt += `\n\n💡 ${trunc(e.tip, 250)}`;
+    txt += `\n\n${ecgModelText(c, model, "✅ الإجابة النموذجية")}`;
+
+    if (waitId) await tg(env, "deleteMessage", { chat_id: msg.chat.id, message_id: waitId }).catch(() => {});
+    for (const part of splitMessage(txt)) {
+      await tg(env, "sendMessage", { chat_id: msg.chat.id, text: part, reply_parameters: { message_id: msg.message_id } });
+    }
+  } catch (err) {
+    const m = `❌ خطأ في التقييم: ${trunc(err.message, 200)}`;
+    if (waitId) await tg(env, "editMessageText", { chat_id: msg.chat.id, message_id: waitId, text: m }).catch(() => {});
+    else await tg(env, "sendMessage", { chat_id: msg.chat.id, text: m });
+  }
+  return true;
+}
+
+
 // ================== /challenge : تحدي امتحان جماعي (Mini App) ==================
 const CH_MINS = [15, 30, 45, 60, 90, 120];
 const CH_GRACE = 5000; // سماح بالمللي ثانية لتأخر الشبكة
@@ -8782,7 +9262,8 @@ const START_TEXT =
   "/observation ← أسئلة سؤالاً سؤالاً ثم observation كاملة + PDF (مرة يومياً)\n" +
   "/ecos موضوع ← حالة ECOS بصورة محقَّق منها (أضف sans image لبدون صورة)\n" +
   "/thorax موضوع ← télé-thorax مع شرح (أضف ar للعربية)\n" +
-  "/tlt ← رد على صورة télé-thorax: تجرّب تفسيرها حسب القالب ثم أقيّمك، أو النموذجية مباشرة\n\n" +
+  "/tlt ← رد على صورة télé-thorax: تجرّب تفسيرها حسب القالب ثم أقيّمك، أو النموذجية مباشرة\n" +
+  "/ecg ← يجلب لك ECG حقيقياً (أو /ecg bbg لتشخيص محدد): تصفه كتابة أو صوتاً ثم أقيّمك وأعطيك النموذجية\n\n" +
   "🖼 دروس الصور\n" +
   "/addlesson اسم ← ابدأ رفع صور درس، ثم /done عند الانتهاء\n" +
   "/lessons ← استعراض الدروس، و/dellesson اسم ← حذف درس\n\n" +
@@ -8840,6 +9321,13 @@ async function handle(env, msg) {
     if (msg.from?.id && (raw || audioOf(msg))) {
       try {
         if (await tltMaybeAnswer(env, msg)) return;
+      } catch {}
+    }
+
+    // 0.6) محاولة طالب في جلسة /ecg (نص أو صوت)
+    if (msg.from?.id && (raw || audioOf(msg))) {
+      try {
+        if (await ecgMaybeAnswer(env, msg)) return;
       } catch {}
     }
 
@@ -8995,6 +9483,7 @@ async function handle(env, msg) {
   if (cmd === "/ecos") return void (await sendEcos(env, msg, args, reply));
   if (cmd === "/thorax" || cmd === "/telethorax") return void (await sendThorax(env, msg, args, reply));
   if (cmd === "/tlt" || cmd === "/rxt") return void (await doTlt(env, msg, args, reply));
+  if (cmd === "/ecg" || cmd === "/ekg") return void (await doEcg(env, msg, args, reply));
   if (cmd === "/merge" || cmd === "/compare") return void (await doMerge(env, msg, args, reply));
   if (cmd === "/bigcase" || cmd === "/gc") return void (await doBigCase(env, msg, args, reply));
   if (cmd === "/session") return void (await doSession(env, msg, args, reply));
