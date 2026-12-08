@@ -9941,6 +9941,26 @@ async function webSrc(env, uid, s) {
   return { message_id: 1, document: { ...base, file_name: m.name, mime_type: m.mime } };
 }
 
+
+async function webMe(req, env) {
+  const user = await authUser(env, req, {}, true);
+  if (!user) return mmJson({ err: "auth" }, 401);
+  if (user.id < 0) return mmJson({ guest: true, name: user.name });
+  const day = new Date().toISOString().slice(0, 10);
+  const entries = Object.entries(LIMITS).filter(([, v]) => v != null);
+  const used = await Promise.all(
+    entries.map(async ([k]) => parseInt((await env.CASES.get(`lim:${user.id}:${k}:${day}`).catch(() => null)) || "0", 10) || 0)
+  );
+  return mmJson({
+    id: user.id,
+    name: user.name,
+    owner: isOwnerId(user.id),
+    until: await subUntil(env, user.id),
+    bonus: await bonusGet(env, user.id),
+    limits: entries.map(([k, l], i) => ({ k, l, u: used[i] })),
+  });
+}
+
 async function webRun(req, env0) {
   let b;
   try {
@@ -10026,6 +10046,7 @@ export default {
     if (req.method === "GET" && path.startsWith("/api/file/")) return webFile(env0, path.slice(10));
     if (req.method === "POST" && path === "/api/run") return webRun(req, env0);
     if (req.method === "POST" && path === "/api/upload") return webUpload(req, env0);
+    if (req.method === "POST" && path === "/api/me") return webMe(req, env0);
     if (req.method !== "POST") return new Response("OK");
     if (path === "/dzwallet") return dzWebhook(req, env0);
 

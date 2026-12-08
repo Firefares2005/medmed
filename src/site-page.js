@@ -1,5 +1,6 @@
 import { ICON } from './icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
+import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -141,6 +142,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.2}}
 ${TOOLS_CSS}
+${ACCOUNT_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -191,10 +193,7 @@ ${TOOLS_CSS}
       <h1 data-k="ch"></h1><input id="name" maxlength="30"><input id="code" dir="auto">
       <button class="solid" id="join" data-k="join"></button>
     </div></section>
-    <section class="pane" id="p-acc"><div class="wrap">
-      <h1 data-k="acc"></h1><p id="who"></p><p class="mut" id="note"></p><div id="lw"></div>
-      <button id="out" data-k="out"></button>
-    </div></section>
+    <section class="pane" id="p-acc">${ACCOUNT_HTML}</section>
   </div>
 </main>
 <div id="quiz" hidden>
@@ -255,7 +254,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;$('name').placeholder=T.name;$('code').placeholder=T.code;
-  toolsLang();
+  toolsLang();accLang();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map'],['ch','cup'],['acc','user']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   all('iframe',function(f){try{f.contentWindow.postMessage({lang:lang,dir:document.documentElement.dir},'*');}catch(e){}});
@@ -273,14 +272,6 @@ function pane(p){
     if(p==='ch')$('name').hidden=!guest();
     if(p==='acc')account();
   });
-}
-function account(){
-  $('who').textContent=get('uname');$('out').hidden=guest();$('note').textContent=guest()?T.guest:'';
-  if(guest()&&!$('lw').firstChild){
-    var s=document.createElement('script');s.src='https://telegram.org/js/telegram-widget.js?22';
-    s.setAttribute('data-telegram-login',BOT);s.setAttribute('data-size','large');s.setAttribute('data-onauth','onTg(user)');s.setAttribute('data-request-access','write');
-    $('lw').appendChild(s);
-  }
 }
 window.onTg=function(u){post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){toast(T.fail);});};
 
@@ -438,6 +429,7 @@ function confetti(){
 }
 
 ${TOOLS_JS}
+${ACCOUNT_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
