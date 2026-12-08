@@ -638,7 +638,7 @@ async function hfChat(env, { model, messages, maxTokens = 2000, temperature = 0.
 
 // ---------- رؤية: Gemini أولاً ثم Groq/Qwen كاحتياط ----------
 // Gemini (واجهة OpenAI المتوافقة). يُستعمل لأمر /tlt فقط، وبلا رجوع صامت إلى Qwen
-async function geminiChat(env, { prompt, dataUrl, maxTokens = 3000, json = false, timeoutMs = 45000 }) {
+async function geminiChat(env, { prompt, dataUrl, maxTokens = 3000, json = false, timeoutMs = 45000, effort = "" }) {
   const keys = String(env.GEMINI_API_KEY || "").split(",").map((k) => k.trim()).filter(Boolean);
   if (!keys.length) throw new Error("GEMINI_API_KEY غير مضبوط في كلاود فلار");
   const model = env.GEMINI_MODEL || GEMINI_MODEL;
@@ -656,24 +656,31 @@ async function geminiChat(env, { prompt, dataUrl, maxTokens = 3000, json = false
       messages: [{ role: "user", content }],
     };
     if (json) body.response_format = { type: "json_object" };
-    try {
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+    if (effort) body.reasoning_effort = effort; // تفكير أقل = رد أسرع
+    const send = () =>
+      fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
+    try {
+      let res = await send();
+      if (res.status === 400 && body.reasoning_effort) {
+        delete body.reasoning_effort; // النموذج لا يقبلها: أعد بدونها
+        res = await send();
+      }
       if (res.ok) {
         const data = await res.json();
         const c = stripThink(data.choices?.[0]?.message?.content);
         if (!c) throw new Error("رد فارغ من Gemini");
-        console.log("TLT via Gemini:", model);
         return c;
       }
       lastErr = `Gemini ${res.status} (${model}) ${trunc(await res.text().catch(() => ""), 150)}`;
       if (res.status === 400 || res.status === 404) break; // اسم النموذج أو الطلب خاطئ
     } catch (e) {
       lastErr = e.message === "رد فارغ من Gemini" ? e.message : "Gemini timeout";
+      if (lastErr === "Gemini timeout") break; // لا تنتظر المهلة مرة أخرى مع مفتاح آخر
     }
   }
   throw new Error(lastErr || "فشل الاتصال بـ Gemini");
@@ -1469,7 +1476,7 @@ function mapImageInfoPages(pages, src, label) {
   for (const p of pages) {
     const ii = p.imageinfo?.[0];
     if (!ii || !["image/jpeg", "image/png"].includes(ii.mime)) continue;
-    if ((ii.width || 0) < 400 || (ii.height || 0) < 400) continue;
+    if ((ii.width || 0) < 400 || (ii.height || 0) < 150) continue;
     const meta = ii.extmetadata || {};
     const title = String(p.title || "").replace("File:", "");
     if (BAD.test(title)) continue;
@@ -7287,7 +7294,17 @@ async function ecgPlan(env, args) {
 async function ecgObserve(env, blob) {
   if (blob.size > VISION_MAX_BYTES) throw new Error("كبيرة للفحص");
   const dataUrl = await blobToDataUrl(blob);
-  const out = await geminiChat(env, { prompt: ECG_OBS_PROMPT, dataUrl, maxTokens: 3000, json: true, timeoutMs: 35000 });
+  let out;
+  try {
+    out = await geminiChat(env, { prompt: ECG_OBS_PROMPT, dataUrl, maxTokens: 2500, json: true, timeoutMs: 22000, effort: "low" });
+  } catch (e1) {
+    // احتياط: Qwen عبر Groq
+    try {
+      out = await visionChat(env, { prompt: ECG_OBS_PROMPT, dataUrl, maxTokens: 2500, json: true, timeoutMs: 20000 });
+    } catch (e2) {
+      throw new Error(`${trunc(e1.message, 80)} | ${trunc(e2.message, 80)}`);
+    }
+  }
   const o = parseJson(out);
   if (!o || typeof o.is_real_ecg === "undefined") throw new Error("وصف غير مفهوم");
   return o;
@@ -7295,7 +7312,7 @@ async function ecgObserve(env, blob) {
 
 function ecgReject(o) {
   if (o.is_real_ecg !== true) return "ليس ECG حقيقياً";
-  if (!(Number(o.leads_visible) >= 6)) return "اشتقاقات ناقصة";
+  if (!(Number(o.leads_visible) >= 1)) return "اشتقاقات ناقصة";
   if (o.text_reveals_diagnosis === true) return "نص يكشف التشخيص";
   if ((Number(o.quality) || 0) < 4) return "جودة ضعيفة";
   return null;
@@ -7367,22 +7384,23 @@ Reply ONLY with JSON: {"ratings":[{"i":0,"fit":0}]}`;
   return fits;
 }
 
-async function ecgPass(env, plan, tried, deadline, stats, B, pass) {
+async function ecgPass(env, plan, tried, deadline, stats, B, pass, pool) {
   const cands = await ecgCandidates(plan, tried, stats, B, pass);
   for (const c of cands) tried.add(c.url);
   stats.cands += cands.length;
 
-  const valid = [];
-  let stop = false, idx = 0;
+  let stop = false, idx = 0, got = 0;
   const worker = async () => {
-    while (!stop && idx < cands.length && valid.length < 2 && B.left > 4) {
+    while (!stop && idx < cands.length && got < 2 && B.left > 4 && Date.now() < deadline - 3000) {
       const c = cands[idx++];
       try {
         c.blob = await downloadImage(c.url, B);
+        stats.downloaded++;
       } catch (e) {
         stats.err ||= `تحميل: ${trunc(e.message, 60)}`;
         continue;
       }
+      if (stop) return;
       B.left--;
       try {
         const o = await ecgObserve(env, c.blob);
@@ -7391,19 +7409,22 @@ async function ecgPass(env, plan, tried, deadline, stats, B, pass) {
         if (why) {
           stats.rejects[why] = (stats.rejects[why] || 0) + 1;
           c.blob = null;
-        } else valid.push({ c, o });
+        } else {
+          pool.push({ c, o }); // مشتركة بين الجولتين: لا تضيع النتائج المتأخرة
+          got++;
+        }
       } catch (e) {
-        stats.err ||= `رؤية: ${trunc(e.message, 120)}`;
+        stats.err ||= `رؤية: ${trunc(e.message, 160)}`;
         c.blob = null;
       }
     }
   };
-  const work = Promise.all([worker(), worker()]);
-  await Promise.race([work, new Promise((r) => setTimeout(r, Math.max(2500, deadline - Date.now())))]);
+  const work = Promise.all([worker(), worker(), worker()]);
+  await Promise.race([work, new Promise((r) => setTimeout(r, Math.max(3000, deadline - Date.now())))]);
   stop = true;
 
-  const snap = [...valid];
-  stats.valid += snap.length;
+  const snap = [...pool];
+  stats.valid = snap.length;
   if (!snap.length) return { pick: null, weak: false };
 
   B.left--;
@@ -7425,15 +7446,27 @@ async function ecgPass(env, plan, tried, deadline, stats, B, pass) {
 }
 
 async function ecgFind(env, plan, exclude, t0) {
-  const stats = { src: {}, cands: 0, described: 0, valid: 0, best: 0, rejects: {}, err: "", openiErr: "" };
+  const stats = { src: {}, cands: 0, downloaded: 0, described: 0, valid: 0, best: 0, rejects: {}, err: "", openiErr: "" };
   const B = { left: 36 };
   const tried = new Set(exclude);
+  const pool = [];
   let result = { pick: null, weak: false };
   for (let pass = 1; pass <= 2 && !result.pick; pass++) {
-    if (pass === 2 && (Date.now() - t0 > 26000 || B.left < 12)) break;
-    result = await ecgPass(env, plan, tried, t0 + (pass === 1 ? 24000 : 40000), stats, B, pass);
+    if (pass === 2 && (Date.now() - t0 > 34000 || B.left < 10)) break;
+    result = await ecgPass(env, plan, tried, t0 + (pass === 1 ? 30000 : 46000), stats, B, pass, pool);
   }
   return { pick: result.pick, weak: result.weak, stats };
+}
+
+// سبب الفشل بالتفصيل (يظهر لمالك البوت فقط)
+function ecgDiag(s) {
+  const rej = Object.entries(s.rejects).map(([k, n]) => `${k}:${n}`).join("، ");
+  return (
+    `مرشحون ${s.cands} | حُمّلت ${s.downloaded} | فُحصت ${s.described} | صالحة ${s.valid} | أفضل تقييم ${s.best}/10` +
+    (rej ? `\nمرفوضة: ${rej}` : "") +
+    (s.err ? `\nخطأ: ${s.err}` : "") +
+    (s.openiErr ? `\nOpen-i: ${s.openiErr}` : "")
+  );
 }
 
 // ---------- النشر ----------
@@ -7495,7 +7528,12 @@ async function doEcg(env, msg, args, reply) {
     const plan = await ecgPlan(env, args.trim());
     const found = await ecgFind(env, plan, [], t0);
     console.log("ECG:", JSON.stringify(found.stats));
-    if (!found.pick) throw new Error("لم أجد ECG موثوقاً لهذا التشخيص، أعد المحاولة أو جرّب تشخيصاً آخر");
+    if (!found.pick) {
+      throw new Error(
+        "لم أجد ECG موثوقاً لهذا التشخيص، أعد المحاولة أو جرّب تشخيصاً آخر" +
+          (isOwnerId(msg.from?.id) ? `\n\n🔧 ${ecgDiag(found.stats)}` : "")
+      );
+    }
     await ecgPublish(env, chatId, plan, found, {
       replyTo: msg.message_id,
       beforeSend: async () => { if (waitId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: waitId }).catch(() => {}); },
