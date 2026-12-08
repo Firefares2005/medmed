@@ -7876,13 +7876,8 @@ async function authUser(env, req, b, guestOk = false) {
 }
 
 // ---------- بنك الأسئلة للموقع ----------
+// بنك الأسئلة في الموقع بلا حدود (الحد ينطبق على البوت فقط عبر qbQuotaOk)
 async function qbWebQuota(env, uid) {
-  const limit = LIMITS.qbank;
-  if (isOwnerId(uid) || limit == null || (await subUntil(env, uid))) return true;
-  const k = `lim:${uid}:qbank:${new Date().toISOString().slice(0, 10)}`;
-  const used = parseInt((await env.CASES.get(k)) || "0", 10) || 0;
-  if (used >= limit) return await bonusTake(env, uid, "qbank");
-  await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 });
   return true;
 }
 
