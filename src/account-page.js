@@ -4,7 +4,8 @@ export const ACCOUNT_CSS = String.raw`
 /* ===== الملف الشخصي ===== */
 .pf{max-width:640px;margin:0 auto}
 .pf-top{display:flex;align-items:center;gap:14px;margin:8px 0 14px;animation:up .4s var(--ease) backwards}
-.av{width:60px;height:60px;flex:none;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:24px;font-weight:700}
+.av{width:60px;height:60px;min-width:60px;flex:none;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:24px;font-weight:700;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
 .pf-top b{display:block;font-size:18px;line-height:1.3}
 .pf-top .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px;font-size:12.5px}
 .pcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px;animation:rise .45s var(--ease) backwards;animation-delay:calc(var(--i,0) * 60ms)}
@@ -96,7 +97,7 @@ function accRender(r){
 }
 function account(){
   var g=guest(),name=get('uname')||'?';
-  $('who').textContent=name;$('pav').textContent=name.charAt(0).toUpperCase();
+  $('who').textContent=name;$('pav').innerHTML=avatar();
   $('out').hidden=g;$('note').textContent=g?T.guest:'';
   $('pdata').innerHTML='';$('pid').textContent='';
   if(g){$('pst').textContent=ax('guest');$('pst').hidden=false;accWidget();return;}
