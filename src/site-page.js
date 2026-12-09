@@ -289,7 +289,8 @@ subj:{ar:'المادة',fr:'Module',en:'Subject'},
 state:{ar:'الولاية',fr:'Wilaya',en:'State'},
 noEco:{ar:'لا توجد حالات ECOS بعد',fr:'Aucun cas ECOS pour le moment',en:'No ECOS cases yet'},
 qn:{ar:'سؤال',fr:'questions',en:'questions'},
-again:{ar:'إعادة المحاولة',fr:'Réessayer',en:'Try again'}
+again:{ar:'إعادة المحاولة',fr:'Réessayer',en:'Try again'},
+grade:{ar:'السنة الدراسية',fr:'Année d’étude',en:'Study year'}
 };
 function xt(k){return tr(XL[k]);}
 function detect(){var c=((TW&&TW.initDataUnsafe&&TW.initDataUnsafe.user&&TW.initDataUnsafe.user.language_code)||navigator.language||'ar').slice(0,2).toLowerCase();return L[c]?c:'ar';}
@@ -363,11 +364,11 @@ function pane(p){
 window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){toast(T.fail);});};
 
 /* القوائم: mode ← بنك الأسئلة (faculty/year/subject/lesson) أو ECOS (eco ← ecosubj ← ecocase) */
-var S={step:'mode',items:null,yr:'',q:'',sj:'',wil:'',eco:null,ey:'',es:''},ORDER=['faculty','year','subject','lesson'],ECOS=['eco','ecosubj','ecocase'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
+var S={step:'mode',items:null,yr:'',q:'',sj:'',wil:'',gr:'',eco:null,ey:'',es:''},ORDER=['faculty','year','subject','lesson'],ECOS=['eco','ecosubj','ecocase'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
 function go(step){
   var id=++seq;
   S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.wil='';S.sj='';S.q='';
-  if(step==='mode'){S.eco=null;S.ey='';S.es='';draw();return;}
+  if(step==='mode'){S.eco=null;S.ey='';S.es='';S.gr='';draw();return;}
   if(step==='eco'){
     S.ey='';S.es='';
     if(S.eco&&S.eco.length){draw();return;}
@@ -407,12 +408,12 @@ function search(h,g){
   return filter;
 }
 /* صف أزرار تصفية (ولاية ...) */
-function fchips(par,label,vals,key,full){
-  if(vals.length<2&&!S[key])return;
+function fchips(par,label,vals,key,full,lab,force){
+  if(!force&&vals.length<2&&!S[key])return;
   var f=el(par,'div','yrs');
   if(full)f.style.cssText='margin-inline-start:0;flex-basis:100%';
   f.insertAdjacentHTML('beforeend','<span class="mut">'+esc(label)+':</span>');
-  [''].concat(vals).forEach(function(v){btn(f,S[key]===v?'on':'',v?esc(v):'∗',function(){S[key]=v;draw();});});
+  [''].concat(vals).forEach(function(v){btn(f,S[key]===v?'on':'',v?esc(lab?lab(v):v):'∗',function(){S[key]=v;draw();});});
 }
 function drawMode(){
   var h=$('home');h.innerHTML='';
@@ -430,6 +431,20 @@ function ecoLoad(id){
 }
 function eyOf(e){return String(e.year||'—');}
 function esOf(e){return String(e.subject||'—');}
+function grOf(e){return String(e.grade||'').trim();}
+function gradeName(g){
+  var n=parseInt(g,10);if(!n)return g;
+  var ar=['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة','السابعة'];
+  if(lang==='ar')return ar[n-1]||String(n);
+  if(lang==='fr')return n+(n===1?'ère':'ème')+' année';
+  return 'Year '+n;
+}
+function gradesOf(){
+  var m={};S.eco.forEach(function(e){var g=grOf(e);if(g)m[g]=1;});
+  return Object.keys(m).sort(function(a,b){return a-b;});
+}
+function ecoList(){return S.eco.filter(function(e){return !S.gr||grOf(e)===S.gr;});}
+function gradeBar(par,full){fchips(par,xt('grade'),gradesOf(),'gr',full,gradeName,true);}
 /* ECOS خطوة بخطوة: سنة الامتحان ← المادة ← الحالة */
 function drawEco(){
   var h=$('home'),n=ECOS.indexOf(S.step);h.innerHTML='';
@@ -443,22 +458,24 @@ function drawEco(){
   var g=document.createElement('div');g.className='grid';
   if(!S.eco){for(var k=0;k<8;k++)el(g,'div','sk');h.appendChild(g);return;}
   if(!S.eco.length){h.insertAdjacentHTML('beforeend','<p class="mut none">'+esc(xt('noEco'))+'</p>');return;}
-  var u=xt('cases'),m={},filter;
+  var u=xt('cases'),m={},filter,list=ecoList();
   if(n===0){
+    gradeBar(el(h,'div','tools'),true);
     h.appendChild(g);
-    S.eco.forEach(function(e){var y=eyOf(e);m[y]=(m[y]||0)+1;});
+    list.forEach(function(e){var y=eyOf(e);m[y]=(m[y]||0)+1;});
     Object.keys(m).sort().reverse().forEach(function(y){card(g,y,m[y],'',function(){S.ey=y;go('ecosubj');},u);});
+    if(!list.length)el(g,'p','mut none',esc(T.none));
     return;
   }
   if(n===1){
-    filter=search(h,g);h.appendChild(g);
-    S.eco.forEach(function(e){if(eyOf(e)===S.ey){var s=esOf(e);m[s]=(m[s]||0)+1;}});
+    filter=search(h,g);gradeBar(filter.bar,true);h.appendChild(g);
+    list.forEach(function(e){if(eyOf(e)===S.ey){var s=esOf(e);m[s]=(m[s]||0)+1;}});
     Object.keys(m).sort(function(a,b){return a.localeCompare(b);}).forEach(function(s){card(g,s,m[s],'',function(){S.es=s;go('ecocase');},u);});
     filter();
     return;
   }
-  filter=search(h,g);h.appendChild(g);
-  var base=S.eco.filter(function(e){return eyOf(e)===S.ey&&esOf(e)===S.es;}),wls={};
+  filter=search(h,g);gradeBar(filter.bar,true);h.appendChild(g);
+  var base=list.filter(function(e){return eyOf(e)===S.ey&&esOf(e)===S.es;}),wls={};
   base.forEach(function(e){var w=wilOf(e);if(w)wls[w]=1;});
   fchips(filter.bar,xt('state'),Object.keys(wls).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true);
   var rows=base.filter(function(e){return !S.wil||wilOf(e)===S.wil;});
