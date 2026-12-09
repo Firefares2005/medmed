@@ -8,32 +8,49 @@
  */
 
 export const ECG_CSS = String.raw`
-#p-ecg .ecgg{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 18px;margin:12px 0 6px}
+#p-ecg .ecgw{height:100%;display:flex}
+#p-ecg .ecgimg{flex:1.15 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px;border-inline-end:1px solid var(--line);overflow:auto}
+#p-ecg .ecgset{flex:1 1 0;min-width:0;overflow-y:auto;padding:12px 16px 24px;-webkit-overflow-scrolling:touch}
+#p-ecg .ecgv{flex:none;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:zoom-in}
+#p-ecg .ecgv canvas{display:block;width:100%;height:auto}
+#p-ecg .ecgv.zoom{cursor:zoom-out}
+#p-ecg .ecgv.zoom canvas{min-width:1100px}
+#p-ecg #ecgHint{font-size:12px}
+#p-ecg .ecgg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 16px;margin:10px 0 6px}
 #p-ecg .ecgr label{display:flex;justify-content:space-between;gap:8px;font-size:12px}
 #p-ecg input[type=range]{padding:0;border:0;margin:2px 0 6px;max-width:none;height:24px;accent-color:var(--ink);box-shadow:none;background:transparent}
-#p-ecg input[type=text]{margin:0;max-width:200px}
+#p-ecg input[type=text]{margin:0;max-width:170px}
 #p-ecg .ecgl{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}
 #p-ecg .ecgl>b{font-size:12px;min-width:110px}
 #p-ecg .ecgl button{font-size:11px;padding:3px 9px}
-#p-ecg .ecgv{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:12px}
-#p-ecg .ecgv canvas{display:block;width:100%;min-width:980px;height:auto}
 #p-ecg textarea{width:100%;min-height:90px;margin:8px 0;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px;font-size:12px;direction:ltr}
 #p-ecg summary{cursor:pointer;font-size:13px}
+@media(max-width:700px){
+  #p-ecg .ecgw{flex-direction:column}
+  #p-ecg .ecgimg{flex:0 0 auto;padding:8px 10px;gap:6px;border-inline-end:0;border-bottom:1px solid var(--line)}
+  #p-ecg .ecgset{flex:1 1 0;min-height:0;padding:10px 12px 20px}
+  #p-ecg #ecgAct button{font-size:12px;padding:4px 10px}
+}
 `;
 
 export const ECG_HTML = String.raw`
-<div class="wrap">
-  <div class="hd"><h1 id="ecgH"></h1></div>
-  <div class="mut sub" id="ecgSub"></div>
-  <div class="chips" id="ecgPre" style="margin-top:10px"></div>
-  <div class="ecgg" id="ecgCtl"></div>
-  <div id="ecgLeads"></div>
-  <div class="ecgv"><canvas id="ecgCv" width="10" height="10"></canvas></div>
-  <div class="chips" id="ecgAct" style="margin-top:12px"></div>
-  <details style="margin-top:12px"><summary id="ecgJs"></summary>
-    <textarea id="ecgTa" dir="ltr" spellcheck="false"></textarea>
-    <button class="solid" id="ecgApply"></button>
-  </details>
+<div class="ecgw">
+  <div class="ecgimg">
+    <div class="ecgv" id="ecgV"><canvas id="ecgCv" width="10" height="10"></canvas></div>
+    <div class="chips" id="ecgAct"></div>
+    <div class="mut" id="ecgHint"></div>
+  </div>
+  <div class="ecgset">
+    <div class="hd"><h1 id="ecgH"></h1></div>
+    <div class="mut sub" id="ecgSub"></div>
+    <div class="chips" id="ecgPre" style="margin-top:10px"></div>
+    <div class="ecgg" id="ecgCtl"></div>
+    <div id="ecgLeads"></div>
+    <details style="margin-top:12px"><summary id="ecgJs"></summary>
+      <textarea id="ecgTa" dir="ltr" spellcheck="false"></textarea>
+      <button class="solid" id="ecgApply"></button>
+    </details>
+  </div>
 </div>
 `;
 
@@ -104,7 +121,8 @@ var ecgL={
   json:X('البراميترات JSON (للحفظ أو الاستيراد)','Paramètres JSON (sauvegarde / import)','JSON parameters (save / import)'),
   apply:X('تطبيق','Appliquer','Apply'),
   bad:X('JSON غير صالح','JSON invalide','Invalid JSON'),
-  fail:X('تعذر التنفيذ','Échec','Failed')
+  fail:X('تعذر التنفيذ','Échec','Failed'),
+  hint:X('اضغط على الصورة لتكبيرها','Touchez l’image pour agrandir','Tap the image to zoom')
 };
 var EP=ecgDef();
 
@@ -277,7 +295,8 @@ function ecgDownload(){
 }
 function ecgUi(){
   var q=function(k){return tr(ecgL[k]);};
-  $('ecgH').textContent=q('title');$('ecgSub').textContent=q('sub');
+  $('ecgH').textContent=q('title');$('ecgSub').textContent=q('sub');$('ecgHint').textContent=q('hint');
+  $('ecgV').onclick=function(){$('ecgV').classList.toggle('zoom');};
   /* النماذج الجاهزة */
   var pre=$('ecgPre');pre.innerHTML='';
   Object.keys(ecgPresets).forEach(function(k){
