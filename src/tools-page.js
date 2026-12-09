@@ -19,7 +19,7 @@ textarea{font:inherit;color:inherit}
 .tl-dock{width:100%;max-width:792px;margin:0 auto;padding:0 16px 14px;display:flex;flex-direction:column}
 
 /* صندوق الكتابة */
-.comp{order:1;position:relative;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:12px 12px 10px;box-shadow:0 10px 30px -22px rgba(0,0,0,.35);transition:border-color .25s,box-shadow .3s;animation:rise .5s .08s var(--ease) backwards}
+.comp{position:relative;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:12px 12px 10px;box-shadow:0 10px 30px -22px rgba(0,0,0,.35);transition:border-color .25s,box-shadow .3s;animation:rise .5s .08s var(--ease) backwards}
 .comp:focus-within{border-color:var(--mut);box-shadow:0 14px 34px -22px rgba(0,0,0,.45)}
 .atts{display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 8px}
 .att{display:inline-flex;align-items:center;gap:6px;max-width:100%;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px;padding-inline-start:10px;font-size:12.5px;font-weight:600;animation:rise .35s var(--ease) backwards}
@@ -36,40 +36,49 @@ textarea{font:inherit;color:inherit}
 .crow{display:flex;align-items:center;gap:6px;margin-top:4px}
 .crow .sp{flex:1}
 .crow button{height:36px;min-width:36px;padding:0;display:grid;place-items:center;border-radius:50%}
+.crow .tbtn{display:inline-flex;align-items:center;gap:7px;width:auto;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600}
+.crow .tbtn svg{width:16px;height:16px}
+.crow .tbtn.open{background:var(--soft);border-color:var(--mut)}
 #mic.on{background:var(--no);border-color:var(--no);color:#fff;animation:pulse 1.2s infinite}
 [dir=rtl] #send svg{transform:scaleX(-1)}
-.menu{position:absolute;bottom:calc(100% + 8px);inset-inline-start:0;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 18px 40px -18px rgba(0,0,0,.4);z-index:6;animation:rise .25s var(--ease) backwards}
-.menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;border-radius:10px;padding:10px 12px;font-size:14px;text-align:start}
-.menu button:hover{background:var(--soft)}
 
-/* الأدوات: ظاهرة دائماً */
-.picker{order:2;margin-top:14px;animation:up .4s .15s var(--ease) backwards}
-.tl:not(.empty) .picker{order:0;margin:0 0 10px;animation:none}
-.cats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.cat{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:7px 14px}
-.cat svg{width:15px;height:15px}
-.plist{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px;display:grid;grid-template-columns:1fr 1fr;gap:2px;animation:up .3s var(--ease) backwards}
-.row{display:flex;align-items:center;gap:12px;border:0;background:transparent;border-radius:12px;padding:9px 10px;text-align:start;font-size:14px;font-weight:600;animation:fade .35s backwards;animation-delay:calc(var(--i,0) * 25ms)}
-.row:hover{background:var(--soft)}
+/* القوائم المنبثقة (+ و الأدوات) */
+.menu{position:absolute;bottom:calc(100% + 8px);inset-inline-start:0;min-width:230px;max-height:min(62vh,460px);overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px;box-shadow:0 18px 40px -18px rgba(0,0,0,.4);z-index:6;animation:rise .25s var(--ease) backwards;scrollbar-width:thin}
+.menu.tools-menu{width:min(340px,100%)}
+.menu .mi{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;border-radius:12px;padding:8px 10px;font-size:14px;font-weight:600;text-align:start;animation:fade .3s backwards;animation-delay:calc(var(--i,0) * 22ms)}
+.menu .mi:hover{background:var(--soft)}
+.menu .mi .ri{width:32px;height:32px}
+.menu .mi .rn{flex:1;min-width:0;line-height:1.35}
+.menu .mi .rn small{margin-inline-start:6px;font-size:11px;font-weight:500;color:var(--mut);unicode-bidi:isolate}
+.menu .mi .rc{font-size:12px;font-weight:600;color:var(--mut);min-width:18px;text-align:center}
+.menu .mi .chev{color:var(--mut);display:grid}
+.chev svg{width:15px;height:15px}
+[dir=rtl] .chev svg{transform:scaleX(-1)}
+.menu .mback{font-weight:700}
+.menu .mback .chev svg{transform:scaleX(-1)}
+[dir=rtl] .menu .mback .chev svg{transform:none}
+.menu .mi.simple{padding:10px 12px;font-weight:500}
+.menu .mi.simple svg{width:18px;height:18px;flex:none}
+.msep{height:1px;background:var(--line);margin:6px 4px}
+.menu .mnote{display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 6px;padding:9px 12px;border-radius:12px;background:var(--soft);border:1px dashed var(--mut);font-size:12.5px;line-height:1.5;font-weight:600;text-align:start}
+.menu .mnote svg{width:15px;height:15px;flex:none}
+.menu .mnote:hover{border-color:var(--ink)}
 .ri{width:34px;height:34px;flex:none;border-radius:10px;background:var(--soft);border:1px solid var(--line);display:grid;place-items:center;transition:transform .3s var(--spring),background-color .2s}
-.row:hover .ri{background:var(--card)}
-.rn{flex:1;min-width:0;line-height:1.3}
+.ri svg{width:17px;height:17px}
+.menu .mi:hover .ri{background:var(--card)}
 .rq{color:var(--mut);display:grid}
 .rq svg{width:14px;height:14px}
-.rq.s{display:none}
-.nosrc .rq.s{display:grid}
-.tl:not(.empty) .cats{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;padding-bottom:2px}
-.tl:not(.empty) .cats::-webkit-scrollbar,.tl:not(.empty) .plist::-webkit-scrollbar{display:none}
-.tl:not(.empty) .plist{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;background:transparent;border:0;padding:0;margin-top:8px;scrollbar-width:none;animation:none}
-.tl:not(.empty) .row{flex:none;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px 5px 6px;padding-inline:6px 12px;font-size:13px}
-.tl:not(.empty) .ri{width:26px;height:26px;border-radius:50%}
-.tl:not(.empty) .ri svg{width:14px;height:14px}
 
 /* المحادثة */
 #feed{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:18px;padding-bottom:10px}
 #feed:empty{display:none}
 .msg{line-height:1.7;font-size:15px;animation:up .35s var(--ease) backwards}
 .msg.me{align-self:flex-end;max-width:85%;background:var(--ink);color:var(--bg);border-radius:18px;border-end-end-radius:6px;padding:9px 15px;font-weight:600;font-size:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.msg.plain{align-self:stretch;padding:2px 4px}
+.msg.plain .pa{display:flex;gap:4px;margin-top:6px}
+.msg.plain .pa button{width:30px;height:30px;padding:0;border:0;background:transparent;display:grid;place-items:center;border-radius:50%;color:var(--mut)}
+.msg.plain .pa button:hover{background:var(--soft);color:var(--ink)}
+.msg.plain .pa button svg{width:15px;height:15px}
 .dots{display:inline-flex;gap:4px;margin-inline-end:8px;vertical-align:middle}
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:dot 1s infinite ease-in-out}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
@@ -97,7 +106,9 @@ textarea{font:inherit;color:inherit}
 .art-file{display:flex;align-items:center;gap:12px;margin:14px 14px 0;padding:12px 14px;border:1px dashed var(--mut);border-radius:14px;color:inherit;text-decoration:none;font-weight:600;transition:background-color .2s,border-color .2s}
 .art-file:hover{background:var(--soft);border-color:var(--ink)}
 .art-file span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.art>.kbd{padding:10px 14px 12px;border-top:1px solid var(--line)}
+.art>.kbd,.plain>.kbd{padding:10px 14px 12px}
+.art>.kbd{border-top:1px solid var(--line)}
+.plain>.kbd{padding:8px 0 0}
 .art.ghost .art-b{padding-top:10px}
 .art .gl{min-height:14px;height:14px;margin:10px 0;border-radius:8px}
 .art .gl.s{width:55%}.art .gl.m{width:80%}
@@ -165,14 +176,14 @@ textarea{font:inherit;color:inherit}
 
 @keyframes dot{0%,80%,100%{transform:scale(.6);opacity:.4}40%{transform:scale(1);opacity:1}}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--no) 45%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
-@media(hover:hover){.row:hover .ri{transform:scale(1.08) rotate(-4deg)}.qz-o:not(.ok):not(.no):not(.sel):hover{border-color:var(--mut);transform:translateY(-1px)}}
+@media(hover:hover){.menu .mi:hover .ri{transform:scale(1.08) rotate(-4deg)}.qz-o:not(.ok):not(.no):not(.sel):hover{border-color:var(--mut);transform:translateY(-1px)}}
 @media(max-width:700px){
   .tbody{padding:12px 12px 6px}
   .hero h1{font-size:24px}
   .tl-dock{padding:0 10px 10px}
   .comp{border-radius:22px;padding:10px 10px 8px}
   #say{font-size:16px}
-  .plist{grid-template-columns:1fr}
+  .menu.tools-menu{width:100%}
   .art{border-radius:18px}
   .art-b{padding:14px;font-size:14.5px}
   .qz-q{font-size:15.5px}
@@ -193,23 +204,21 @@ export const TOOLS_HTML = String.raw`
   <div class="tl-dock">
     <div class="comp">
       <div class="menu" id="menu" hidden>
-        <button id="mUp"></button>
-        <button id="mPst"></button>
+        <button class="mi simple" id="mUp"></button>
+        <button class="mi simple" id="mPst"></button>
       </div>
+      <div class="menu tools-menu" id="tmenu" hidden></div>
       <div class="atts" id="atts" hidden></div>
       <textarea id="txt" dir="auto" hidden></textarea>
       <textarea id="say" rows="1" dir="auto" enterkeyhint="send"></textarea>
       <div class="crow">
         <button id="plus"></button>
+        <button id="tbtn" class="tbtn"></button>
         <button id="clr" hidden></button>
         <span class="sp"></span>
         <button id="mic" aria-label="mic"></button>
         <button id="send" class="solid"></button>
       </div>
-    </div>
-    <div class="picker">
-      <div class="cats" id="cats"></div>
-      <div class="plist" id="plist"></div>
     </div>
   </div>
   <input type="file" id="fi" hidden accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,image/*,audio/*,video/*">
@@ -259,7 +268,9 @@ var TI={
  doc:'M9 4h6v3H9zM7 6H5v14h14V6h-2M8 12h8M8 16h5',
  more:'M6 9l6 6 6-6',
  less:'M6 15l6-6 6 6',
- redo:'M4 4v6h6M5.5 14a8 8 0 1 0 2-8L4 10'
+ redo:'M4 4v6h6M5.5 14a8 8 0 1 0 2-8L4 10',
+ grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+ chev:'M9 6l6 6-6 6'
 };
 var TX={
  hero:{ar:'ماذا نفعل بدرسك اليوم؟',fr:'Que faire de votre cours ?',en:'What shall we do with your lesson?'},
@@ -274,6 +285,8 @@ var TX={
   fr:'Je ne peux pas traiter votre demande sans source.\n\nImportez votre cours (PDF, Word, PowerPoint, image ou audio) ou collez le texte, puis posez votre question : elle sera envoyée à la commande /ask.',
   en:'I can’t handle this without a source to work on.\n\nUpload your lesson (PDF, Word, PowerPoint, image or audio) or paste the text, then ask your question and it will be sent through the /ask command.'
  },
+ tools:{ar:'الأدوات',fr:'Outils',en:'Tools'},
+ noSrc:{ar:'لم تحدد مصدراً بعد — اضغط هنا لرفع ملف',fr:'Aucune source — touchez pour importer un fichier',en:'No source yet — tap to upload a file'},
  copy:{ar:'نسخ',fr:'Copier',en:'Copy'},
  copied:{ar:'تم النسخ',fr:'Copié',en:'Copied'},
  dl:{ar:'تنزيل',fr:'Télécharger',en:'Download'},
@@ -299,7 +312,7 @@ var GR=[
  {k:'sim',i:'user',n:{ar:'محاكاة سريرية',fr:'Simulation clinique',en:'Clinical simulation'}},
  {k:'media',i:'wave',n:{ar:'صوت وملفات',fr:'Audio et fichiers',en:'Audio & files'}}
 ];
-/* [أيقونة, الأمر, الأسماء, 1=يحتاج مصدراً 2=يحتاج نصاً 3=الاثنان, المجموعة] */
+/* [أيقونة, الأمر, الأسماء, 1=يحتاج مصدراً 2=يحتاج نصاً 3=الاثنان, المجموعة, 1=رده محادثة عادية لا artifact] */
 var ACTS=[
  ['sum','/explain short',{ar:'ملخص PDF',fr:'Résumé PDF',en:'Summary PDF'},1,'study'],
  ['book','/explain long',{ar:'شرح مفصل',fr:'Explication détaillée',en:'Detailed explanation'},1,'study'],
@@ -308,25 +321,25 @@ var ACTS=[
  ['table','/table',{ar:'جدول ملخص',fr:'Tableau',en:'Summary table'},1,'study'],
  ['map','/schema',{ar:'خريطة ذهنية',fr:'Schéma',en:'Mind map'},1,'study'],
  ['sos','/sos',{ar:'مراجعة طوارئ',fr:'Révision SOS',en:'SOS review'},1,'study'],
- ['chat','/ask',{ar:'اسأل الدرس',fr:'Question au cours',en:'Ask the lesson'},3,'study'],
+ ['chat','/ask',{ar:'اسأل الدرس',fr:'Question au cours',en:'Ask the lesson'},3,'study',1],
  ['help','/quiz',{ar:'سؤال QCM',fr:'QCM',en:'MCQ'},1,'practice'],
  ['target','/qf',{ar:'أسئلة بتوجيهك',fr:'QCM ciblés',en:'Focused MCQ'},1,'practice'],
  ['check','/quiz_cc',{ar:'حالة + QCM',fr:'Cas + QCM',en:'Case + MCQ'},1,'practice'],
  ['layers','/session',{ar:'جلسة أسئلة',fr:'Session',en:'Session'},1,'practice'],
  ['hosp','/bigcase',{ar:'حالة ضخمة',fr:'Grand cas',en:'Big case'},1,'practice'],
  ['scale','/vs',{ar:'جدول فروق',fr:'Diagnostic différentiel',en:'Differential'},2,'practice'],
- ['user','/patient',{ar:'مريض افتراضي',fr:'Patient simulé',en:'Simulated patient'},0,'sim'],
- ['clip','/ecos',{ar:'ECOS',fr:'ECOS',en:'OSCE'},0,'sim'],
- ['ecg','/ecg',{ar:'ECG',fr:'ECG',en:'ECG'},0,'sim'],
- ['scan','/thorax',{ar:'Télé-thorax',fr:'Télé-thorax',en:'Chest X-ray case'},0,'sim'],
- ['pen','/observation',{ar:'Observation',fr:'Observation',en:'Observation'},0,'sim'],
+ ['user','/patient',{ar:'مريض افتراضي',fr:'Patient simulé',en:'Simulated patient'},0,'sim',1],
+ ['clip','/ecos',{ar:'ECOS',fr:'ECOS',en:'OSCE'},0,'sim',1],
+ ['ecg','/ecg',{ar:'ECG',fr:'ECG',en:'ECG'},0,'sim',1],
+ ['scan','/thorax',{ar:'Télé-thorax',fr:'Télé-thorax',en:'Chest X-ray case'},0,'sim',1],
+ ['pen','/observation',{ar:'Observation',fr:'Observation',en:'Observation'},0,'sim',1],
  ['head','/transcribe',{ar:'تفريغ صوت',fr:'Transcrire',en:'Transcribe'},1,'media'],
  ['wave','/audiosum',{ar:'تلخيص صوت',fr:'Résumé audio',en:'Audio summary'},1,'media'],
  ['img','/tlt',{ar:'تفسير TLT',fr:'Lecture TLT',en:'Chest X-ray reading'},1,'media'],
  ['pdf','/pdf',{ar:'نص إلى PDF',fr:'Texte → PDF',en:'Text → PDF'},1,'media'],
- ['gauge','/quota',{ar:'حصتي',fr:'Mon quota',en:'My quota'},0,'media']
+ ['gauge','/quota',{ar:'حصتي',fr:'Mon quota',en:'My quota'},0,'media',1]
 ];
-var SRC=null,ITEMS={},busy=0,rec=null,PEND=null,CAT='study',SIM=false,CUR={n:'',i:'chat'};
+var SRC=null,ITEMS={},busy=0,rec=null,PEND=null,TM='root',KEEP=0,SIM=false,CUR={n:'',i:'chat'};
 function icn(k){return ic(TI[k]);}
 function tl(){return $('tl');}
 function needLogin(){if(!guest())return false;toast(T.login);pane('acc');return true;}
@@ -334,6 +347,7 @@ function srcBody(){return SRC?(SRC.key?{key:SRC.key}:{text:SRC.text}):null;}
 function grow(){var s=$('say');s.style.height='auto';s.style.height=Math.min(s.scrollHeight,160)+'px';}
 function tstate(){$('clr').hidden=!$('feed').firstChild;}
 function tscroll(e,b){try{e.scrollIntoView({behavior:'smooth',block:b||'nearest'});}catch(x){}}
+function closeMenus(){$('menu').hidden=true;$('tmenu').hidden=true;$('tbtn').classList.remove('open');}
 
 /* ---------- تنسيق Markdown خفيف ---------- */
 function tmd(src){
@@ -413,6 +427,7 @@ function toolsLang(){
   $('thero').textContent=tr(TX.hero);$('tsub').textContent=tr(TX.sub);
   $('hlogo').innerHTML=ic(I.bolt);
   $('plus').innerHTML=ic(I.plus);$('plus').setAttribute('aria-label',T.upload);
+  $('tbtn').innerHTML=icn('grid')+'<span>'+esc(tr(TX.tools))+'</span>';
   $('send').innerHTML=ic(I.send);$('send').setAttribute('aria-label',T.send);
   $('mic').innerHTML=ic(I.mic);
   $('clr').innerHTML=icn('trash');$('clr').title=tr(TX.clr);$('clr').setAttribute('aria-label',tr(TX.clr));
@@ -422,22 +437,44 @@ function toolsLang(){
   $('hPst').innerHTML=ic(I.doc)+'<span>'+esc(T.paste)+'</span>';
   $('txt').placeholder=T.paste;
   $('tmc').innerHTML=icn('copy');$('tmx').innerHTML=ic(I.x);$('tdrop').textContent=tr(TX.drop);
-  drawCats();drawPick();drawAtts();
+  drawTools();drawAtts();
 }
-function drawCats(){
-  var c=$('cats');c.innerHTML='';
-  GR.forEach(function(g){
-    btn(c,'cat'+(CAT===g.k?' on':''),icn(g.i)+'<span>'+esc(tr(g.n))+'</span>',function(){CAT=g.k;drawCats();drawPick();});
-  });
+
+/* ---------- قائمة الأدوات (مخبّأة داخل الزر) ---------- */
+function openTools(){
+  var m=$('tmenu');
+  $('menu').hidden=true;
+  if(!m.hidden){closeMenus();return;}
+  TM='root';drawTools();m.hidden=false;$('tbtn').classList.add('open');
 }
-function drawPick(){
-  var p=$('plist'),n=0;p.innerHTML='';
+function drawTools(){
+  var m=$('tmenu'),n=0;m.innerHTML='';
+  if(!SRC&&TM!=='sim'){
+    btn(m,'mnote',icn('attach')+'<span>'+esc(tr(TX.noSrc))+'</span>',function(){closeMenus();pickFile();});
+  }
+  if(TM==='root'){
+    GR.forEach(function(g){
+      var c=ACTS.filter(function(a){return a[4]===g.k;}).length;
+      btn(m,'mi','<span class="ri">'+icn(g.i)+'</span><span class="rn" dir="auto">'+esc(tr(g.n))+'</span><span class="rc">'+c+'</span><span class="chev">'+icn('chev')+'</span>',function(){
+        KEEP=1;TM=g.k;drawTools();m.scrollTop=0;
+      }).style.setProperty('--i',n++);
+    });
+    return;
+  }
+  var gr=GR.filter(function(x){return x.k===TM;})[0];
+  btn(m,'mi mback','<span class="chev">'+icn('chev')+'</span><span class="rn" dir="auto">'+esc(tr(gr.n))+'</span>',function(){KEEP=1;TM='root';drawTools();});
+  el(m,'div','msep');
   ACTS.forEach(function(a){
-    if(a[4]!==CAT)return;
-    var q=(a[3]&2)?'<span class="rq">'+icn('pen')+'</span>':((a[3]&1)?'<span class="rq s">'+icn('attach')+'</span>':'');
-    btn(p,'row','<span class="ri">'+icn(a[0])+'</span><span class="rn" dir="auto">'+esc(tr(a[2]))+'</span>'+q,function(){pick(a);}).style.setProperty('--i',n++);
+    if(a[4]!==TM)return;
+    var q='';
+    if((a[3]&2))q='<span class="rq">'+icn('pen')+'</span>';
+    else if((a[3]&1)&&!SRC)q='<span class="rq">'+icn('attach')+'</span>';
+    btn(m,'mi','<span class="ri">'+icn(a[0])+'</span><span class="rn" dir="auto">'+esc(tr(a[2]))+'<small dir="ltr">'+esc(a[1])+'</small></span>'+q,function(){
+      closeMenus();TM='root';pick(a);
+    }).style.setProperty('--i',n++);
   });
 }
+
 function chip(p,icon,label,fn){
   var c=el(p,'span','att','<span class="ci">'+icn(icon)+'</span><span class="cn" dir="auto">'+esc(label)+'</span>');
   btn(c,'cx',ic(I.x),fn).setAttribute('aria-label',T.clear);
@@ -449,6 +486,7 @@ function drawAtts(){
   if(PEND)chip(a,PEND[0],tr(PEND[2]),function(){PEND=null;drawAtts();});
   a.hidden=!a.firstChild;
   $('say').placeholder=(PEND&&(PEND[3]&2))?tr(TX.askph):(SRC?tr(TX.phSrc):(SIM?tr(TX.phSim):tr(TX.ph)));
+  if(!$('tmenu').hidden)drawTools();
 }
 function clearSrc(){SRC=null;$('txt').value='';$('txt').hidden=true;drawAtts();}
 
@@ -482,7 +520,7 @@ function fire(a,t){
   PEND=null;$('say').value='';grow();
   SIM=(a[4]==='sim'&&!(a[3]&1));
   drawAtts();
-  run({text:(a[1]+' '+t).trim(),src:srcBody()},tr(a[2])+(t?' — '+t:''),{n:tr(a[2]),i:a[0]});
+  run({text:(a[1]+' '+t).trim(),src:srcBody()},tr(a[2])+(t?' — '+t:''),{n:tr(a[2]),i:a[0],c:a[5]});
 }
 function sendNow(){
   var v=$('say').value.trim();
@@ -494,15 +532,15 @@ function sendNow(){
     if(a&&(a[3]&1)&&!SRC){$('say').value='';grow();return tmust(v);}
     $('say').value='';grow();
     SIM=!!(a&&a[4]==='sim'&&!(a[3]&1));drawAtts();
-    return run({text:v,src:srcBody()},v,a?{n:tr(a[2]),i:a[0]}:null);
+    return run({text:v,src:srcBody()},v,a?{n:tr(a[2]),i:a[0],c:a[5]}:null);
   }
   $('say').value='';grow();
-  if(SRC)return run({text:'/ask '+v,src:srcBody()},v,{n:tr(ACTS[7][2]),i:'chat'});
-  if(SIM)return run({text:v,replyText:lastBot()},v,{n:'',i:'user'});
+  if(SRC)return run({text:'/ask '+v,src:srcBody()},v,{n:tr(ACTS[7][2]),i:'chat',c:1});
+  if(SIM)return run({text:v,replyText:lastBot()},v,{n:'',i:'user',c:1});
   tmust(v);
 }
 function lastBot(){
-  var m=document.querySelectorAll('#feed .art:not(.note)'),k;
+  var m=document.querySelectorAll('#feed .bot'),k;
   for(k=m.length-1;k>=0;k--)if(m[k]._txt)return m[k]._txt;
   return '';
 }
@@ -538,7 +576,7 @@ function applyOut(out){
       if(!qz){qz=el($('feed'),'div','msg art qz');qz._st={i:0,a:{},list:[]};qz.dataset.lab=CUR.n;first=first||qz;}
       qz._st.list.push(o);ITEMS[o.id]=qz;return;
     }
-    if(!e){e=ITEMS[o.id]=el($('feed'),'div','msg art');e.dataset.id=o.id;e.dataset.lab=CUR.n;e.dataset.ico=CUR.i;first=first||e;}
+    if(!e){e=ITEMS[o.id]=el($('feed'),'div','msg art');e.dataset.id=o.id;e.dataset.lab=CUR.n;e.dataset.ico=CUR.i;e.dataset.chat=CUR.c?'1':'';first=first||e;}
     fill(e,o);
   });
   if(qz)qzDraw(qz);
@@ -546,16 +584,27 @@ function applyOut(out){
   if(first)tscroll(first,'start');
 }
 
-/* ---------- بطاقة المخرجات ---------- */
+/* ---------- المخرجات: رد عادي أو بطاقة artifact ---------- */
 var FU=[['help','/quiz','fQuiz'],['map','/schema','fMap'],['pdf','/pdf','fPdf']];
 function fill(e,o){
   var txt=o.text||'',lab=e.dataset.lab||'',ico=e.dataset.ico||'chat',title=lab,sub='',hm=txt.match(/^\s*#{1,4}\s+(.+)$/m);
+  var chat=e.dataset.chat==='1';
+  /* ردود قصيرة أو محادثة → فقاعة عادية، والباقي بطاقة */
+  var plain=txt&&o.t!=='file'&&o.t!=='img'&&(txt.length<200||(chat&&txt.length<2500));
+  if(plain){
+    e.className='msg bot plain';e._txt=txt;e.innerHTML='';
+    var pb=el(e,'div','md');pb.setAttribute('dir','auto');pb.innerHTML=tmd(txt);
+    var pa=el(e,'div','pa');
+    tbtn(pa,'copy',tr(TX.copy),function(){tcopy(txt);});
+    keys(e,o.kb,o.id);
+    return;
+  }
   if(o.t==='file'){title=o.name||'file';sub=lab;ico='pdf';}
   else if(o.t==='img'){title=lab||'image';ico='img';}
   else if(hm){title=hm[1].replace(/[*_\x60#]/g,'').trim();sub=lab&&lab!==title?lab:'';}
   else if(!title){title=txt.replace(/\s+/g,' ').slice(0,60);}
   if(sub===title)sub='';
-  e.className='msg art';e._txt=txt;e.innerHTML=thead(ico,title,sub);
+  e.className='msg art bot';e._txt=txt;e.innerHTML=thead(ico,title,sub);
   var act=e.querySelector('.art-a');
   if(txt){
     tbtn(act,'copy',tr(TX.copy),function(){tcopy(txt);});
@@ -691,12 +740,17 @@ function handleFile(f){
   .catch(function(e){toast((e&&e.msg)||T.fail);});
 }
 
-$('plus').onclick=function(e){e.stopPropagation();$('menu').hidden=!$('menu').hidden;};
-document.addEventListener('click',function(e){if(!e.target.closest('#menu')&&!e.target.closest('#plus'))$('menu').hidden=true;});
+/* ---------- القوائم والأزرار ---------- */
+$('plus').onclick=function(e){e.stopPropagation();$('tmenu').hidden=true;$('tbtn').classList.remove('open');$('menu').hidden=!$('menu').hidden;};
+$('tbtn').onclick=function(e){e.stopPropagation();openTools();};
+document.addEventListener('click',function(e){
+  if(KEEP){KEEP=0;return;}
+  if(!e.target.closest('.menu')&&!e.target.closest('#plus')&&!e.target.closest('#tbtn'))closeMenus();
+});
 function pickFile(){if(!needLogin())$('fi').click();}
 function openPaste(){$('txt').hidden=false;$('txt').focus();}
-$('mUp').onclick=function(){$('menu').hidden=true;pickFile();};
-$('mPst').onclick=function(){$('menu').hidden=true;$('txt').hidden=!$('txt').hidden;if(!$('txt').hidden)$('txt').focus();};
+$('mUp').onclick=function(){closeMenus();pickFile();};
+$('mPst').onclick=function(){closeMenus();$('txt').hidden=!$('txt').hidden;if(!$('txt').hidden)$('txt').focus();};
 $('hUp').onclick=pickFile;
 $('hPst').onclick=openPaste;
 $('fi').onchange=function(){var f=$('fi').files[0];$('fi').value='';handleFile(f);};
@@ -732,7 +786,11 @@ $('clr').onclick=function(){
 $('tmx').onclick=function(){$('tmodal').hidden=true;};
 $('tmc').onclick=function(){tcopy($('tmodal')._txt||'');};
 $('tmodal').addEventListener('click',function(e){if(e.target===$('tmodal'))$('tmodal').hidden=true;});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('tmodal').hidden)$('tmodal').hidden=true;});
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if(!$('tmodal').hidden)$('tmodal').hidden=true;
+  else closeMenus();
+});
 
 /* التسجيل الصوتي */
 $('mic').onclick=function(){
@@ -745,7 +803,7 @@ $('mic').onclick=function(){
     rec.onstop=function(){
       st.getTracks().forEach(function(t){t.stop();});rec=null;$('mic').classList.remove('on');
       var type=(parts[0]&&parts[0].type)||'audio/webm',ext=/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm';
-      upload(new Blob(parts,{type:type}),'voice.'+ext).then(function(j){run({audio:j.key,replyText:lastBot()},'🎤',{n:'',i:'wave'});}).catch(function(){toast(T.fail);});
+      upload(new Blob(parts,{type:type}),'voice.'+ext).then(function(j){run({audio:j.key,replyText:lastBot()},'🎤',{n:'',i:'wave',c:1});}).catch(function(){toast(T.fail);});
     };
     rec.start();$('mic').classList.add('on');
   }).catch(function(){toast('🎤 ✗');});
