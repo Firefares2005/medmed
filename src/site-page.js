@@ -100,8 +100,8 @@ input:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 4px var(--soft)}
 .box.case{margin-bottom:10px}
 .case summary{cursor:pointer;font-weight:700;font-size:15px}
 .case p{font-size:15px;font-weight:400;line-height:1.7}
-.case img{display:block;margin-inline:auto}
-.opt.jg{justify-content:center;font-weight:700}
+.case img{display:block;margin:10px auto 0;max-width:100%;width:auto;height:auto;max-height:28vh;object-fit:contain;cursor:zoom-in;border-radius:12px}
+.case img.big{max-height:none;cursor:zoom-out}
 #quiz{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;animation:qin .35s var(--ease) backwards}
 #quiz.out{animation:qout .22s ease-in forwards}
 #quiz header{justify-content:flex-start}
@@ -124,6 +124,7 @@ input:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 4px var(--soft)}
 .opt.ok b{background:var(--ok);color:var(--bg)}
 .opt.no b{background:var(--no);color:var(--bg)}
 .opt.solid{justify-content:center;font-weight:700}
+.opt.jg{justify-content:center;font-weight:700}
 .done .opt:not(.ok):not(.no){opacity:.55}
 .in .box{animation:slide .4s var(--ease) backwards}
 .in .opt{animation:slide .45s var(--ease) backwards;animation-delay:calc(var(--i,0) * 50ms + 60ms)}
@@ -194,6 +195,8 @@ ${ACCOUNT_CSS}
   #qb{padding:10px 12px}
   .box{padding:14px}
   .box p{font-size:15px}
+  .case img{max-height:24vh}
+  .case img.big{max-height:none}
   .opt{padding:10px 12px;font-size:14px}
   #toast{bottom:80px}
   .sbox{flex:1 1 100%;max-width:none}
@@ -274,7 +277,9 @@ qbank:{ar:'بنك الأسئلة',fr:'Banque de questions',en:'Question bank'},
 qbankD:{ar:'أسئلة QCM حسب الكلية والسنة والمادة والدرس',fr:'QCM par faculté, année, module et cours',en:'MCQs by faculty, year, subject and lesson'},
 ecos:{ar:'الامتحان التطبيقي (ECOS)',fr:'Examen pratique (ECOS)',en:'Practical exam (ECOS)'},
 ecosD:{ar:'حالات سريرية بأسئلة متعددة وإجاباتها',fr:'Cas cliniques avec questions et réponses',en:'Clinical cases with questions and answers'},
-ecoSub:{ar:'صفِّ الحالات ثم اضغط على حالة لبدء الحل',fr:'Filtrez puis ouvrez un cas pour commencer',en:'Filter the cases, then open one to start'},
+ecoYear:{ar:'اختر سنة الامتحان',fr:'Choisir l’année de l’examen',en:'Select exam year'},
+ecoCase:{ar:'اختر الحالة',fr:'Choisir le cas',en:'Select a case'},
+cases:{ar:'حالة',fr:'cas',en:'cases'},
 case:{ar:'الحالة السريرية',fr:'Cas clinique',en:'Clinical case'},
 reveal:{ar:'اكشف الإجابة',fr:'Afficher la réponse',en:'Show answer'},
 solution:{ar:'الإجابة',fr:'Réponse',en:'Answer'},
@@ -357,13 +362,19 @@ function pane(p){
 }
 window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){toast(T.fail);});};
 
-/* القوائم: mode (اختيار النوع) ← بنك الأسئلة (faculty/year/subject/lesson) أو ECOS (eco) */
-var S={step:'mode',items:null,yr:'',q:'',sj:'',wil:'',eco:null},ORDER=['faculty','year','subject','lesson'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
+/* القوائم: mode ← بنك الأسئلة (faculty/year/subject/lesson) أو ECOS (eco ← ecosubj ← ecocase) */
+var S={step:'mode',items:null,yr:'',q:'',sj:'',wil:'',eco:null,ey:'',es:''},ORDER=['faculty','year','subject','lesson'],ECOS=['eco','ecosubj','ecocase'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
 function go(step){
   var id=++seq;
   S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.wil='';S.sj='';S.q='';
-  if(step==='mode'){S.eco=null;draw();return;}
-  if(step==='eco'){S.eco=null;draw();ecoLoad(id);return;}
+  if(step==='mode'){S.eco=null;S.ey='';S.es='';draw();return;}
+  if(step==='eco'){
+    S.ey='';S.es='';
+    if(S.eco&&S.eco.length){draw();return;}
+    S.eco=null;draw();ecoLoad(id);return;
+  }
+  if(step==='ecosubj'){S.es='';draw();return;}
+  if(step==='ecocase'){draw();return;}
   draw();
   var req=step==='lesson'?{act:'overview',subj:S.subj}:{act:'items',step:step,fac:S.fac,dept:S.dept};
   post('/api/qb',req).then(function(r){if(id!==seq)return;if(step==='lesson')S.data=r;else S.items=r.items;draw();})
@@ -371,8 +382,8 @@ function go(step){
 }
 function yearName(d){var i=['first','second','third','fourth','fifth','sixth'].indexOf(d.dept);return lang==='ar'?d.name:(lang==='fr'?'Année ':'Year ')+(i+1);}
 function wilOf(r){return String(r.state||'').replace(/^ولاية\s+/,'').trim();}
-function card(g,name,count,cls,fn){
-  var b=btn(g,'card '+cls+(count===0?' zero':''),'<div><b dir="auto">'+esc(name)+'</b>'+(count===null?'':'<span class="mut">'+count+' QCM</span>')+'</div>'+(count===null?'':'<span class="badge">'+count+'</span>'),function(){hap('tap');fn();});
+function card(g,name,count,cls,fn,unit){
+  var b=btn(g,'card '+cls+(count===0?' zero':''),'<div><b dir="auto">'+esc(name)+'</b>'+(count===null?'':'<span class="mut">'+count+' '+(unit||'QCM')+'</span>')+'</div>'+(count===null?'':'<span class="badge">'+count+'</span>'),function(){hap('tap');fn();});
   b.style.setProperty('--i',Math.min(g.children.length-1,14));
 }
 function norm(s){return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064B-\u065F]/g,'');}
@@ -395,7 +406,7 @@ function search(h,g){
   filter.bar=bar;
   return filter;
 }
-/* صف أزرار تصفية (سنة / مادة / ولاية) */
+/* صف أزرار تصفية (ولاية ...) */
 function fchips(par,label,vals,key,full){
   if(vals.length<2&&!S[key])return;
   var f=el(par,'div','yrs');
@@ -417,28 +428,46 @@ function ecoLoad(id){
   .then(function(r){if(id!==seq)return;S.eco=r;draw();})
   .catch(function(){if(id!==seq)return;S.err=T.fail;S.eco=[];draw();});
 }
+function eyOf(e){return String(e.year||'—');}
+function esOf(e){return String(e.subject||'—');}
+/* ECOS خطوة بخطوة: سنة الامتحان ← المادة ← الحالة */
 function drawEco(){
-  var h=$('home');h.innerHTML='';
+  var h=$('home'),n=ECOS.indexOf(S.step);h.innerHTML='';
   var c=el(h,'div','chips crumbs');
   btn(c,'',esc(xt('ecos'))+' ✎',function(){go('mode');});
-  h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+esc(xt('ecos'))+'</h1></div><div class="mut sub">'+esc(xt('ecoSub'))+'</div>');
-  if(S.err){h.insertAdjacentHTML('beforeend','<p>'+esc(S.err)+'</p>');btn(h,'',xt('again'),function(){go('eco');});return;}
+  if(n>0)btn(c,'',esc(S.ey)+' ✎',function(){go('eco');});
+  if(n>1)btn(c,'',esc(S.es)+' ✎',function(){go('ecosubj');});
+  var ttl=[xt('ecoYear'),T.subject,xt('ecoCase')][n];
+  h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+esc(ttl)+'</h1><b class="mut" dir="ltr">'+(n+1)+' / 3</b></div>');
+  if(S.err){h.insertAdjacentHTML('beforeend','<p>'+esc(S.err)+'</p>');btn(h,'',xt('again'),function(){S.eco=null;go('eco');});return;}
   var g=document.createElement('div');g.className='grid';
   if(!S.eco){for(var k=0;k<8;k++)el(g,'div','sk');h.appendChild(g);return;}
   if(!S.eco.length){h.insertAdjacentHTML('beforeend','<p class="mut none">'+esc(xt('noEco'))+'</p>');return;}
-  var filter=search(h,g),subs={},yrs={},wls={};
-  h.appendChild(g);
-  S.eco.forEach(function(e){if(e.subject)subs[e.subject]=1;if(e.year)yrs[e.year]=1;var w=wilOf(e);if(w)wls[w]=1;});
-  fchips(filter.bar,T.years,Object.keys(yrs).sort().reverse(),'yr',false);
-  fchips(filter.bar,xt('subj'),Object.keys(subs).sort(function(a,b){return a.localeCompare(b);}),'sj',true);
+  var u=xt('cases'),m={},filter;
+  if(n===0){
+    h.appendChild(g);
+    S.eco.forEach(function(e){var y=eyOf(e);m[y]=(m[y]||0)+1;});
+    Object.keys(m).sort().reverse().forEach(function(y){card(g,y,m[y],'',function(){S.ey=y;go('ecosubj');},u);});
+    return;
+  }
+  if(n===1){
+    filter=search(h,g);h.appendChild(g);
+    S.eco.forEach(function(e){if(eyOf(e)===S.ey){var s=esOf(e);m[s]=(m[s]||0)+1;}});
+    Object.keys(m).sort(function(a,b){return a.localeCompare(b);}).forEach(function(s){card(g,s,m[s],'',function(){S.es=s;go('ecocase');},u);});
+    filter();
+    return;
+  }
+  filter=search(h,g);h.appendChild(g);
+  var base=S.eco.filter(function(e){return eyOf(e)===S.ey&&esOf(e)===S.es;}),wls={};
+  base.forEach(function(e){var w=wilOf(e);if(w)wls[w]=1;});
   fchips(filter.bar,xt('state'),Object.keys(wls).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true);
-  var rows=S.eco.filter(function(e){return (!S.sj||e.subject===S.sj)&&(!S.yr||String(e.year)===S.yr)&&(!S.wil||wilOf(e)===S.wil);});
+  var rows=base.filter(function(e){return !S.wil||wilOf(e)===S.wil;});
   rows.forEach(function(e,k){
-    var n=(e.eco_questions&&e.eco_questions[0]&&e.eco_questions[0].count)||0;
+    var q=(e.eco_questions&&e.eco_questions[0]&&e.eco_questions[0].count)||0;
     var name=e.title||('ECOS '+(e.eco_order||k+1));
-    var meta=[e.subject,e.year,wilOf(e)].filter(Boolean).join(' · ');
-    var b=btn(g,'card'+(n?'':' zero'),'<div><b dir="auto">'+esc(name)+'</b><span class="mut" dir="auto">'+esc(meta)+'</span></div><span class="badge" title="'+esc(xt('qn'))+'">'+n+'</span>',function(){hap('tap');ecoStart(e);});
-    b.dataset.s=norm([name,e.subject,e.year,wilOf(e),e.chapter].join(' '));
+    var meta=[e.chapter,wilOf(e)].filter(Boolean).join(' · ');
+    var b=btn(g,'card'+(q?'':' zero'),'<div><b dir="auto">'+esc(name)+'</b>'+(meta?'<span class="mut" dir="auto">'+esc(meta)+'</span>':'')+'</div><span class="badge" title="'+esc(xt('qn'))+'">'+q+'</span>',function(){hap('tap');ecoStart(e);});
+    b.dataset.s=norm([name,e.chapter,wilOf(e)].join(' '));
     b.style.setProperty('--i',Math.min(k,14));
   });
   if(!rows.length)h.insertAdjacentHTML('beforeend','<p class="mut none">'+esc(T.none)+'</p>');
@@ -459,7 +488,7 @@ function ecoStart(e){
 }
 function draw(){
   if(S.step==='mode')return drawMode();
-  if(S.step==='eco')return drawEco();
+  if(ECOS.indexOf(S.step)>-1)return drawEco();
   var h=$('home'),n=ORDER.indexOf(S.step);h.innerHTML='';
   var c=el(h,'div','chips crumbs');
   btn(c,'',esc(xt('qbank'))+' ✎',function(){go('mode');});
@@ -548,7 +577,10 @@ function paint(q,d,fx){
   box.innerHTML='<div class="col'+(d?' in':'')+(fx?' fx':'')+(a.done?' done':'')+'">'+cs+'<div class="box"><div class="chips">'+tags.map(function(t){return '<span class="badge">'+esc(t)+'</span>';}).join('')+'</div><p dir="auto">'+esc(q.text)+'</p>'+(q.img?'<img src="'+esc(q.img)+'" alt="">':'')+'</div></div>';
   var col=box.firstChild;
   var dt=col.querySelector('details.case');
-  if(dt)dt.querySelector('summary').onclick=function(){Z.caseOpen=!dt.open;};
+  if(dt){
+    dt.querySelector('summary').onclick=function(){Z.caseOpen=!dt.open;};
+    Array.prototype.forEach.call(dt.querySelectorAll('img'),function(im){im.onclick=function(){im.classList.toggle('big');};});
+  }
   if(d)col.style.setProperty('--x',(d*(rtl()?-40:40))+'px');
   function grade(ok){
     a.done=true;a.ok=ok;
