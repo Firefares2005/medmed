@@ -30,17 +30,17 @@ aside button{display:flex;align-items:center;justify-content:center;gap:10px;min
 aside button:nth-child(2){animation-delay:.05s}aside button:nth-child(3){animation-delay:.1s}aside button:nth-child(4){animation-delay:.15s}aside button:nth-child(5){animation-delay:.2s}aside button:nth-child(6){animation-delay:.25s}
 aside svg{transition:transform .35s var(--spring)}
 aside span{display:none}
-body.wide aside{width:190px;align-items:stretch}
+body.wide aside{width:230px;align-items:stretch}
 body.wide aside span{display:inline;font-size:14px;animation:fade .4s .1s backwards}
 body.wide aside button{justify-content:flex-start}
 /* زر الملف الشخصي أسفل الشريط */
-aside .me{margin-top:auto;border-color:transparent;background:transparent;padding:0 7px}
-aside .me span{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.av{width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:13px;overflow:hidden;flex:none;font-style:normal}
-.av img{width:100%;height:100%;object-fit:cover;display:block}
+aside .me{margin-top:auto;border-color:transparent;background:transparent;padding:0 8px;justify-content:flex-start}
+aside .me span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:start;font-size:13px}
+.pav{width:32px;height:32px;min-width:32px;max-width:32px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:14px;line-height:1;overflow:hidden;flex:none;font-style:normal}
+.pav img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
 .pm{position:fixed;z-index:35;bottom:68px;inset-inline-start:8px;width:260px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 18px 40px -18px rgba(0,0,0,.4);animation:rise .25s var(--ease) backwards}
 .pm .ph{display:flex;align-items:center;gap:10px;padding:8px 10px}
-.pm .ph .av{width:36px;height:36px;font-size:15px}
+.pm .ph .pav{width:38px;height:38px;min-width:38px;max-width:38px;font-size:16px}
 .pm .ph div{min-width:0}
 .pm .ph b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pm .ph small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -169,7 +169,7 @@ ${ACCOUNT_CSS}
   aside button.on:not(.solid){background:var(--soft);color:var(--ink);border-color:transparent}
   aside button.solid{background:var(--ink);color:var(--bg)}
   aside span,body.wide aside span{display:none}
-  aside .me,body.wide aside .me{margin-top:0;padding:0}
+  aside .me,body.wide aside .me{margin-top:0;padding:0;justify-content:center}
   .pm{bottom:calc(58px + env(safe-area-inset-bottom));inset-inline-start:10px;width:min(290px,calc(100vw - 20px))}
   header{padding:6px 10px}
   #title{font-size:16px}
@@ -257,21 +257,21 @@ var lang=get('lang')||detect(),T={},TOK=get('tok');
 function tr(o){return o[lang]||o.ar;}
 function guest(){return TOK.charAt(0)==='-';}
 function post(url,body){return fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+TOK},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(!r.ok){j.status=r.status;throw j;}return j;});});}
-function keep(j){TOK=j.token;set('tok',TOK);set('uname',j.user.name);try{profile();}catch(e){}}
+function keep(j){TOK=j.token;set('tok',TOK);set('uname',j.user.name);var pu=tgUser().photo_url||(j.user&&j.user.photo_url);if(pu)set('uphoto',pu);try{profile();}catch(e){}}
 function asGuest(n){return post('/api/auth/guest',{name:n||'',token:TOK}).then(keep);}
 
 /* الملف الشخصي (أسفل الشريط الجانبي) */
 function tgUser(){return (TW&&TW.initDataUnsafe&&TW.initDataUnsafe.user)||{};}
 function avatar(){
-  var u=tgUser(),nm=get('uname')||u.first_name||'?';
-  return (u.photo_url&&!guest())?'<img src="'+esc(u.photo_url)+'" alt="" referrerpolicy="no-referrer">':esc(String(nm).trim().charAt(0).toUpperCase()||'?');
+  var u=tgUser(),nm=get('uname')||u.first_name||'?',ch=String(nm).trim().charAt(0).toUpperCase()||'?',ph=guest()?'':(u.photo_url||get('uphoto'));
+  return ph?'<img src="'+esc(ph)+'" alt="'+esc(ch)+'" referrerpolicy="no-referrer" onerror="this.parentNode.textContent=this.alt">':esc(ch);
 }
 function profile(){
   var u=tgUser(),nm=get('uname')||u.first_name||tr({ar:'زائر',fr:'Invité',en:'Guest'}),g=guest();
   var sub=g?tr({ar:'زائر',fr:'Invité',en:'Guest'}):(u.username?'@'+u.username:'Telegram');
-  $('me').innerHTML='<b class="av">'+avatar()+'</b><span dir="auto">'+esc(nm)+'</span>';
+  $('me').innerHTML='<b class="pav">'+avatar()+'</b><span dir="auto">'+esc(nm)+'</span>';
   $('me').title=nm;$('me').setAttribute('aria-label',nm);
-  $('pHead').innerHTML='<b class="av">'+avatar()+'</b><div><b dir="auto">'+esc(nm)+'</b><small dir="auto">'+esc(sub)+'</small></div>';
+  $('pHead').innerHTML='<b class="pav">'+avatar()+'</b><div><b dir="auto">'+esc(nm)+'</b><small dir="auto">'+esc(sub)+'</small></div>';
   $('pAcc').innerHTML=ic(I.user)+'<span>'+esc(T.acc)+'</span>';
   $('pLangLb').innerHTML=ic(I.globe)+'<span>'+esc(tr({ar:'اللغة',fr:'Langue',en:'Language'}))+'</span>';
   $('pOut').innerHTML=ic(I.out)+'<span>'+esc(T.out)+'</span>';
@@ -319,7 +319,7 @@ function pane(p){
     if(p==='acc')account();
   });
 }
-window.onTg=function(u){post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){toast(T.fail);});};
+window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){toast(T.fail);});};
 
 /* القوائم */
 var S={step:'faculty',items:null,yr:'',q:''},ORDER=['faculty','year','subject','lesson'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
@@ -495,12 +495,12 @@ $('back').onclick=closeQuiz;
 $('prev').onclick=backward;
 $('next').onclick=forward;
 $('grid').onclick=function(){$('pal').hidden=!$('pal').hidden;};
-$('out').onclick=function(){set('tok','');location.reload();};
+$('out').onclick=function(){set('tok','');set('uphoto','');location.reload();};
 /* قائمة الملف الشخصي */
 $('me').onclick=function(e){e.stopPropagation();$('pm').hidden=!$('pm').hidden;};
 document.addEventListener('click',function(e){if(!e.target.closest('#pm'))$('pm').hidden=true;});
 $('pAcc').onclick=function(){$('pm').hidden=true;all('[data-p]',function(b){b.classList.remove('on');});pane('acc');};
-$('pOut').onclick=function(){set('tok','');location.reload();};
+$('pOut').onclick=function(){set('tok','');set('uphoto','');location.reload();};
 $('join').onclick=function(){
   var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
   if(!/^[a-z0-9]{4,10}$/.test(v))return toast(T.code+' ?');
