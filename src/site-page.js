@@ -33,6 +33,22 @@ aside span{display:none}
 body.wide aside{width:190px;align-items:stretch}
 body.wide aside span{display:inline;font-size:14px;animation:fade .4s .1s backwards}
 body.wide aside button{justify-content:flex-start}
+/* زر الملف الشخصي أسفل الشريط */
+aside .me{margin-top:auto;border-color:transparent;background:transparent;padding:0 7px}
+aside .me span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.av{width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:13px;overflow:hidden;flex:none;font-style:normal}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.pm{position:fixed;z-index:35;bottom:68px;inset-inline-start:8px;width:260px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 18px 40px -18px rgba(0,0,0,.4);animation:rise .25s var(--ease) backwards}
+.pm .ph{display:flex;align-items:center;gap:10px;padding:8px 10px}
+.pm .ph .av{width:36px;height:36px;font-size:15px}
+.pm .ph div{min-width:0}
+.pm .ph b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm .ph small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm hr{border:0;border-top:1px solid var(--line);margin:6px 2px}
+.pm .it{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;border-radius:10px;padding:10px 12px;font-size:14px;text-align:start}
+.pm .it:hover{background:var(--soft)}
+.pm .lr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px}
+.pm .lr>span{display:flex;align-items:center;gap:10px;font-size:14px}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)}
 #title{font-size:17px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -153,6 +169,8 @@ ${ACCOUNT_CSS}
   aside button.on:not(.solid){background:var(--soft);color:var(--ink);border-color:transparent}
   aside button.solid{background:var(--ink);color:var(--bg)}
   aside span,body.wide aside span{display:none}
+  aside .me,body.wide aside .me{margin-top:0;padding:0}
+  .pm{bottom:calc(58px + env(safe-area-inset-bottom));inset-inline-start:10px;width:min(290px,calc(100vw - 20px))}
   header{padding:6px 10px}
   #title{font-size:16px}
   .wrap{padding:10px 12px 16px}
@@ -178,11 +196,20 @@ ${ACCOUNT_CSS}
   <button data-p="tools"></button>
   <button data-p="mind"></button>
   <button data-p="ch"></button>
-  <button data-p="acc"></button>
+  <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
+<div class="pm" id="pm" hidden>
+  <div class="ph" id="pHead"></div>
+  <hr>
+  <button class="it" id="pAcc"></button>
+  <div class="lr"><span id="pLangLb"></span>
+    <div class="group" id="langs" dir="ltr"><button data-l="ar">AR</button><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+  </div>
+  <hr>
+  <button class="it" id="pOut"></button>
+</div>
 <main>
   <header><b id="title"></b><div class="chips">
-    <div class="group" id="langs" dir="ltr"><button data-l="ar">AR</button><button data-l="fr">FR</button><button data-l="en">EN</button></div>
     <div class="group" dir="ltr"><button data-t="light"></button><button data-t="cream"></button><button data-t="dark"></button></div>
   </div></header>
   <div id="panes">
@@ -219,7 +246,7 @@ function rtl(){return document.documentElement.dir==='rtl';}
 function hap(type){try{if(TW&&TW.initData){if(type==='tap')TW.HapticFeedback.selectionChanged();else TW.HapticFeedback.notificationOccurred(type);}}catch(e){}}
 var toastT;
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on');},2200);}
-var I={panel:'M4 4h16v16H4zM9 4v16',plus:'M12 5v14M5 12h14',map:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',cup:'M8 4h8v5a4 4 0 0 1-8 0zM12 13v5M8 20h8',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',coffee:'M5 9h11v6a5 5 0 0 1-11 0zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3',moon:'M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9',bolt:'M13 2L4 14h7l-1 8 9-12h-7z',up:'M12 16V4M7 9l5-5 5 5M4 20h16',doc:'M9 4h6v3H9zM7 6H5v14h14V6h-2M8 12h8M8 16h5',send:'M5 12h14M13 6l6 6-6 6',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4',x:'M6 6l12 12M18 6L6 18'};
+var I={panel:'M4 4h16v16H4zM9 4v16',plus:'M12 5v14M5 12h14',map:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',cup:'M8 4h8v5a4 4 0 0 1-8 0zM12 13v5M8 20h8',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',coffee:'M5 9h11v6a5 5 0 0 1-11 0zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3',moon:'M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9',bolt:'M13 2L4 14h7l-1 8 9-12h-7z',up:'M12 16V4M7 9l5-5 5 5M4 20h16',doc:'M9 4h6v3H9zM7 6H5v14h14V6h-2M8 12h8M8 16h5',send:'M5 12h14M13 6l6 6-6 6',mic:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4',x:'M6 6l12 12M18 6L6 18',globe:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',out:'M9 4H5v16h4M16 8l4 4-4 4M20 12H9'};
 var K='title,new,mind,ch,acc,faculty,year,subject,lesson,sub,all,years,prev,next,join,out,name,code,question,single,multi,check,load,empty,fail,quota,guest,finish,score,retry,redo,search,close,clear,none,tools,upload,paste,extra,answer,send,login,running,noSrc'.split(',');
 var L={
 ar:'sinusale|جلسة جديدة|الخرائط|التحديات|حسابي|اختر الكلية|اختر السنة|اختر المادة|اختر الدرس|تدرّب على درس واحد أو كل أسئلة المادة|كل الأسئلة|السنوات|السابق|التالي|دخول التحدي|تسجيل الخروج|اسمك في الترتيب|رمز التحدي|سؤال|إجابة واحدة|عدة إجابات|تحقق|جارٍ التحميل…|لا توجد أسئلة هنا|تعذر التحميل|انتهى حدك اليومي، يتجدد غداً|تتصفح كزائر. الدخول بتلجرام اختياري ويضيف اشتراكك وخرائطك السحابية.|إنهاء|نتيجتك|أعد الأخطاء|إعادة الجلسة|ابحث…|إغلاق|مسح|لا توجد نتائج|الأدوات|رفع ملف|لصق نص|تفاصيل إضافية (اختياري)|اكتب إجابتك أو أمراً…|إرسال|سجّل الدخول بتلجرام من «حسابي» لاستعمال الأدوات|جارٍ التنفيذ…|ارفع ملفاً أو الصق نصاً أولاً',
@@ -230,8 +257,26 @@ var lang=get('lang')||detect(),T={},TOK=get('tok');
 function tr(o){return o[lang]||o.ar;}
 function guest(){return TOK.charAt(0)==='-';}
 function post(url,body){return fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+TOK},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(!r.ok){j.status=r.status;throw j;}return j;});});}
-function keep(j){TOK=j.token;set('tok',TOK);set('uname',j.user.name);}
+function keep(j){TOK=j.token;set('tok',TOK);set('uname',j.user.name);try{profile();}catch(e){}}
 function asGuest(n){return post('/api/auth/guest',{name:n||'',token:TOK}).then(keep);}
+
+/* الملف الشخصي (أسفل الشريط الجانبي) */
+function tgUser(){return (TW&&TW.initDataUnsafe&&TW.initDataUnsafe.user)||{};}
+function avatar(){
+  var u=tgUser(),nm=get('uname')||u.first_name||'?';
+  return (u.photo_url&&!guest())?'<img src="'+esc(u.photo_url)+'" alt="" referrerpolicy="no-referrer">':esc(String(nm).trim().charAt(0).toUpperCase()||'?');
+}
+function profile(){
+  var u=tgUser(),nm=get('uname')||u.first_name||tr({ar:'زائر',fr:'Invité',en:'Guest'}),g=guest();
+  var sub=g?tr({ar:'زائر',fr:'Invité',en:'Guest'}):(u.username?'@'+u.username:'Telegram');
+  $('me').innerHTML='<b class="av">'+avatar()+'</b><span dir="auto">'+esc(nm)+'</span>';
+  $('me').title=nm;$('me').setAttribute('aria-label',nm);
+  $('pHead').innerHTML='<b class="av">'+avatar()+'</b><div><b dir="auto">'+esc(nm)+'</b><small dir="auto">'+esc(sub)+'</small></div>';
+  $('pAcc').innerHTML=ic(I.user)+'<span>'+esc(T.acc)+'</span>';
+  $('pLangLb').innerHTML=ic(I.globe)+'<span>'+esc(tr({ar:'اللغة',fr:'Langue',en:'Language'}))+'</span>';
+  $('pOut').innerHTML=ic(I.out)+'<span>'+esc(T.out)+'</span>';
+  $('pOut').hidden=g;
+}
 
 function theme(t,e){
   function apply(){
@@ -256,7 +301,8 @@ function setLang(l){
   $('title').textContent=T.title;$('name').placeholder=T.name;$('code').placeholder=T.code;
   toolsLang();accLang();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
-  [['tools','bolt'],['mind','map'],['ch','cup'],['acc','user']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
+  [['tools','bolt'],['mind','map'],['ch','cup']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
+  profile();
   all('iframe',function(f){try{f.contentWindow.postMessage({lang:lang,dir:document.documentElement.dir},'*');}catch(e){}});
   draw();
   if(Z&&!$('quiz').hidden){nav();var cr=Z.rows[Z.i];if(Z.end)result(1);else if(cache[cr.id])paint(cache[cr.id],0);}
@@ -450,6 +496,11 @@ $('prev').onclick=backward;
 $('next').onclick=forward;
 $('grid').onclick=function(){$('pal').hidden=!$('pal').hidden;};
 $('out').onclick=function(){set('tok','');location.reload();};
+/* قائمة الملف الشخصي */
+$('me').onclick=function(e){e.stopPropagation();$('pm').hidden=!$('pm').hidden;};
+document.addEventListener('click',function(e){if(!e.target.closest('#pm'))$('pm').hidden=true;});
+$('pAcc').onclick=function(){$('pm').hidden=true;all('[data-p]',function(b){b.classList.remove('on');});pane('acc');};
+$('pOut').onclick=function(){set('tok','');location.reload();};
 $('join').onclick=function(){
   var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
   if(!/^[a-z0-9]{4,10}$/.test(v))return toast(T.code+' ?');
@@ -499,5 +550,5 @@ function boot(){
 theme(get('site_theme')||'light');
 setLang(lang);
 ready=boot();
-ready.then(function(){go('faculty');},function(){S.err=T.fail;draw();});
+ready.then(function(){go('faculty');profile();},function(){S.err=T.fail;draw();});
 </script></body></html>`;
