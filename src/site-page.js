@@ -2,6 +2,7 @@ import { ICON } from './icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
+import { QX_CSS, QX_JS } from './quiz-extras.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -173,6 +174,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 ${TOOLS_CSS}
 ${ACCOUNT_CSS}
 ${ECG_CSS}
+${QX_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -664,6 +666,7 @@ function confetti(){
 ${TOOLS_JS}
 ${ACCOUNT_JS}
 ${ECG_JS}
+${QX_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
