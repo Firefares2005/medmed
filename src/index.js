@@ -9044,17 +9044,17 @@ async function mmWrite(env, uid, text) {
   await env.DB.batch(q); // عملية واحدة: إما تنجح كلها أو لا شيء
 }
 
-function mmClean(maps) {
+function mmClean(maps, max = MM_MAX_MAPS) {
   if (!Array.isArray(maps)) return [];
   const id = (v) => String(v ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 12);
-  const num = (v) => Math.max(-100000, Math.min(100000, Math.round(Number(v) || 0)));
+  const num = (v) => Math.max(-3000, Math.min(3000, Math.round(Number(v) || 0)));
   const scale = (v) => {
     const z = Number(v);
     if (!Number.isFinite(z) || z <= 0 || Math.abs(z - 1) < 0.01) return 0; // 0 = الافتراضي (لا يُحفظ)
     return Math.max(0.5, Math.min(3, Math.round(z * 100) / 100));
   };
   let imgs = 0; // حد إجمالي للصور في كل الخرائط (حماية حد التخزين)
-  return maps.slice(0, MM_MAX_MAPS).map((m) => {
+  return maps.slice(0, max).map((m) => {
     const nodes = (Array.isArray(m?.nodes) ? m.nodes : [])
       .slice(0, MM_MAX_NODES)
       .map((n) => {
@@ -9187,11 +9187,15 @@ async function mmApi(req, env) {
       const s = JSON.parse((await env.CASES.get(`mmsrc:${user.id}`)) || "null");
       if (s?.text) src = { name: s.name, len: s.text.length };
     } catch {}
-    return mmJson({ maps, src });
+    const sub = isOwnerId(user.id) || !!(await subUntil(env, user.id));
+    return mmJson({ maps, src, sub });
   }
 
   if (b.act === "save") {
-    await mmWrite(env, user.id, JSON.stringify(mmClean(b.maps)));
+    const sub = isOwnerId(user.id) || !!(await subUntil(env, user.id));
+    let old = 0;
+    try { old = JSON.parse((await mmRead(env, user.id)) || "[]").length; } catch {}
+    await mmWrite(env, user.id, JSON.stringify(mmClean(b.maps, sub ? MM_MAX_MAPS : Math.max(10, old))));
     return mmJson({ ok: 1 });
   }
 
