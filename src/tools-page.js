@@ -430,7 +430,7 @@ function closeMenus(){}
 function buzz(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(x){}}
 
 /* ---------- التبويب (للهاتف فقط) ---------- */
-function go(tab){
+function tgo(tab){
   tl().setAttribute('data-tab',tab);
   $('tSrc').classList.toggle('on',tab==='src');
   $('tOut').classList.toggle('on',tab==='out');
@@ -645,7 +645,7 @@ function actOf(v){
 }
 function pick(a){
   if(needLogin())return;
-  go('out');
+  tgo('out');
   var t=$('say').value.trim();
   if((a[3]&1)&&!SRC)return tmust(tr(a[2]),t);
   if((a[3]&2)&&!t){PEND=a;drawAtts();$('say').focus();return;}
@@ -882,22 +882,22 @@ function handleFile(f){
   if(!f||needLogin())return;
   upload(f).then(function(j){
     SRC={key:j.key,name:j.name};$('txt').hidden=true;$('txt').value='';drawAtts();toast('✓ '+j.name);
-    if(mob())go('std');
+    if(mob())tgo('std');
   })
   .catch(function(e){toast((e&&e.msg)||T.fail);});
 }
 
 /* ---------- الأزرار ---------- */
 function pickFile(){if(!needLogin())$('fi').click();}
-function openPaste(){go('src');$('txt').hidden=false;$('txt').focus();}
+function openPaste(){tgo('src');$('txt').hidden=false;$('txt').focus();}
 $('plus').onclick=pickFile;
 $('sUp').onclick=pickFile;
-$('hUp').onclick=function(){go('src');pickFile();};
+$('hUp').onclick=function(){tgo('src');pickFile();};
 $('sPst').onclick=function(){$('txt').hidden=!$('txt').hidden;if(!$('txt').hidden)$('txt').focus();};
 $('hPst').onclick=openPaste;
-$('tSrc').onclick=function(){go('src');};
-$('tOut').onclick=function(){go('out');};
-$('tStd').onclick=function(){go('std');};
+$('tSrc').onclick=function(){tgo('src');};
+$('tOut').onclick=function(){tgo('out');};
+$('tStd').onclick=function(){tgo('std');};
 $('fi').onchange=function(){var f=$('fi').files[0];$('fi').value='';handleFile(f);};
 $('txt').oninput=function(){
   var v=$('txt').value.trim();SRC=v?{text:v}:null;
@@ -957,7 +957,7 @@ $('mic').onclick=function(){
     rec.onstop=function(){
       st.getTracks().forEach(function(t){t.stop();});rec=null;$('mic').classList.remove('on');
       var type=(parts[0]&&parts[0].type)||'audio/webm',ext=/mp4|aac/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm';
-      upload(new Blob(parts,{type:type}),'voice.'+ext).then(function(j){go('out');run({audio:j.key,replyText:lastBot()},'🎤',{n:'',i:'wave',c:1});}).catch(function(){toast(T.fail);});
+      upload(new Blob(parts,{type:type}),'voice.'+ext).then(function(j){tgo('out');run({audio:j.key,replyText:lastBot()},'🎤',{n:'',i:'wave',c:1});}).catch(function(){toast(T.fail);});
     };
     rec.start();$('mic').classList.add('on');
   }).catch(function(){toast('🎤 ✗');});
