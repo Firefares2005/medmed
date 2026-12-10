@@ -6150,7 +6150,7 @@ async function botUrl(env) {
   return u ? `https://t.me/${u}` : "https://t.me";
 }
 
-async function createCheckout(env, uid, chatId) {
+async function createCheckout(env, uid, chatId, web = false) {
   if (!env.DZ_PUBLIC_KEY) throw new Error("الدفع غير مفعّل بعد");
   const test = env.DZ_MODE !== "live";
   // معرّف فريد (حد أقصى 20 حرفاً)
@@ -6163,8 +6163,8 @@ async function createCheckout(env, uid, chatId) {
     details: `Abonnement ${SUB_DAYS} jours - MedStudyBot`,
     site_name: "MedStudyBot",
     ipn_url: `${env.ORIGIN}/dzwallet`,
-    success_url: `${env.ORIGIN}/dz-success/${identifier}`,
-    cancel_url: `${env.ORIGIN}/dz-cancel/${identifier}`,
+    success_url: `${env.ORIGIN}/dz-success/${identifier}${web ? "/web" : ""}`,
+    cancel_url: `${env.ORIGIN}/dz-cancel/${identifier}${web ? "/web" : ""}`,
     "customer[first_name]": "Telegram",
     "customer[last_name]": String(uid),
     "customer[email]": `${uid}@example.com`,
@@ -6253,6 +6253,7 @@ async function dzReturn(req, env0, path) {
       }
     } catch {}
   }
+  if (path.split("/")[3] === "web") return Response.redirect(`${new URL(req.url).origin}/?pay=${kind}`, 302);
   return Response.redirect(await botUrl(env0), 302);
 }
 
@@ -10032,6 +10033,29 @@ async function labApi(req, env) {
   return res;
 }
 
+async function payApi(req, env0) {
+  const env = { ...env0, ORIGIN: new URL(req.url).origin };
+  const b = await req.json().catch(() => ({}));
+  const user = await authUser(env, req, {});
+
+  if (b.act === "go") {
+    if (!user) return mmJson({ err: "auth" }, 401);
+    try {
+      return mmJson({ url: await createCheckout(env, user.id, user.id, true) });
+    } catch (e) {
+      console.log("pay:", e.message);
+      return mmJson({ err: "pay" }, 502);
+    }
+  }
+  return mmJson({
+    price: SUB_PRICE,
+    days: SUB_DAYS,
+    limits: LIMITS,
+    owner: !!user && isOwnerId(user.id),
+    until: user ? await subUntil(env, user.id) : 0,
+  });
+}
+
 export default {
   async fetch(req, rawEnv, ctx) {
     // كل env.CASES أصبح يكتب في D1
@@ -10052,6 +10076,7 @@ export default {
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
     if (req.method === "POST" && path === "/api/lab") return labApi(req, env0);
+    if (req.method === "POST" && path === "/api/pay") return payApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {
       const d = await req.json().catch(() => null);
       const old = await verifyToken(env0, d?.token);

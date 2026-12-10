@@ -4,6 +4,7 @@ import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
 import { QX_CSS, QX_JS } from './quiz-extras.js';
 import { LAB_CSS, LAB_HTML, LAB_JS } from './lab-page.js';
+import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -177,6 +178,7 @@ ${ACCOUNT_CSS}
 ${ECG_CSS}
 ${QX_CSS}
 ${LAB_CSS}
+${SUB_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -224,6 +226,7 @@ ${LAB_CSS}
   <div class="ph" id="pHead"></div>
   <hr>
   <button class="it" id="pAcc"></button>
+  <button class="it" id="pSub"></button>
   <div class="lr"><span id="pLangLb"></span>
     <div class="group" id="langs" dir="ltr"><button data-l="ar">AR</button><button data-l="fr">FR</button><button data-l="en">EN</button></div>
   </div>
@@ -251,6 +254,7 @@ ${LAB_CSS}
   <footer><button id="prev" data-k="prev"></button><button id="grid"></button><button id="next" class="solid"></button></footer>
 </div>
 <div id="toast" role="status"></div>
+${SUB_HTML}
 <script>
 var BOT='__BOT__',TW=window.Telegram&&Telegram.WebApp;
 /* قاعدة بيانات ECOS (قراءة عامة فقط عبر RLS) */
@@ -346,7 +350,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;
-  toolsLang();accLang();ecgLang();labLang();
+  toolsLang();accLang();ecgLang();labLang();subLang();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   profile();
@@ -667,6 +671,7 @@ ${ACCOUNT_JS}
 ${ECG_JS}
 ${QX_JS}
 ${LAB_JS}
+${SUB_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
