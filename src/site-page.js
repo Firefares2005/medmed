@@ -2,6 +2,7 @@ import { ICON } from './icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
+import { PLG_CSS, PLG_HTML, PLG_JS } from './plugins-page.js';
 import { QX_CSS, QX_JS } from './quiz-extras.js';
 import { LAB_CSS, LAB_HTML, LAB_JS } from './lab-page.js';
 import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
@@ -176,6 +177,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 ${TOOLS_CSS}
 ${ACCOUNT_CSS}
 ${ECG_CSS}
+${PLG_CSS}
 ${QX_CSS}
 ${LAB_CSS}
 ${SUB_CSS}
@@ -218,7 +220,7 @@ ${SUB_CSS}
   <button id="new" class="solid"></button>
   <button data-p="tools"></button>
   <button data-p="mind"></button>
-  <button data-p="ecg"></button>
+  <button data-p="plug"></button>
   <button data-p="lab"></button>
   <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
@@ -242,7 +244,13 @@ ${SUB_CSS}
     <section class="pane" id="p-tools">${TOOLS_HTML}</section>
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-acc">${ACCOUNT_HTML}</section>
-    <section class="pane" id="p-ecg">${ECG_HTML}</section>
+    <section class="pane" id="p-plug">
+      <div id="plgList">${PLG_HTML}</div>
+      <div id="plgView" hidden>
+        <div class="plgbar"><button id="plgBack"></button><b id="plgName"></b></div>
+        <div id="p-ecg" class="plgbody" hidden>${ECG_HTML}</div>
+      </div>
+    </section>
     <section class="pane" id="p-lab">${LAB_HTML}</section> 
   </div>
 </main>
