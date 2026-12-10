@@ -3,6 +3,7 @@ import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
 import { QX_CSS, QX_JS } from './quiz-extras.js';
+import { LAB_CSS, LAB_HTML, LAB_JS } from './lab-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -175,6 +176,7 @@ ${TOOLS_CSS}
 ${ACCOUNT_CSS}
 ${ECG_CSS}
 ${QX_CSS}
+${LAB_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -215,6 +217,7 @@ ${QX_CSS}
   <button data-p="tools"></button>
   <button data-p="mind"></button>
   <button data-p="ecg"></button>
+  <button data-p="lab"></button>
   <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
 <div class="pm" id="pm" hidden>
@@ -237,6 +240,7 @@ ${QX_CSS}
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-acc">${ACCOUNT_HTML}</section>
     <section class="pane" id="p-ecg">${ECG_HTML}</section>
+    <section class="pane" id="p-lab">${LAB_HTML}</section> 
   </div>
 </main>
 <div id="quiz" hidden>
@@ -342,7 +346,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;
-  toolsLang();accLang();ecgLang();
+  toolsLang();accLang();ecgLang();labLang();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   profile();
@@ -360,6 +364,7 @@ function pane(p){
     if(p==='mind'&&!mindOn){mindOn=1;$('p-mind').innerHTML='<iframe src="/mind?lang='+lang+'"></iframe>';}
     if(p==='acc')account();
     if(p==='ecg')ecgRedraw();
+    if(p==='lab')labDraw();
   });
 }
 window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){set('loggedout','');keep(j);location.reload();}).catch(function(){toast(T.fail);});};
@@ -661,6 +666,7 @@ ${TOOLS_JS}
 ${ACCOUNT_JS}
 ${ECG_JS}
 ${QX_JS}
+${LAB_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});

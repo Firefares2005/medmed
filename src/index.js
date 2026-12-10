@@ -9,6 +9,7 @@ import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.j
 import { CHALLENGE_HTML } from "./challenge-page.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
+import { handleLab } from './lab-api.js';
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -70,6 +71,7 @@ const LIMITS = {
   bigcase: 2, // حالة ضخمة مرة يومياً
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
   mind: 5, // توليد/تفريع بالذكاء في محرر الخرائط يومياً (يُحتسب عند النجاح). فتح المحرر بلا حد
+  lab: 30, // طلبات الذكاء في Lab يومياً
 };
 
 // ================== الاشتراك (DzWallet) ==================
@@ -7871,7 +7873,6 @@ async function authUser(env, req, b, guestOk = false) {
   if (!u) return null;
   if (u.id < 0) return guestOk ? u : null; // الزائر
   if (await isBanned(env, u.id)) return null;
-  if (!(await channelMember(env, u.id))) return null;
   return u;
 }
 
@@ -10010,6 +10011,27 @@ async function webRun(req, env0) {
 }
 
 
+// ================== Lab ==================
+async function labApi(req, env) {
+  const user = await authUser(env, req, {});
+  if (!user) return mmJson({ err: "auth" }, 401);
+
+  const key = `lim:${user.id}:lab:${new Date().toISOString().slice(0, 10)}`;
+  const free = isOwnerId(user.id) || !!(await subUntil(env, user.id));
+  const used = free ? 0 : parseInt((await env.CASES.get(key)) || "0", 10) || 0;
+  if (!free && used >= LIMITS.lab) return mmJson({ err: "quota" }, 429);
+
+  const ai = (system, messages) => {
+    const full = [{ role: "system", content: system }, ...messages];
+    return groqChat(env, { model: MODEL, messages: full, maxTokens: 4000, timeoutMs: 30000 })
+      .catch((e) => (env.OR_KEY ? hfChat(env, { messages: full, maxTokens: 4000 }) : Promise.reject(e)));
+  };
+
+  const res = await handleLab(req, env, ai);
+  if (res.ok && !free) await env.CASES.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+  return res;
+}
+
 export default {
   async fetch(req, rawEnv, ctx) {
     // كل env.CASES أصبح يكتب في D1
@@ -10029,6 +10051,7 @@ export default {
     }
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
+    if (req.method === "POST" && path === "/api/lab") return labApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {
       const d = await req.json().catch(() => null);
       const old = await verifyToken(env0, d?.token);
@@ -10043,7 +10066,6 @@ export default {
       const u = d?.initData ? await chVerify(env0, d.initData) : await verifyLoginWidget(env0, d);
       if (!u) return mmJson({ err: "auth" }, 401);
       if (await isBanned(env0, u.id)) return mmJson({ err: "auth" }, 401);
-      if (!(await channelMember(env0, u.id))) return mmJson({ err: "chan" }, 403);
       return mmJson({ token: await signToken(env0, u.id, u.name), user: u });
     }
     if (req.method === "POST" && path === "/api/mm-file") return mmFile(req, env0);
