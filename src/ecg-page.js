@@ -557,8 +557,6 @@ function ecgUi(){
   ecgRedraw();
 }
 function ecgLang(){
-  var b=document.querySelector('[data-p=ecg]');
-  if(b){b.innerHTML=ic('M3 12h4l2-6 4 12 2-6h6')+'<span>ECG</span>';b.title='ECG';b.setAttribute('aria-label','ECG');}
   ecgUi();
 }
 `;
