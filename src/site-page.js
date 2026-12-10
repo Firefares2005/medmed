@@ -368,7 +368,7 @@ function pane(p){
     if(p==='ecg')ecgRedraw();
   });
 }
-window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){keep(j);location.reload();}).catch(function(){toast(T.fail);});};
+window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){set('loggedout','');keep(j);location.reload();}).catch(function(){toast(T.fail);});};
 
 /* القوائم: mode ← بنك الأسئلة (faculty/year/subject/lesson) أو ECOS (eco ← ecosubj ← ecocase) */
 var S={step:'mode',items:null,yr:'',q:'',sj:'',wil:'',gr:'',eco:null,ey:'',es:''},ORDER=['faculty','year','subject','lesson'],ECOS=['eco','ecosubj','ecocase'],KEY={faculty:'fac',year:'dept',subject:'subj'},seq=0;
@@ -678,12 +678,28 @@ $('back').onclick=closeQuiz;
 $('prev').onclick=backward;
 $('next').onclick=forward;
 $('grid').onclick=function(){$('pal').hidden=!$('pal').hidden;};
-$('out').onclick=function(){set('tok','');set('uphoto','');location.reload();};
+var chWrap=$('p-ch').firstElementChild,leaving=false;
+function logout(){
+  if(leaving)return;
+  leaving=true;
+  $('pm').hidden=true;
+  set('loggedout','1');set('tok','');set('uname','');set('uphoto','');
+  TOK='';cache={};Z=null;mindOn=0;
+  $('p-mind').innerHTML='';$('lw').innerHTML='';$('p-ch').innerHTML='';$('p-ch').appendChild(chWrap);
+  ready=asGuest().catch(function(){toast(T.fail);});
+  ready.then(function(){leaving=false;profile();go('mode');pane('acc');});
+}
+function tgLogin(){
+  post('/api/auth/tg',{initData:TW.initData}).then(function(j){
+    set('loggedout','');keep(j);cache={};$('lw').innerHTML='';go('mode');account();
+  }).catch(function(){toast(T.fail);});
+}
+$('out').onclick=logout;
 /* قائمة الملف الشخصي */
 $('me').onclick=function(e){e.stopPropagation();$('pm').hidden=!$('pm').hidden;};
 document.addEventListener('click',function(e){if(!e.target.closest('#pm'))$('pm').hidden=true;});
 $('pAcc').onclick=function(){$('pm').hidden=true;all('[data-p]',function(b){b.classList.remove('on');});pane('acc');};
-$('pOut').onclick=function(){set('tok','');set('uphoto','');location.reload();};
+$('pOut').onclick=logout;
 $('join').onclick=function(){
   var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
   if(!/^[a-z0-9]{4,10}$/.test(v))return toast(T.code+' ?');
@@ -725,7 +741,7 @@ function boot(){
     TW.ready();TW.expand();
     try{TW.disableVerticalSwipes&&TW.disableVerticalSwipes();}catch(e){}
     try{TW.BackButton.offClick(closeQuiz);TW.BackButton.onClick(closeQuiz);}catch(e){}
-    return post('/api/auth/tg',{initData:TW.initData}).then(keep);
+    if(!get('loggedout'))return post('/api/auth/tg',{initData:TW.initData}).then(keep);
   }
   if(!TOK)return asGuest();
   return post('/api/qb',{act:'items',step:'faculty'}).catch(function(e){if(e.status!==401)throw e;TOK='';return asGuest();});

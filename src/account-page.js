@@ -59,6 +59,7 @@ function accDate(ms){return new Date(ms).toISOString().slice(0,10);}
 function accLang(){if($('p-acc').classList.contains('on'))account();}
 function accWidget(){
   if($('lw').firstChild)return;
+  if(TW&&TW.initData){btn($('lw'),'solid',esc(tr({ar:'الدخول بتلجرام',fr:'Se connecter avec Telegram',en:'Sign in with Telegram'})),tgLogin);return;}
   var s=document.createElement('script');s.src='https://telegram.org/js/telegram-widget.js?22';
   s.setAttribute('data-telegram-login',BOT);s.setAttribute('data-size','large');
   s.setAttribute('data-onauth','onTg(user)');s.setAttribute('data-request-access','write');
