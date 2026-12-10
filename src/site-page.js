@@ -214,7 +214,6 @@ ${QX_CSS}
   <button id="new" class="solid"></button>
   <button data-p="tools"></button>
   <button data-p="mind"></button>
-  <button data-p="ch"></button>
   <button data-p="ecg"></button>
   <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
@@ -236,10 +235,6 @@ ${QX_CSS}
     <section class="pane on" id="p-qb"><div class="wrap" id="home"></div></section>
     <section class="pane" id="p-tools">${TOOLS_HTML}</section>
     <section class="pane" id="p-mind"></section>
-    <section class="pane" id="p-ch"><div class="wrap">
-      <h1 data-k="ch"></h1><input id="name" maxlength="30"><input id="code" dir="auto">
-      <button class="solid" id="join" data-k="join"></button>
-    </div></section>
     <section class="pane" id="p-acc">${ACCOUNT_HTML}</section>
     <section class="pane" id="p-ecg">${ECG_HTML}</section>
   </div>
@@ -346,10 +341,10 @@ function setLang(l){
   document.title='sinusale';
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
-  $('title').textContent=T.title;$('name').placeholder=T.name;$('code').placeholder=T.code;
+  $('title').textContent=T.title;
   toolsLang();accLang();ecgLang();
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
-  [['tools','bolt'],['mind','map'],['ch','cup']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
+  [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   profile();
   all('iframe',function(f){try{f.contentWindow.postMessage({lang:lang,dir:document.documentElement.dir},'*');}catch(e){}});
   draw();
@@ -363,7 +358,6 @@ function pane(p){
   all('[data-p]',function(b){b.classList.toggle('on',b.dataset.p===p);});
   ready.then(function(){
     if(p==='mind'&&!mindOn){mindOn=1;$('p-mind').innerHTML='<iframe src="/mind?lang='+lang+'"></iframe>';}
-    if(p==='ch')$('name').hidden=!guest();
     if(p==='acc')account();
     if(p==='ecg')ecgRedraw();
   });
@@ -678,14 +672,14 @@ $('back').onclick=closeQuiz;
 $('prev').onclick=backward;
 $('next').onclick=forward;
 $('grid').onclick=function(){$('pal').hidden=!$('pal').hidden;};
-var chWrap=$('p-ch').firstElementChild,leaving=false;
+var leaving=false;
 function logout(){
   if(leaving)return;
   leaving=true;
   $('pm').hidden=true;
   set('loggedout','1');set('tok','');set('uname','');set('uphoto','');
   TOK='';cache={};Z=null;mindOn=0;
-  $('p-mind').innerHTML='';$('lw').innerHTML='';$('p-ch').innerHTML='';$('p-ch').appendChild(chWrap);
+  $('p-mind').innerHTML='';$('lw').innerHTML='';
   ready=asGuest().catch(function(){toast(T.fail);});
   ready.then(function(){leaving=false;profile();go('mode');pane('acc');});
 }
@@ -700,11 +694,7 @@ $('me').onclick=function(e){e.stopPropagation();$('pm').hidden=!$('pm').hidden;}
 document.addEventListener('click',function(e){if(!e.target.closest('#pm'))$('pm').hidden=true;});
 $('pAcc').onclick=function(){$('pm').hidden=true;all('[data-p]',function(b){b.classList.remove('on');});pane('acc');};
 $('pOut').onclick=logout;
-$('join').onclick=function(){
-  var v=$('code').value.trim().split('/').pop().split('_').pop().toLowerCase(),n=$('name').value.trim();
-  if(!/^[a-z0-9]{4,10}$/.test(v))return toast(T.code+' ?');
-  (guest()&&n?asGuest(n):Promise.resolve()).then(function(){$('p-ch').innerHTML='<iframe src="/ch/'+v+'?lang='+lang+'"></iframe>';}).catch(function(){toast(T.fail);});
-};
+
 
 /* تأثير الضغط */
 document.addEventListener('pointerdown',function(e){
