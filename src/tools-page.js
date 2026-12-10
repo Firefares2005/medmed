@@ -8,10 +8,11 @@ textarea{font:inherit;color:inherit}
 .tl,.tl *,.tl *::before,.tl *::after{box-sizing:border-box}
 
 /* ---- الشبكة الرئيسية: 3 أعمدة (حاسوب) ---- */
-.tl{height:100%;min-height:0;width:100%;max-width:1680px;margin:0 auto;display:grid;gap:14px;padding:14px;position:relative;
-  grid-template-columns:minmax(250px,300px) minmax(0,1fr) minmax(290px,350px);
+.tl{height:100%;min-height:0;width:100%;max-width:1920px;margin:0 auto;display:grid;gap:14px;padding:14px;position:relative;
+  grid-template-columns:var(--wsrc,230px) minmax(0,1fr) var(--wstd,260px);
   grid-template-rows:minmax(0,1fr);
   grid-template-areas:"src out std"}
+.rz{display:none}
 /* تصفير أي تنسيق عام من الموقع كان يضغط اللوحات */
 .tl>.pn{width:auto;max-width:none;min-width:0;height:auto;max-height:none;margin:0;position:relative;inset:auto;transform:none;float:none;flex:none}
 .pn{min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;animation:up .45s var(--ease) backwards}
@@ -47,7 +48,7 @@ textarea{font:inherit;color:inherit}
 .sec:last-child{margin-bottom:4px}
 .sec-h{display:flex;align-items:center;gap:8px;margin:0 2px 9px;font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.2px}
 .sec-h svg{width:14px;height:14px;flex:none}
-.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:7px;width:100%;margin:0;text-align:start;min-height:90px;padding:11px;border-radius:16px;border:1px solid var(--line);background:var(--soft);color:var(--ink);box-shadow:none;font:inherit;animation:fade .3s backwards;animation-delay:calc(var(--i,0) * 18ms);transition:transform .25s var(--spring),border-color .2s,background-color .2s}
 .tile b{display:block;width:100%;font-size:13px;line-height:1.35;font-weight:700;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tile small{font-size:10.5px;line-height:1.2;color:var(--mut);direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,Menlo,Consolas,monospace;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -76,7 +77,7 @@ textarea{font:inherit;color:inherit}
 .starts button{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;margin:0;font-weight:600;font-size:13.5px;border-radius:999px}
 .starts svg{width:16px;height:16px}
 .tl-dock{flex:none;width:100%;padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--card)}
-.comp{position:relative;max-width:760px;margin:0 auto;background:var(--soft);border:1px solid var(--line);border-radius:22px;padding:8px 10px;transition:border-color .25s,box-shadow .3s}
+.comp{position:relative;max-width:960px;margin:0 auto;background:var(--soft);border:1px solid var(--line);border-radius:22px;padding:8px 10px;transition:border-color .25s,box-shadow .3s}
 .comp:focus-within{border-color:var(--mut);box-shadow:0 12px 30px -22px rgba(0,0,0,.45)}
 #pend{display:flex;gap:6px;flex-wrap:wrap;padding:0 2px 6px}
 .att{display:inline-flex;align-items:center;gap:6px;max-width:100%;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;padding-inline-start:10px;font-size:12.5px;font-weight:600;animation:rise .35s var(--ease) backwards}
@@ -96,7 +97,7 @@ textarea{font:inherit;color:inherit}
 [dir=rtl] #send svg{transform:scaleX(-1)}
 
 /* ---- المحادثة ---- */
-#feed{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:18px;padding-bottom:10px}
+#feed{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:18px;padding-bottom:10px}
 #feed:empty{display:none}
 .msg{line-height:1.7;font-size:15px;animation:up .35s var(--ease) backwards;min-width:0}
 .msg.me{align-self:flex-end;max-width:85%;background:var(--ink);color:var(--bg);border-radius:18px;border-end-end-radius:6px;padding:9px 15px;font-weight:600;font-size:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
@@ -232,6 +233,19 @@ textarea{font:inherit;color:inherit}
   .qz-o:not(.ok):not(.no):not(.sel):hover{border-color:var(--mut);transform:translateY(-1px)}
 }
 
+/* ---- حاسوب: مقابض تغيير عرض النوافذ ---- */
+@media(min-width:1100px){
+  .tl{column-gap:0;grid-template-columns:var(--wsrc,230px) 14px minmax(0,1fr) 14px var(--wstd,260px);grid-template-areas:"src r1 out r2 std"}
+  .rz{display:flex;align-items:center;justify-content:center;min-width:0;cursor:col-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:0}
+  .rz-src{grid-area:r1}
+  .rz-std{grid-area:r2}
+  .rz::after{content:'';width:4px;height:46px;border-radius:4px;background:var(--line);transition:height .2s,background-color .2s}
+  .rz:hover::after,.rz:focus-visible::after,.rz.on::after{height:90px;background:var(--mut)}
+  .tl.sizing{cursor:col-resize;user-select:none;-webkit-user-select:none}
+  .pn-src .pn-b,.pn-std .pn-b{padding:12px}
+  .pn-src .srcbtns button{padding:0 8px}
+}
+
 /* ---- لوحي: عمودان ---- */
 @media(max-width:1099px){
   .tl{grid-template-columns:minmax(270px,310px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"src out" "std out"}
@@ -308,6 +322,8 @@ export const TOOLS_HTML = String.raw`
     </div>
   </div>
 
+  <div class="rz rz-src" id="rzSrc" role="separator" aria-orientation="vertical" tabindex="0"></div>
+
   <!-- 2) المحتوى -->
   <div class="pn pn-out" id="pOut" role="main">
     <div class="pn-h"><span id="outI"></span><b id="outT"></b><button id="outS" class="osrc" hidden></button><button id="clr" hidden></button></div>
@@ -331,6 +347,8 @@ export const TOOLS_HTML = String.raw`
       </div>
     </div>
   </div>
+
+  <div class="rz rz-std" id="rzStd" role="separator" aria-orientation="vertical" tabindex="0"></div>
 
   <!-- 3) الاستوديو -->
   <div class="pn pn-std" id="pStd" role="complementary">
@@ -1007,6 +1025,75 @@ $('clr').onclick=function(){
     if(!has(e))return;e.preventDefault();n=0;t.classList.remove('drag');
     var f=e.dataTransfer.files[0];handleFile(f);
   });
+})();
+
+/* تغيير عرض النوافذ بالسحب (حاسوب) — النقر مرتين يعيد المقاس الأصلي */
+(function(){
+  var t=tl(),DEF={src:230,std:260},MIN={src:200,std:220},MID=360,KEY='tl_widths';
+  var W={src:DEF.src,std:DEF.std},SH={src:DEF.src,std:DEF.std};
+  try{
+    var s=JSON.parse(localStorage.getItem(KEY));
+    if(s&&s.src>0&&s.std>0)W={src:s.src,std:s.std};
+  }catch(x){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(W));}catch(x){}}
+  /* المساحة المتاحة للّوحتين الجانبيتين معاً (الحشو 28 + المقبضان 28) */
+  function room(){return t.clientWidth-56-MID;}
+  function apply(){
+    var a=Math.max(W.src,MIN.src),b=Math.max(W.std,MIN.std),r=room();
+    if(t.clientWidth&&a+b>r){
+      var extra=a-MIN.src+b-MIN.std,over=Math.min(a+b-r,extra);
+      if(extra>0){
+        var cut=over*(a-MIN.src)/extra;
+        a=Math.round(a-cut);b=Math.round(b-(over-cut));
+      }
+    }
+    SH={src:a,std:b};
+    t.style.setProperty('--wsrc',a+'px');
+    t.style.setProperty('--wstd',b+'px');
+  }
+  function set(k,v){
+    var other=k==='src'?'std':'src';
+    W[other]=SH[other];
+    W[k]=Math.round(Math.max(MIN[k],Math.min(v,room()-SH[other])));
+    apply();
+  }
+  function bind(id,k,panel){
+    var h=$(id),off=null;
+    h.addEventListener('pointerdown',function(e){
+      if(e.button)return;
+      e.preventDefault();
+      var r=$(panel).getBoundingClientRect(),rtl=getComputedStyle(t).direction==='rtl';
+      /* الحافة الخارجية للوحة تبقى ثابتة أثناء السحب */
+      var left=(k==='src')!==rtl;
+      off={edge:left?r.left:r.right,sign:left?1:-1,grab:0};
+      off.grab=(e.clientX-off.edge)*off.sign-r.width;
+      h.setPointerCapture(e.pointerId);
+      h.classList.add('on');t.classList.add('sizing');
+    });
+    h.addEventListener('pointermove',function(e){
+      if(off)set(k,(e.clientX-off.edge)*off.sign-off.grab);
+    });
+    function end(){
+      if(!off)return;
+      off=null;h.classList.remove('on');t.classList.remove('sizing');save();
+    }
+    h.addEventListener('pointerup',end);
+    h.addEventListener('pointercancel',end);
+    h.addEventListener('lostpointercapture',end);
+    h.addEventListener('dblclick',function(){W[k]=DEF[k];apply();save();});
+    h.addEventListener('keydown',function(e){
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+      e.preventDefault();
+      var rtl=getComputedStyle(t).direction==='rtl';
+      var d=(e.key==='ArrowRight'?20:-20)*(((k==='src')!==rtl)?1:-1);
+      set(k,SH[k]+d);save();
+    });
+  }
+  bind('rzSrc','src','pSrc');
+  bind('rzStd','std','pStd');
+  if(window.ResizeObserver)new ResizeObserver(apply).observe(t);
+  else window.addEventListener('resize',apply);
+  apply();
 })();
 
 /* نافذة ملء الشاشة */
