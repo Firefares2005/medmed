@@ -6,6 +6,8 @@ import { PLG_CSS, PLG_HTML, PLG_JS } from './plugins-page.js';
 import { QX_CSS, QX_JS } from './quiz-extras.js';
 import { LAB_CSS, LAB_HTML, LAB_JS } from './lab-page.js';
 import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
+import { NODES_CSS, NODES_JS } from './plugins-nodes.js';
+import { MONACO_CSS, MONACO_JS } from './plugins-monaco.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -178,6 +180,8 @@ ${TOOLS_CSS}
 ${ACCOUNT_CSS}
 ${ECG_CSS}
 ${PLG_CSS}
+${NODES_CSS}
+${MONACO_CSS}
 ${QX_CSS}
 ${LAB_CSS}
 ${SUB_CSS}
@@ -673,6 +677,8 @@ ${TOOLS_JS}
 ${ACCOUNT_JS}
 ${ECG_JS}
 ${PLG_JS}
+${NODES_JS}
+${MONACO_JS}
 ${QX_JS}
 ${LAB_JS}
 ${SUB_JS}

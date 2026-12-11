@@ -95,7 +95,7 @@ function plgView(id,title){
   $('plgList').hidden=true;$('plgView').hidden=false;$('plgName').textContent=title;$('plgActs').innerHTML='';
   all('#plgView .plgbody',function(b){b.hidden=b.id!==id;});
 }
-function plgClose(){plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;$('plgList').hidden=false;plgShow();}
+function plgClose(){plgEdKill();plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;$('plgList').hidden=false;plgShow();}
 function plgOpen(p,mine){
   if(p.pane){plgCur=p.id;plgView('p-'+p.pane,tr(p.name));return;}
   plgCur=p.id;plgView('plgRun',p.name);
@@ -192,16 +192,19 @@ function plgBlocks(){
 }
 function plgSave(){set('plgDraft',JSON.stringify(plgD));}
 function plgField(par,key,ph,area,obj){
-  var i=el(el(par,'div','f'),area?'textarea':'input','');
+  var f=el(par,'div','f');
+  el(f,'div','mut',esc(ph)).style.cssText='font-size:12px;margin-top:8px';
+  var i=el(f,area?'textarea':'input','');
   i.placeholder=ph;i.setAttribute('aria-label',ph);i.dir='auto';i.value=obj[key]||'';
   i.oninput=function(){obj[key]=i.value;plgSave();};
   return i;
 }
-function plgCode(){return plgD.mode==='build'?(plgD.blocks.length?plgBuild():''):(plgD.code||'');}
+function plgCode(){return plgD.mode==='nodes'?ndBuild():(plgD.code||'');}
 function plgMake(d){
   if(d)plgD=d;
   if(!plgD){try{plgD=JSON.parse(get('plgDraft'));}catch(e){}}
   if(!plgD)plgD={id:'',mode:'ai',name:'',descr:'',tag:'',icon:'🧩',code:'',blocks:[],prompt:''};
+  if(plgD.mode==='build')plgD.mode='nodes';
   plgCur='make';plgView('plgMake',pl('إضافة جديدة','Nouveau plugin','New plugin'));
   var h=$('plgForm');h.innerHTML='';
   plgField(h,'name',pl('اسم الإضافة','Nom','Name'),0,plgD).maxLength=50;
@@ -209,7 +212,7 @@ function plgMake(d){
   plgField(h,'tag',pl('التصنيف (قلب، صدر...)','Catégorie','Category'),0,plgD).maxLength=20;
   plgField(h,'icon',pl('أيقونة (إيموجي)','Emoji','Emoji'),0,plgD).maxLength=8;
   var tabs=el(h,'div','chips');
-  [['ai','✨ '+pl('صفها وننشئها','Décrire (IA)','Describe (AI)')],['build','🧩 '+pl('الباني المرئي','Constructeur','Builder')],['code','💻 '+pl('محرر الكود','Éditeur de code','Code editor')]].forEach(function(m){
+  [['ai','✨ '+pl('صفها وننشئها','Décrire (IA)','Describe (AI)')],['nodes','🔗 '+pl('محرر العُقد','Éditeur de nœuds','Node editor')],['code','💻 '+pl('محرر الكود','Éditeur de code','Code editor')]].forEach(function(m){
     btn(tabs,plgD.mode===m[0]?'on':'',esc(m[1]),function(){plgD.mode=m[0];plgSave();plgMake();});
   });
   if(plgD.mode==='ai'){
@@ -220,8 +223,9 @@ function plgMake(d){
       .catch(function(e){plgErr(e);if(plgCur==='make')plgMake();});
     });
   }
-  if(plgD.mode==='code')plgField(h,'code','<h1>…</h1> <style>…</style> <script>…',1,plgD).className='code';
-  if(plgD.mode==='build'){
+  if(plgD.mode==='code')plgCodeEditor(h,plgD);
+  if(plgD.mode==='nodes')ndMount(h);
+  if(plgD.mode==='legacy'){
     var K=plgBlocks();
     plgD.blocks.forEach(function(b,n){
       var box=el(h,'div','box'),top=el(box,'div','chips',esc(K[b.t][0]+(b.k?' ('+b.k+')':'')));
