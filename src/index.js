@@ -10,6 +10,7 @@ import { CHALLENGE_HTML } from "./challenge-page.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
 import { handleLab } from './lab-api.js';
+import { handlePlugins } from './plugins-api.js';
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -10033,6 +10034,17 @@ async function labApi(req, env) {
   return res;
 }
 
+async function plgApi(req, env) {
+  const u = await authUser(env, req, {}, true);
+  const ai = (system, text) => askGroq(env, system, text, 7000, false, 45000, { effort: "low" });
+  return handlePlugins(req, env, {
+    user: u && u.id > 0 ? u : null,
+    owner: !!u && isOwnerId(u.id),
+    ownerId: BOT_OWNER_ID,
+    ai,
+  });
+}
+
 async function payApi(req, env0) {
   const env = { ...env0, ORIGIN: new URL(req.url).origin };
   const b = await req.json().catch(() => ({}));
@@ -10076,6 +10088,7 @@ export default {
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
     if (req.method === "POST" && path === "/api/lab") return labApi(req, env0);
+    if (req.method === "POST" && path === "/api/plg") return plgApi(req, env0);
     if (req.method === "POST" && path === "/api/pay") return payApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {
       const d = await req.json().catch(() => null);
