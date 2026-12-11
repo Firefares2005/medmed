@@ -7,8 +7,11 @@ const json = (o, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const cut = (s, n) => String(s ?? "").trim().slice(0, n);
 
-const AI_SYSTEM = `You build ONE mini web app for medical students as a small multi-file project.
-Reply ONLY with the files. Each file starts with a marker line exactly like:
+const AI_SYSTEM = `You are the assistant of a plugin studio. You chat with a medical student and build or edit ONE mini web app for medical students as a small multi-file project.
+OUTPUT:
+- Start with 1 to 3 short sentences to the student, in the language of their message, saying what you built or changed. No code in these sentences.
+- If the student only asks a question and no change is needed, reply with the sentences only and NO files.
+- Otherwise, after the sentences, write the files. Each file starts with a marker line exactly like:
 === index.html ===
 === style.css ===
 === app.js ===
@@ -21,7 +24,8 @@ RULES:
 - Colors: CSS variables --bg, --card, --ink, --line. Write the UI in the language of the request.
 - Never invent medical thresholds: if unsure, let the user edit the value.
 - When CURRENT FILES are given, return the COMPLETE updated project (every file, even unchanged ones).
-No explanations and no Markdown fences.`;
+- Use the CONVERSATION to understand what the student wants; the NEW MESSAGE is the request to apply now.
+No Markdown fences.`;
 
 // ---------- الملفات المتعددة: نفس صيغة data-f التي يستعملها المحرر ----------
 const FILE_RE = /^[\w-]{1,30}\.(css|js)$/i;
@@ -46,6 +50,18 @@ function parseFiles(out) {
     n: m[1],
     c: clean(s.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : s.length)),
   }));
+}
+
+// النص قبل أول ملف = رد الذكاء للطالب. بدون ملفات = إجابة فقط (لا تعديل)
+function parseReply(out) {
+  const s = String(out || "").replace(/\r/g, "");
+  const first = s.search(/^\s*={3,}\s*[\w.-]+\.(?:html?|css|js)\s*={3,}\s*$/im);
+  if (first < 0) {
+    return /<[a-z][\s\S]*>/i.test(s)
+      ? { reply: "", files: parseFiles(s) }
+      : { reply: s.trim().slice(0, 1500), files: null };
+  }
+  return { reply: s.slice(0, first).trim().slice(0, 1500), files: parseFiles(s.slice(first)) };
 }
 
 function bundle(files) {
@@ -142,9 +158,15 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     if (!prompt) return json({ err: "bad" }, 400);
     const raw = String(b.code || "");
     if (raw.length > AI_MAX_INPUT) return json({ err: "big" }, 413);
-    const input = raw.trim()
-      ? `CURRENT FILES:\n${filesText(splitBundle(raw))}\n\nCHANGE REQUEST:\n${prompt}`
-      : prompt;
+    const hist = (Array.isArray(b.hist) ? b.hist : [])
+      .slice(-8)
+      .map((m) => `${m?.r === "a" ? "You" : "Student"}: ${cut(m?.t, 600)}`)
+      .join("\n");
+    const input = [
+      hist && `CONVERSATION SO FAR:\n${hist}`,
+      raw.trim() && `CURRENT FILES:\n${filesText(splitBundle(raw))}`,
+      `NEW MESSAGE:\n${prompt}`,
+    ].filter(Boolean).join("\n\n");
 
     const key = `lim:${user.id}:plgtok:${new Date().toISOString().slice(0, 10)}`;
     const limit = owner ? 0 : sub ? AI_TOK_SUB : AI_TOK_FREE;
@@ -154,15 +176,16 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     }
     try {
       const out = await ai(AI_SYSTEM, input);
-      const code = bundle(parseFiles(out));
-      if (!code.trim()) return json({ err: "ai" }, 500);
+      const { reply, files } = parseReply(out);
+      const code = files ? bundle(files) : null;
+      if (files && !code.trim()) return json({ err: "ai" }, 500);
       let left = -1;
       if (limit) {
         const total = used + tokOf(AI_SYSTEM, input, out);
         await env.CASES.put(key, String(total), { expirationTtl: 60 * 60 * 26 });
         left = Math.max(limit - total, 0);
       }
-      return json({ code, left });
+      return json({ code, reply, left });
     } catch {
       return json({ err: "ai" }, 500);
     }

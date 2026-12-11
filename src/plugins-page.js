@@ -110,6 +110,32 @@ export const PLG_CSS = String.raw`
 #plgStudio.drag{cursor:col-resize;user-select:none}
 .stempty{display:grid;place-items:center;height:100%;color:var(--mut);padding:20px;text-align:center;font-size:13px}
 .stf{display:flex;align-items:center;gap:14px;padding:2px 12px;padding-bottom:calc(2px + env(safe-area-inset-bottom));font:11px ui-monospace,Consolas,monospace;background:#007acc;color:#fff;flex:none}
+/* ===== شات الذكاء ===== */
+.stchat{position:absolute;inset:0;display:flex;flex-direction:column}
+.stlog{flex:1;min-height:0;overflow:auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+.stlog>*{max-width:760px;width:100%;margin-inline:auto}
+.stmsg{display:flex;gap:10px;align-items:flex-start}
+.stmsg.u{justify-content:flex-end}
+.stmsg .bb{max-width:85%;padding:9px 13px;border-radius:16px;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
+.stmsg.u .bb{background:var(--soft);border:1px solid var(--line);border-end-end-radius:4px}
+.stmsg.a .bb{padding-inline:2px}
+.stmsg .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--card);flex:none}
+.stmsg .av .pi{width:15px!important;height:15px!important}
+.stmsg.err .bb{color:var(--no)}
+.stmsg .dots::after{content:"● ● ●";letter-spacing:2px;color:var(--mut);animation:fade .8s infinite alternate}
+.stwel{margin:auto;text-align:center;color:var(--mut);max-width:440px;font-size:13px}
+.stwel h2{color:var(--ink);font-size:19px;margin:0 0 6px;display:flex;justify-content:center;align-items:center;gap:8px}
+.stcomp{flex:none;padding:8px 14px 14px}
+.stbox{position:relative;max-width:760px;margin:0 auto;background:var(--soft);border:1px solid var(--line);border-radius:24px;padding:14px 12px 10px}
+#plgStudio .stbox textarea{display:block;width:100%;max-width:none;min-height:24px;max-height:160px;margin:0;border:0;border-radius:0;background:transparent;resize:none;padding:0 6px;font-size:15px;line-height:1.5;box-shadow:none;outline:0}
+.stbar{display:flex;align-items:center;gap:8px;margin-top:12px}
+.stbar .sp{flex:1}
+#plgStudio .stbar button{width:40px;height:40px;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--card)}
+#plgStudio .stbar button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#plgStudio .stbar button.rec{background:var(--no);color:#fff;border-color:var(--no)}
+.stmenu{position:absolute;bottom:62px;left:10px;z-index:5;width:min(330px,calc(100% - 20px));max-height:300px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 16px 34px -16px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}
+#plgStudio .stmenu button{border:0;background:transparent;text-align:start;padding:9px 10px;display:flex;gap:8px;align-items:center;border-radius:8px}
+#plgStudio .stmenu button:hover{background:var(--soft)}
 @media(max-width:700px){
   .sts{position:absolute;left:48px;top:0;bottom:0;z-index:6;width:min(300px,calc(100% - 48px));box-shadow:12px 0 30px -12px rgba(0,0,0,.5)}
   .pvon .stc{display:none}
@@ -420,32 +446,109 @@ function stuInfo(sd){
     b.title=k;
   });
 }
+function stuEx(){
+  return [pl('حاسبة CHA₂DS₂-VASc مع التفسير','Calculateur de score avec interprétation','Score calculator with interpretation'),
+   pl('بطاقات حفظ لأدوية القلب','Flashcards de pharmacologie cardiaque','Cardiac drug flashcards'),
+   pl('حاسبة BMI بمقياس ملوّن','Calculateur IMC avec jauge','BMI calculator with gauge'),
+   pl('اختبار QCM قصير مع شرح','Mini QCM avec explications','Short MCQ quiz with explanations')];
+}
 function stuAiSide(sd){
   el(sd,'div','sth',esc(pl('أمثلة','Exemples','Examples')));
   var l=el(sd,'div','stlist');
-  [pl('حاسبة CHA₂DS₂-VASc مع التفسير','Calculateur de score avec interprétation','Score calculator with interpretation'),
-   pl('بطاقات حفظ لأدوية القلب','Flashcards de pharmacologie cardiaque','Cardiac drug flashcards'),
-   pl('حاسبة BMI بمقياس ملوّن','Calculateur IMC avec jauge','BMI calculator with gauge'),
-   pl('اختبار QCM قصير مع شرح','Mini QCM avec explications','Short MCQ quiz with explanations')].forEach(function(x){
+  stuEx().forEach(function(x){
     btn(l,'',pic('sparkles')+'<span>'+esc(x)+'</span>',function(){plgD.prompt=x;plgSave();stuRender();stuDrawer();});
   });
 }
 function stuAI(body){
-  var w=el(body,'div','stai');
-  el(w,'h2','',pic('sparkles')+'<span>'+esc(pl('اصنع إضافتك بالذكاء الاصطناعي','Créez avec l’IA','Build with AI'))+'</span>');
-  el(w,'div','mut',esc(pl('صف الأداة بالتفصيل، أو اكتب التعديل المطلوب على الكود الحالي.','Décrivez l’outil ou la modification à faire.','Describe the tool, or the change to make to the current code.')));
-  var ta=plgField(w,'prompt',pl('الوصف','Description','Prompt'),1,plgD);ta.rows=10;
-  var row=el(w,'div','chips'),lbl=pic('sparkles')+'<span>'+esc(pl('أنشئ / عدّل','Générer / modifier','Generate / edit'))+'</span>';
-  var go=btn(row,'solid',lbl,function(){
-    if(!plgD.prompt.trim())return toast(pl('اكتب الوصف أولاً','Écrivez une description','Write a prompt first'));
-    go.disabled=true;go.textContent=T.load;var d0=plgD;
-    plgApi({act:'ai',prompt:d0.prompt,code:plgCode()}).then(function(r){
-      plgSetCode(r.code);plgSave();
-      if(r.left>=0)toast('🪙 '+pl('متبقي اليوم: ','Restant aujourd’hui : ','Left today: ')+r.left);
-      if(plgCur==='make'&&plgD===d0){$('plgStudio').classList.add('pvon');stuRender();}
-    }).catch(function(e){plgErr(e);go.disabled=false;go.innerHTML=lbl;});
-  });
-  if(plgCode())btn(row,'',pic('code')+'<span>'+esc(pl('فتح في محرر الكود','Ouvrir dans l’éditeur','Open in code editor'))+'</span>',function(){plgD.mode='code';plgSave();stuRender();});
+  if(!Array.isArray(plgD.chat))plgD.chat=[];
+  var w=el(body,'div','stchat'),log=el(w,'div','stlog'),comp=el(w,'div','stcomp'),box=el(comp,'div','stbox');
+  var ta=el(box,'textarea','');
+  ta.rows=1;ta.dir='auto';ta.value=plgD.prompt||'';
+  ta.placeholder=pl('صف الإضافة أو التعديل الذي تريده…','Décrivez l’outil ou la modification…','Describe the tool or the change…');
+  var bar=el(box,'div','stbar'),menu=null,rec=null,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var plus=btn(bar,'',ic(I.plus),function(e){e.stopPropagation();toggleMenu();});
+  plus.title=pl('خيارات','Options','Options');
+  el(bar,'span','sp','');
+  var mic=SR?btn(bar,'',ic(I.mic),voice):null;
+  if(mic)mic.title=pl('إملاء صوتي','Dictée vocale','Voice input');
+  var go=btn(bar,'go',ic(I.send),send);
+  go.title=pl('إرسال','Envoyer','Send');
+
+  function fit(){ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,160)+'px';}
+  ta.oninput=function(){plgD.prompt=ta.value;plgSave();fit();};
+  ta.onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&innerWidth>700){e.preventDefault();send();}};
+  w.onclick=function(){if(menu){menu.remove();menu=null;}};
+
+  function bubble(m){
+    var row=el(log,'div','stmsg '+(m.r==='u'?'u':'a')+(m.e?' err':''));
+    if(m.r!=='u')el(row,'span','av',pic('sparkles'));
+    var b=el(row,'div','bb');b.dir='auto';
+    if(m.p)b.classList.add('dots');else b.textContent=m.t;
+    return row;
+  }
+  function draw(){
+    log.innerHTML='';
+    if(!plgD.chat.length){
+      var wl=el(log,'div','stwel');
+      el(wl,'h2','',pic('sparkles')+'<span>'+esc(pl('اصنع إضافتك بالدردشة','Créez en discutant','Build by chatting'))+'</span>');
+      el(wl,'div','',esc(pl('صف الأداة، ثم واصل طلب التعديلات في نفس المحادثة، والمعاينة تتحدث بعد كل رد.','Décrivez l’outil, puis demandez des modifications dans la même conversation.','Describe the tool, then keep asking for changes in the same chat.')));
+    }
+    plgD.chat.forEach(bubble);
+    log.scrollTop=log.scrollHeight;
+  }
+  function toggleMenu(){
+    if(menu){menu.remove();menu=null;return;}
+    menu=el(box,'div','stmenu');
+    menu.onclick=function(e){e.stopPropagation();};
+    btn(menu,'',pic('reset')+'<span>'+esc(pl('محادثة جديدة','Nouvelle conversation','New chat'))+'</span>',function(){
+      plgD.chat=[];plgSave();toggleMenu();draw();
+    });
+    if(plgCode())btn(menu,'',pic('code')+'<span>'+esc(pl('فتح في محرر الكود','Ouvrir dans l’éditeur','Open in code editor'))+'</span>',function(){
+      plgD.mode='code';plgSave();stuRender();
+    });
+    stuEx().forEach(function(x){
+      btn(menu,'',pic('sparkles')+'<span>'+esc(x)+'</span>',function(){ta.value=plgD.prompt=x;plgSave();fit();toggleMenu();ta.focus();});
+    });
+  }
+  function voice(){
+    if(rec){rec.stop();return;}
+    rec=new SR();rec.lang={ar:'ar-DZ',fr:'fr-FR',en:'en-US'}[lang]||'ar-DZ';rec.interimResults=true;
+    var base=ta.value?ta.value.replace(/\s*$/,' '):'';
+    rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;ta.value=base+t;plgD.prompt=ta.value;fit();};
+    rec.onend=function(){rec=null;mic.classList.remove('rec');plgSave();};
+    mic.classList.add('rec');
+    try{rec.start();}catch(e){rec=null;mic.classList.remove('rec');}
+  }
+  function send(){
+    var t=ta.value.trim();
+    if(!t||go.disabled)return;
+    if(menu){menu.remove();menu=null;}
+    if(rec)rec.stop();
+    go.disabled=true;
+    var d0=plgD;
+    var hist=d0.chat.filter(function(m){return !m.e;}).slice(-8).map(function(m){return {r:m.r,t:m.t};});
+    d0.chat.push({r:'u',t:t});
+    ta.value=d0.prompt='';fit();plgSave();draw();
+    bubble({r:'a',p:1});log.scrollTop=log.scrollHeight;
+    function done(){if(plgCur==='make'&&plgD===d0)stuRender();}
+    plgApi({act:'ai',prompt:t,code:plgCode(),hist:hist}).then(function(r){
+      if(plgD!==d0)return;
+      if(r.code)plgSetCode(r.code);
+      var msg=r.reply||(r.code?pl('تم تحديث الإضافة ✅','Plugin mis à jour ✅','Plugin updated ✅'):'…');
+      if(r.left>=0)msg+='\n\n🪙 '+pl('متبقي اليوم: ','Restant aujourd’hui : ','Left today: ')+r.left;
+      d0.chat.push({r:'a',t:msg});
+      d0.chat=d0.chat.slice(-30);plgSave();
+      if(r.code&&innerWidth>700)$('plgStudio').classList.add('pvon');
+      done();
+    }).catch(function(e){
+      plgErr(e);
+      if(plgD!==d0)return;
+      d0.chat.push({r:'a',e:1,t:'⚠️ '+pl('تعذر التنفيذ، أعد المحاولة','Échec, réessayez','Failed, try again')});
+      plgSave();done();
+    });
+  }
+  draw();fit();
+  if(innerWidth>700)setTimeout(function(){ta.focus();},0);
 }
 function stuSubmit(b){
   var code=plgCode();
