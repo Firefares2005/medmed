@@ -1,4 +1,6 @@
 /* plugins-page.js : تبويب «الإضافات» (متجر + إنشاء + مراجعة) */
+import { ECG_HTML } from './ecg-page.js';
+
 export const PLG_CSS = String.raw`
 #p-plug{overflow:hidden}
 #plgList{height:100%;overflow:auto;-webkit-overflow-scrolling:touch}
@@ -32,6 +34,7 @@ export const PLG_HTML = String.raw`
   <div class="plgbar"><button id="plgBack"></button><b id="plgName" dir="auto"></b><span id="plgActs" class="chips"></span></div>
   <div class="plgbody" id="plgRun" hidden></div>
   <div class="plgbody" id="plgMake" hidden><div class="wrap" id="plgForm"></div></div>
+  <div class="plgbody" id="p-ecg" hidden>${ECG_HTML}</div>
 </div>
 `;
 
@@ -94,7 +97,7 @@ function plgView(id,title){
 }
 function plgClose(){plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;$('plgList').hidden=false;plgShow();}
 function plgOpen(p,mine){
-  if(p.pane){pane(p.pane);return;}
+  if(p.pane){plgCur=p.id;plgView('p-'+p.pane,tr(p.name));return;}
   plgCur=p.id;plgView('plgRun',p.name);
   plgApi({act:'get',id:p.id}).then(function(r){
     if(plgCur!==p.id)return;

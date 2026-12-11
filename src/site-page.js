@@ -244,13 +244,7 @@ ${SUB_CSS}
     <section class="pane" id="p-tools">${TOOLS_HTML}</section>
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-acc">${ACCOUNT_HTML}</section>
-    <section class="pane" id="p-plug">
-      <div id="plgList">${PLG_HTML}</div>
-      <div id="plgView" hidden>
-        <div class="plgbar"><button id="plgBack"></button><b id="plgName"></b></div>
-        <div id="p-ecg" class="plgbody" hidden>${ECG_HTML}</div>
-      </div>
-    </section>
+    <section class="pane" id="p-plug">${PLG_HTML}</section>
     <section class="pane" id="p-lab">${LAB_HTML}</section> 
   </div>
 </main>
