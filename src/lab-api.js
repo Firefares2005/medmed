@@ -1,102 +1,119 @@
-/* lab-api.js — أوامر Lab مع التحقق من صحة المخرجات وإعادة المحاولة */
-const LANGS = { ar: 'Arabic', fr: 'French', en: 'English' };
-const J = 'Return ONLY one valid JSON object. No markdown, no text before or after. Never put unescaped double quotes inside strings. ';
-const Q = '{"q":"question","opts":["a","b","c","d"],"ans":0,"why":"short explanation"}';
-const MD = 'Format: short "##" headings, "-" bullets. Use a Markdown table (max 3 columns, with a |---| separator row) ONLY to compare items. No code blocks, no HTML, no LaTeX. ';
+/* plugins-api.js : مسار /api/plg */
+const MAX_CODE = 100000, MAX_PENDING = 5, AI_DAILY = 5;
+const json = (o, s = 200) =>
+  new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const cut = (s, n) => String(s ?? "").trim().slice(0, n);
 
-const TOOLS = {
-  dissect: () => 'Dissect this MCQ. ' + J + 'Schema: {"trap":"main trap or empty","opts":[{"l":"A","ok":true,"why":"1-2 sentences"}],"tip":"one-line takeaway"}. One entry per option, in order.',
-  twin: (x) => 'Write 4 new single-answer MCQs on the SAME concept. ' +
-    ({ easier: 'Easier than the original. ', harder: 'Harder than the original. ', neg: 'All in negative form. ' }[x] || 'Same difficulty. ') +
-    J + 'Schema: {"qs":[' + Q + ']} where "ans" is the 0-based index.',
-  cards: () => 'Create 8 revision flashcards on this concept. ' + J + 'Schema: {"cards":[{"f":"front","b":"concise back"}]}',
-  case: () => 'Write a 3-5 line clinical vignette from this concept, then 3 progressive MCQs. ' + J + 'Schema: {"case":"vignette","qs":[' + Q + ']} where "ans" is the 0-based index.',
-  mnemo: () => 'Give a memory aid: a mnemonic, a very short analogy, and three key points. Brief. ' + MD,
-  course: (x) => 'Summarize the lesson behind this question: definition, mechanism, diagnosis, treatment, exam pitfalls. ' +
-    ({ simple: 'Very simple, max 150 words. ', deep: 'In depth, up to 450 words. ' }[x] || 'About 250 words. ') + MD,
-};
+const AI_SYSTEM = `You write ONE self-contained mini web app (HTML with inline <style> and <script>) for medical students.
+Rules: no external files, libraries, fonts or network requests; no localStorage, alert, confirm or <form>. Mobile first.
+Use the CSS variables --bg, --card, --ink, --line for colors. Write the UI in the language of the request.
+Never invent medical thresholds: if unsure, let the user edit the value. Reply with the HTML code only.`;
 
-const str = (v) => typeof v === 'string' && v.trim() !== '';
-
-function quiz(list) {
-  return (Array.isArray(list) ? list : []).map((q) => {
-    const opts = Array.isArray(q?.opts) ? q.opts.map(String) : [];
-    let ans = q?.ans;
-    if (typeof ans === 'string') ans = /^\d+$/.test(ans.trim()) ? Number(ans) : 'ABCDEFGHIJ'.indexOf(ans.trim().charAt(0).toUpperCase());
-    return { q: String(q?.q || ''), opts, ans, why: String(q?.why || '') };
-  }).filter((q) => q.q && q.opts.length >= 2 && Number.isInteger(q.ans) && q.ans >= 0 && q.ans < q.opts.length);
-}
-
-// يرجع البيانات سليمة أو null
-const CHECK = {
-  dissect: (d) => {
-    const opts = (Array.isArray(d.opts) ? d.opts : []).filter((o) => o && str(o.why));
-    return opts.length ? { trap: String(d.trap || ''), tip: String(d.tip || ''), opts } : null;
-  },
-  twin: (d) => { const qs = quiz(d.qs); return qs.length ? { qs } : null; },
-  cards: (d) => {
-    const cards = (Array.isArray(d.cards) ? d.cards : []).filter((c) => c && str(c.f) && str(c.b));
-    return cards.length ? { cards } : null;
-  },
-  case: (d) => { const qs = quiz(d.qs); return str(d.case) && qs.length ? { case: d.case, qs } : null; },
-};
-
-function parse(text) {
-  const s = String(text);
-  const cut = s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1);
-  for (const c of [cut, cut.replace(/,\s*([}\]])/g, '$1')]) {
-    try { return JSON.parse(c); } catch {}
+// صورة حساب تلجرام تُحفظ كـ data URL (بدون كشف توكن البوت)
+async function tgPhoto(env, uid) {
+  try {
+    const api = `https://api.telegram.org/bot${env.BOT_TOKEN}`;
+    const p = await (await fetch(`${api}/getUserProfilePhotos?user_id=${uid}&limit=1`)).json();
+    const f = p.result?.photos?.[0]?.[0];
+    if (!f) return "";
+    const g = await (await fetch(`${api}/getFile?file_id=${f.file_id}`)).json();
+    const r = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${g.result.file_path}`);
+    if (!r.ok) return "";
+    const u = new Uint8Array(await r.arrayBuffer());
+    if (u.length > 60000) return "";
+    let s = "";
+    for (const x of u) s += String.fromCharCode(x);
+    return "data:image/jpeg;base64," + btoa(s);
+  } catch {
+    return "";
   }
-  return null;
 }
 
-const clip = (s, n) => String(s ?? '').slice(0, n);
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const notify = (env, chatId, text) =>
+  fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text }),
+  }).catch(() => {});
 
-function context(it) {
-  const L = 'ABCDEFGHIJ';
-  const letters = (a) => (Array.isArray(a) ? a : []).map((i) => L[i]).join(', ');
-  return [
-    'Subject: ' + clip(it.topic, 120) + ' / ' + clip(it.sub, 120),
-    it.caze ? 'Clinical case: ' + clip(it.caze, 1500) : '',
-    'Question: ' + clip(it.text, 1500),
-    'Options:\n' + (Array.isArray(it.opts) ? it.opts : []).slice(0, 10).map((o, i) => L[i] + '. ' + clip(o, 300)).join('\n'),
-    'Correct answer: ' + (letters(it.ans) || 'n/a'),
-    it.done ? 'Student answered: ' + (letters(it.sel) || 'none') : '',
-    it.sol ? 'Model answer: ' + clip(it.sol, 1000) : '',
-    it.ex ? 'Official explanation: ' + clip(it.ex, 1000) : '',
-  ].filter(Boolean).join('\n');
-}
+export async function handlePlugins(req, env, { user, owner, ownerId, ai }) {
+  const b = await req.json().catch(() => ({}));
+  const db = env.DB;
+  const COLS = "id, uid, author, photo, name, descr, tag, icon, status, note, updated";
+  const all = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results || [];
 
-export async function handleLab(request, env, ai) {
-  let b;
-  try { b = await request.json(); } catch { return json({ err: 'bad' }, 400); }
-  const tool = String(b.tool || '');
-  const it = b.item || {};
-  if ((tool !== 'chat' && !Object.hasOwn(TOOLS, tool)) || !it.text) return json({ err: 'bad' }, 400);
-
-  const system = 'You are an expert tutor for Algerian medical students (résidanat). Keep medical terms in French. Write in ' +
-    (LANGS[b.lang] || 'Arabic') + '. Be accurate, say when unsure, never invent statistics.\n\n' + context(it) +
-    (tool === 'chat' ? '\n\nAnswer concisely. ' + MD : '');
-
-  let messages;
-  if (tool === 'chat') {
-    messages = (Array.isArray(b.msgs) ? b.msgs : []).slice(-12)
-      .map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: clip(m.t, 1500) }));
-    while (messages.length && messages[0].role !== 'user') messages.shift();
-    if (messages.at(-1)?.role !== 'user') return json({ err: 'bad' }, 400);
-  } else {
-    messages = [{ role: 'user', content: TOOLS[tool](clip(b.extra, 20)) }];
+  if (b.act === "list") {
+    return json({
+      owner,
+      list: await all(`SELECT ${COLS} FROM plugins WHERE status = 'approved' ORDER BY updated DESC LIMIT 100`),
+      mine: user ? await all(`SELECT ${COLS} FROM plugins WHERE uid = ? ORDER BY updated DESC LIMIT 30`, user.id) : [],
+      queue: owner ? await all(`SELECT ${COLS} FROM plugins WHERE status = 'pending' ORDER BY updated LIMIT 50`) : [],
+    });
   }
 
-  for (let i = 0; i < 2; i++) {
+  const row = b.id ? await db.prepare("SELECT * FROM plugins WHERE id = ?").bind(String(b.id)).first() : null;
+  const own = !!row && !!user && Number(row.uid) === user.id;
+
+  if (b.act === "get") {
+    if (!row || (row.status !== "approved" && !own && !owner)) return json({ err: "notfound" }, 404);
+    return json({ code: row.code, v: row.updated, name: row.name, descr: row.descr, tag: row.tag, icon: row.icon });
+  }
+
+  if (!user) return json({ err: "auth" }, 401);
+
+  if (b.act === "ai") {
+    const prompt = cut(b.prompt, 2000);
+    if (!prompt) return json({ err: "bad" }, 400);
+    const key = `lim:${user.id}:plgai:${new Date().toISOString().slice(0, 10)}`;
+    const used = owner ? 0 : parseInt((await env.CASES.get(key)) || "0", 10) || 0;
+    if (used >= AI_DAILY) return json({ err: "quota" }, 429);
+    const old = cut(b.code, 20000);
     try {
-      const text = await ai(system, messages);
-      if (!Object.hasOwn(CHECK, tool)) return json({ text });
-      const d = parse(text);
-      const data = d && CHECK[tool](d);
-      if (data) return json({ data });
-    } catch {}
+      const out = await ai(AI_SYSTEM, old ? `CURRENT CODE:\n${old}\n\nCHANGE REQUEST:\n${prompt}` : prompt);
+      const code = out.replace(/^\s*```(?:html)?\s*|\s*```\s*$/g, "");
+      if (!owner) await env.CASES.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+      return json({ code });
+    } catch {
+      return json({ err: "ai" }, 500);
+    }
   }
-  return json({ err: 'ai' }, 502);
+
+  if (b.act === "submit") {
+    const name = cut(b.name, 50), code = String(b.code || "");
+    if (!name || !code.trim() || code.length > MAX_CODE) return json({ err: "bad" }, 400);
+    // التعديل مسموح لصاحبها قبل القبول فقط
+    const edit = own && row.status !== "approved";
+    if (!edit) {
+      const n = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ? AND status = 'pending'").bind(user.id).first();
+      if (!owner && n.n >= MAX_PENDING) return json({ err: "many" }, 429);
+    }
+    const id = edit ? row.id : crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    const now = Date.now();
+    await db.prepare(
+      "INSERT OR REPLACE INTO plugins (id, uid, author, photo, name, descr, tag, icon, code, status, note, created, updated) VALUES (?,?,?,?,?,?,?,?,?,'pending','',?,?)"
+    ).bind(id, user.id, cut(user.name, 40), await tgPhoto(env, user.id), name, cut(b.descr, 140), cut(b.tag, 20),
+      cut(b.icon, 8) || "🧩", code, edit ? row.created : now, now).run();
+    if (!owner) await notify(env, ownerId, `🧩 إضافة جديدة للمراجعة: ${name}\n👤 ${user.name}`);
+    return json({ id });
+  }
+
+  if (!row) return json({ err: "notfound" }, 404);
+
+  if (b.act === "review") {
+    if (!owner) return json({ err: "forbidden" }, 403);
+    const status = b.ok ? "approved" : "rejected", note = cut(b.note, 200);
+    // v يضمن أنك تقبل نفس النسخة التي جرّبتها
+    const r = await db.prepare("UPDATE plugins SET status = ?, note = ? WHERE id = ? AND updated = ?")
+      .bind(status, note, row.id, Number(b.v)).run();
+    if (!r.meta.changes) return json({ err: "changed" }, 409);
+    await notify(env, row.uid, b.ok ? `✅ قُبلت إضافتك: ${row.name}` : `❌ رُفضت إضافتك: ${row.name}${note ? "\n" + note : ""}`);
+    return json({ ok: 1 });
+  }
+
+  if (b.act === "delete") {
+    if (!owner && !own) return json({ err: "forbidden" }, 403);
+    await db.prepare("DELETE FROM plugins WHERE id = ?").bind(row.id).run();
+    return json({ ok: 1 });
+  }
+  return json({ err: "bad" }, 400);
 }
