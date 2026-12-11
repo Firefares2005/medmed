@@ -138,6 +138,15 @@ export const PLG_CSS = String.raw`
 .stmenu{position:absolute;bottom:62px;left:10px;z-index:5;width:min(330px,calc(100% - 20px));max-height:300px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 16px 34px -16px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}
 #plgStudio .stmenu button{border:0;background:transparent;text-align:start;padding:9px 10px;display:flex;gap:8px;align-items:center;border-radius:8px}
 #plgStudio .stmenu button:hover{background:var(--soft)}
+#plgProf{height:100%;overflow:auto;-webkit-overflow-scrolling:touch}
+#plgProf button{border-radius:6px}
+.pcu.lnk{cursor:pointer}
+.pcu.lnk:hover>span:nth-child(2){text-decoration:underline}
+.plgbar .plgby{gap:7px;max-width:45%}
+.plgby>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plgpf{display:flex;align-items:center;gap:14px;margin:16px 0}
+.plgpf .pva{width:72px;height:72px;min-width:72px;border-radius:50%;font-size:28px}
+#plgProf textarea{display:block;width:100%;max-width:560px;margin:0 0 8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);resize:vertical}
 @media(max-width:700px){
   .sts{position:absolute;left:48px;top:0;bottom:0;z-index:6;width:min(300px,calc(100% - 48px));box-shadow:12px 0 30px -12px rgba(0,0,0,.5)}
   .pvon .stc{display:none}
@@ -156,8 +165,9 @@ export const PLG_HTML = String.raw`
   <div id="plgExtra"></div>
   <div class="grid" id="plgGrid"></div>
 </div></div>
+<div id="plgProf" hidden></div>
 <div id="plgView" hidden>
-  <div class="plgbar"><button id="plgBack"></button><b id="plgName" dir="auto"></b><span id="plgActs" class="chips"></span></div>
+  <div class="plgbar"><button id="plgBack"></button><b id="plgName" dir="auto"></b><button id="plgBy" class="plgby" hidden></button><span id="plgActs" class="chips"></span></div>
   <div class="plgbody" id="plgRun" hidden></div>
   <div class="plgbody" id="p-ecg" hidden>${ECG_HTML}</div>
 </div>
@@ -255,18 +265,29 @@ function plgFrame(par,code){
 
 /* ---------- القائمة ---------- */
 var PST={pending:['clock',pl('قيد المراجعة','En attente','Pending')],approved:['checkc',pl('مقبولة','Acceptée','Approved')],rejected:['xc',pl('مرفوضة','Refusée','Rejected')]};
+function plgAv(who,photo){
+  return '<span class="pva">'+esc(String(who).charAt(0).toUpperCase())+(/^(https:\/\/|data:image\/)/.test(photo)?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'</span>';
+}
+function plgBadge(cls,icon,text){return '<span class="pst '+cls+'">'+pic(icon)+esc(text)+'</span>';}
 function plgCard(g,p,mine){
   var local=!!p.pane,nm=local?tr(p.name):p.name,ds=local?tr(p.desc):(p.descr||''),tg=local?tr(p.tag):(p.tag||'');
   var who=local?'sinusale':(p.author||'?'),photo=local?((document.querySelector('link[rel=icon]')||{}).href||''):(p.photo||(mine?get('uphoto'):''));
-  var av='<span class="pva">'+esc(String(who).charAt(0).toUpperCase())+(/^(https:\/\/|data:image\/)/.test(photo)?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'</span>';
-  var st=mine&&PST[p.status]?'<span class="pst '+esc(p.status)+'">'+pic(PST[p.status][0])+esc(PST[p.status][1])+'</span>':'';
-  var note=mine&&p.note?'<span class="pnote" dir="auto">'+esc(p.note)+'</span>':'';
+  var st='',nt='';
+  if(p.rev)st=plgBadge('pending','edit',pl('تعديل','Modification','Update'));
+  else if(mine&&p.rstatus==='pending')st=plgBadge('pending','clock',pl('التعديل قيد المراجعة','Modification en attente','Update pending'));
+  else if(mine&&p.rstatus==='rejected'){st=plgBadge('rejected','xc',pl('رُفض التعديل','Modification refusée','Update rejected'));nt=p.rnote;}
+  else if(mine&&PST[p.status]){st=plgBadge(esc(p.status),PST[p.status][0],PST[p.status][1]);nt=p.note;}
+  var note=nt?'<span class="pnote" dir="auto">'+esc(nt)+'</span>':'';
   var vf=local?'<svg class="pvf" viewBox="0 0 24 24" role="img"><title>'+esc(pl('موثّقة','Vérifié','Verified'))+'</title><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76z"/><path d="m9 12 2 2 4-4"/></svg>':'';
   var b=btn(g,'card plgc',
     '<div><div class="pct"><span class="pic">'+iconHtml(p.icon||'puzzle')+'</span>'+st+'</div><b dir="auto">'+esc(nm)+'</b><span class="mut pcd" dir="auto">'+esc(ds)+'</span>'+note+'</div>'+
-    '<div class="pcf"><span class="pcu">'+av+'<span dir="auto">'+esc(who)+'</span>'+vf+'</span>'+(tg?'<span class="pcg" dir="auto">'+esc(tg)+'</span>':'')+'</div>',
+    '<div class="pcf"><span class="pcu">'+plgAv(who,photo)+'<span dir="auto">'+esc(who)+'</span>'+vf+'</span>'+(tg?'<span class="pcg" dir="auto">'+esc(tg)+'</span>':'')+'</div>',
     function(){hap('tap');plgOpen(p,mine);});
   b.style.setProperty('--i',Math.min(g.children.length-1,14));
+  if(!local){
+    var u=b.querySelector('.pcu');u.classList.add('lnk');
+    u.onclick=function(e){e.stopPropagation();hap('tap');plgProfile(p);};
+  }
 }
 function plgSection(par,title,items,mine){
   if(!items.length)return;
@@ -298,37 +319,96 @@ function plgDraw(){
 function plgShow(){plgDraw();plgApi({act:'list',photo:get('uphoto')}).then(function(r){plgData=r;plgDraw();}).catch(plgErr);}
 
 /* ---------- العرض ---------- */
+var plgPU=null;
 function plgView(id,title){
-  $('plgList').hidden=true;$('plgView').hidden=false;$('plgName').textContent=title;$('plgActs').innerHTML='';
+  $('plgList').hidden=true;$('plgProf').hidden=true;$('plgBy').hidden=true;
+  $('plgView').hidden=false;$('plgName').textContent=title;$('plgActs').innerHTML='';
   all('#plgView .plgbody',function(b){b.hidden=b.id!==id;});
 }
-function plgClose(){stuHide();plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;$('plgList').hidden=false;plgShow();}
+function plgClose(){
+  stuHide();plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;
+  if(plgPU){var u=plgPU;plgPU=null;plgProfile(u);return;}
+  $('plgProf').hidden=true;$('plgList').hidden=false;plgShow();
+}
+function plgShowBy(p){
+  var b=$('plgBy'),who=p.author||'?';
+  b.hidden=false;b.innerHTML=plgAv(who,p.photo||'')+'<span dir="auto">'+esc(who)+'</span>';
+  b.title=pl('الملف الشخصي','Profil','Profile');
+  b.onclick=function(){hap('tap');plgProfile(p);};
+}
+
+/* ---------- الملف الشخصي ---------- */
+function plgProfile(p){
+  var u=plgPU={uid:p.uid,author:p.author,photo:p.photo,back:$('plgView').hidden?'list':'view'};
+  $('plgList').hidden=true;$('plgView').hidden=true;
+  var box=$('plgProf');box.hidden=false;box.scrollTop=0;
+  profDraw(box,u,null);
+  plgApi({act:'profile',uid:u.uid}).then(function(r){if(plgPU===u)profDraw(box,u,r);}).catch(plgErr);
+}
+function profBack(){
+  var back=plgPU&&plgPU.back;plgPU=null;$('plgProf').hidden=true;
+  if(back==='view')$('plgView').hidden=false;
+  else{$('plgList').hidden=false;plgShow();}
+}
+function profDraw(box,u,r){
+  box.innerHTML='';
+  var w=el(box,'div','wrap');
+  btn(w,'',pic('back')+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>',profBack);
+  var who=(r&&r.author)||u.author||'?';
+  var meta='';
+  if(r){
+    meta=r.list.length+' '+pl('إضافة','plugins','plugins');
+    if(r.since)meta+='، '+pl('منذ ','depuis le ','since ')+new Date(r.since).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
+  }
+  el(w,'div','plgpf',plgAv(who,(r&&r.photo)||u.photo||'')+'<div><h1 dir="auto">'+esc(who)+'</h1><div class="mut sub">'+esc(meta)+'</div></div>');
+  if(!r){el(w,'div','sk line');return;}
+  if(r.me){
+    var ta=el(w,'textarea','');ta.rows=3;ta.maxLength=300;ta.dir='auto';ta.value=r.bio;
+    ta.placeholder=pl('اكتب نبذة عنك…','Parlez de vous…','Write a short bio…');
+    var sv=btn(w,'solid',esc(pl('حفظ النبذة','Enregistrer','Save bio')),function(){
+      sv.disabled=true;
+      plgApi({act:'setbio',bio:ta.value}).then(function(){sv.disabled=false;toast('✅');}).catch(function(e){sv.disabled=false;plgErr(e);});
+    });
+  }else if(r.bio)el(w,'p','',esc(r.bio)).dir='auto';
+  el(w,'div','plgs',esc(pl('الإضافات','Plugins','Plugins')));
+  var g=el(w,'div','grid');
+  r.list.forEach(function(p){plgCard(g,p);});
+  if(!r.list.length)el(g,'p','mut none',esc(pl('لا توجد إضافات منشورة','Aucun plugin publié','No published plugins')));
+}
+
 function plgOpen(p,mine){
   if(p.pane){plgCur=p.id;plgView('p-'+p.pane,tr(p.name));return;}
-  plgCur=p.id;plgView('plgRun',p.name);
-  plgApi({act:'get',id:p.id}).then(function(r){
+  var rev=!!p.rev,own=!!mine||plgData.mine.some(function(x){return x.id===p.id;});
+  plgCur=p.id;plgView('plgRun',p.name);plgShowBy(p);
+  $('plgRun').innerHTML='';
+  plgApi({act:'get',id:p.id,rev:rev}).then(function(r){
     if(plgCur!==p.id)return;
-    var run=$('plgRun'),a=$('plgActs');run.innerHTML='';plgFrame(run,r.code);
+    var run=$('plgRun'),a=$('plgActs');run.innerHTML='';a.innerHTML='';plgFrame(run,r.code);
     function done(){toast('✅');plgClose();}
     var link=plgLink(r.code);
     if(link)btn(a,'',ic(I.globe)+'<span>'+esc(pl('فتح في المتصفح','Ouvrir','Open'))+'</span>',function(){
       if(TW&&TW.initData)TW.openLink(link);else window.open(link,'_blank','noopener');
     });
-    var review=plgData.owner&&p.status==='pending';
-    if(review){
+    if(plgData.owner&&(rev||p.status==='pending')){
       btn(a,'',pic('code')+'<span>'+esc(pl('الكود','Code','Code'))+'</span>',function(){
         if(run.querySelector('pre')){run.innerHTML='';plgFrame(run,r.code);return;}
         run.innerHTML='';el(run,'pre','').textContent=r.code;
       });
       var note=document.createElement('input');note.placeholder=pl('سبب الرفض','Motif','Reason');a.appendChild(note);
       [[true,'check',pl('قبول','Accepter','Approve')],[false,'x',pl('رفض','Refuser','Reject')]].forEach(function(o){
-        btn(a,o[0]?'solid':'',pic(o[1])+'<span>'+esc(o[2])+'</span>',function(){plgApi({act:'review',id:p.id,ok:o[0],note:note.value,v:r.v}).then(done).catch(plgErr);});
+        btn(a,o[0]?'solid':'',pic(o[1])+'<span>'+esc(o[2])+'</span>',function(){
+          plgApi({act:'review',id:p.id,rev:rev,ok:o[0],note:note.value,v:r.v}).then(done).catch(plgErr);
+        });
       });
     }
-    if(mine&&p.status!=='approved')btn(a,'',pic('edit')+'<span>'+esc(pl('تعديل','Modifier','Edit'))+'</span>',function(){
-      plgMake({id:p.id,mode:link?'link':'code',url:link,name:r.name,descr:r.descr,tag:r.tag,icon:r.icon,files:plgSplit(link?'':r.code),act:0,prompt:''});
+    if(own&&!rev)btn(a,'',pic('edit')+'<span>'+esc(pl('تعديل','Modifier','Edit'))+'</span>',function(){
+      // نكمل من آخر تعديل أرسله إن وُجد
+      plgApi({act:'get',id:p.id,rev:true}).then(function(v){
+        var l=plgLink(v.code);
+        plgMake({id:p.id,mode:l?'link':'code',url:l,name:v.name,descr:v.descr,tag:v.tag,icon:v.icon,files:plgSplit(l?'':v.code),act:0,prompt:''});
+      }).catch(plgErr);
     });
-    if(mine||plgData.owner){
+    if(!rev&&(own||plgData.owner)){
       var sure=0,d=btn(a,'',pic('trash'),function(){
         if(!sure){sure=1;d.innerHTML=pic('trash')+'<span>'+esc(pl('تأكيد الحذف؟','Confirmer ?','Confirm delete?'))+'</span>';return;}
         plgApi({act:'delete',id:p.id}).then(done).catch(plgErr);

@@ -138,8 +138,36 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
       owner,
       limit: owner || sub ? 0 : MAX_FREE,
       list: await all(`SELECT ${COLS} FROM plugins WHERE status = 'approved' ORDER BY updated DESC LIMIT 100`),
-      mine: user ? await all(`SELECT ${COLS} FROM plugins WHERE uid = ? ORDER BY updated DESC LIMIT 30`, user.id) : [],
-      queue: owner ? await all(`SELECT ${COLS} FROM plugins WHERE status = 'pending' ORDER BY updated LIMIT 50`) : [],
+      mine: user ? await all(
+        `SELECT p.id, p.uid, p.author, p.photo, p.name, p.descr, p.tag, p.icon, p.status, p.note, p.updated,
+                r.status AS rstatus, r.note AS rnote
+         FROM plugins p LEFT JOIN plugin_revs r ON r.id = p.id
+         WHERE p.uid = ? ORDER BY p.updated DESC LIMIT 30`, user.id) : [],
+      queue: owner ? [
+        ...(await all(`SELECT ${COLS} FROM plugins WHERE status = 'pending' ORDER BY updated LIMIT 50`)),
+        ...(await all(
+          `SELECT p.id, p.uid, p.author, p.photo, r.name, r.descr, r.tag, r.icon,
+                  'pending' AS status, '' AS note, r.updated, 1 AS rev
+           FROM plugin_revs r JOIN plugins p ON p.id = r.id
+           WHERE r.status = 'pending' ORDER BY r.updated LIMIT 50`)),
+      ] : [],
+    });
+  }
+
+  if (b.act === "profile") {
+    const uid = Number(b.uid);
+    if (!Number.isSafeInteger(uid)) return json({ err: "bad" }, 400);
+    const list = await all(`SELECT ${COLS} FROM plugins WHERE uid = ? AND status = 'approved' ORDER BY updated DESC LIMIT 50`, uid);
+    const me = !!user && user.id === uid;
+    const prof = await db.prepare("SELECT bio FROM plugin_profiles WHERE uid = ?").bind(uid).first();
+    const first = await db.prepare("SELECT MIN(created) AS c FROM plugins WHERE uid = ? AND status = 'approved'").bind(uid).first();
+    return json({
+      me,
+      list,
+      author: list[0]?.author || (me ? user.name : ""),
+      photo: list.find((p) => p.photo)?.photo || "",
+      bio: prof?.bio || "",
+      since: first?.c || 0,
     });
   }
 
@@ -148,10 +176,20 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
 
   if (b.act === "get") {
     if (!row || (row.status !== "approved" && !own && !owner)) return json({ err: "notfound" }, 404);
-    return json({ code: row.code, v: row.updated, name: row.name, descr: row.descr, tag: row.tag, icon: row.icon });
+    let src = row;
+    if (b.rev && (own || owner)) {
+      src = (await db.prepare("SELECT * FROM plugin_revs WHERE id = ?").bind(row.id).first()) || row;
+    }
+    return json({ code: src.code, v: src.updated, name: src.name, descr: src.descr, tag: src.tag, icon: src.icon });
   }
 
   if (!user) return json({ err: "auth" }, 401);
+
+  if (b.act === "setbio") {
+    await db.prepare("INSERT INTO plugin_profiles (uid, bio) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET bio = excluded.bio")
+      .bind(user.id, cut(b.bio, 300)).run();
+    return json({ ok: 1 });
+  }
 
   if (b.act === "ai") {
     const prompt = cut(b.prompt, 2000);
@@ -197,23 +235,49 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     const name = cut(b.name, 50), code = String(b.code || "");
     const bare = code.replace(/<template data-img="[\w-]+">[^<]*<\/template>/g, "");
     if (!name || !bare.trim() || bare.length > MAX_CODE || code.length > MAX_TOTAL) return json({ err: "bad" }, 400);
-    // التعديل مسموح لصاحبها قبل القبول فقط
-    const edit = own && row.status !== "approved";
-    if (!edit) {
-      if (!owner && !sub) {
-        const t = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ?").bind(user.id).first();
-        if (t.n >= MAX_FREE) return json({ err: "max" }, 403);
-      }
-      const n = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ? AND status = 'pending'").bind(user.id).first();
-      if (!owner && n.n >= MAX_PENDING) return json({ err: "many" }, 429);
+
+    const edit = own;
+    const live = edit && row.status === "approved";
+    if (!edit && !owner && !sub) {
+      const t = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ?").bind(user.id).first();
+      if (t.n >= MAX_FREE) return json({ err: "max" }, 403);
     }
+    if (!owner) {
+      const n = await db.prepare(
+        `SELECT (SELECT COUNT(*) FROM plugins WHERE uid = ?1 AND status = 'pending' AND id <> ?2)
+              + (SELECT COUNT(*) FROM plugin_revs r JOIN plugins p ON p.id = r.id
+                 WHERE p.uid = ?1 AND r.status = 'pending' AND r.id <> ?2) AS n`
+      ).bind(user.id, edit ? row.id : "").first();
+      if (n.n >= MAX_PENDING) return json({ err: "many" }, 429);
+    }
+
     const id = edit ? row.id : crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     const now = Date.now();
-    await db.prepare(
-      "INSERT OR REPLACE INTO plugins (id, uid, author, photo, name, descr, tag, icon, code, status, note, created, updated) VALUES (?,?,?,?,?,?,?,?,?,'pending','',?,?)"
-    ).bind(id, user.id, cut(user.name, 40), await userPhoto(env, user.id, b.photo), name, cut(b.descr, 140), cut(b.tag, 20),
-      cut(b.icon, 8) || "🧩", code, edit ? row.created : now, now).run();
-    if (!owner) await notify(env, ownerId, `🧩 إضافة جديدة للمراجعة: ${name}\n👤 ${user.name}`);
+    const f = [name, cut(b.descr, 140), cut(b.tag, 20), cut(b.icon, 20) || "🧩", code];
+
+    if (live && !owner) {
+      // النسخة المنشورة تبقى كما هي، والتعديل ينتظر المراجعة
+      await db.prepare(
+        `INSERT INTO plugin_revs (id, name, descr, tag, icon, code, status, note, updated)
+         VALUES (?,?,?,?,?,?,'pending','',?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, descr = excluded.descr, tag = excluded.tag,
+           icon = excluded.icon, code = excluded.code, status = 'pending', note = '', updated = excluded.updated`
+      ).bind(id, ...f, now).run();
+    } else {
+      const photo = await userPhoto(env, user.id, b.photo);
+      if (edit) {
+        await db.prepare(
+          `UPDATE plugins SET name = ?, descr = ?, tag = ?, icon = ?, code = ?, author = ?,
+             photo = COALESCE(NULLIF(?, ''), photo), status = ?, note = '', updated = ? WHERE id = ?`
+        ).bind(...f, cut(user.name, 40), photo, live ? "approved" : "pending", now, id).run();
+        await db.prepare("DELETE FROM plugin_revs WHERE id = ?").bind(id).run();
+      } else {
+        await db.prepare(
+          "INSERT INTO plugins (name, descr, tag, icon, code, id, uid, author, photo, status, note, created, updated) VALUES (?,?,?,?,?,?,?,?,?,'pending','',?,?)"
+        ).bind(...f, id, user.id, cut(user.name, 40), photo, now, now).run();
+      }
+    }
+    if (!owner) await notify(env, ownerId, `${live ? "✏️ تعديل على إضافة للمراجعة" : "🧩 إضافة للمراجعة"}: ${name}\n👤 ${user.name}`);
     return json({ id });
   }
 
@@ -221,18 +285,40 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
 
   if (b.act === "review") {
     if (!owner) return json({ err: "forbidden" }, 403);
-    const status = b.ok ? "approved" : "rejected", note = cut(b.note, 200);
-    // v يضمن أنك تقبل نفس النسخة التي جرّبتها
-    const r = await db.prepare("UPDATE plugins SET status = ?, note = ? WHERE id = ? AND updated = ?")
-      .bind(status, note, row.id, Number(b.v)).run();
-    if (!r.meta.changes) return json({ err: "changed" }, 409);
-    await notify(env, row.uid, b.ok ? `✅ قُبلت إضافتك: ${row.name}` : `❌ رُفضت إضافتك: ${row.name}${note ? "\n" + note : ""}`);
+    const ok = !!b.ok, note = cut(b.note, 200);
+    let name = row.name;
+
+    if (b.rev) {
+      const r = await db.prepare("SELECT * FROM plugin_revs WHERE id = ? AND updated = ? AND status = 'pending'")
+        .bind(row.id, Number(b.v)).first();
+      if (!r) return json({ err: "changed" }, 409);
+      name = r.name;
+      if (ok) {
+        await db.batch([
+          db.prepare("UPDATE plugins SET name = ?, descr = ?, tag = ?, icon = ?, code = ?, status = 'approved', note = '', updated = ? WHERE id = ?")
+            .bind(r.name, r.descr, r.tag, r.icon, r.code, Date.now(), row.id),
+          db.prepare("DELETE FROM plugin_revs WHERE id = ? AND updated = ?").bind(row.id, r.updated),
+        ]);
+      } else {
+        await db.prepare("UPDATE plugin_revs SET status = 'rejected', note = ? WHERE id = ?").bind(note, row.id).run();
+      }
+    } else {
+      const r = await db.prepare("UPDATE plugins SET status = ?, note = ? WHERE id = ? AND updated = ?")
+        .bind(ok ? "approved" : "rejected", note, row.id, Number(b.v)).run();
+      if (!r.meta.changes) return json({ err: "changed" }, 409);
+    }
+
+    const what = b.rev ? "تعديل إضافتك" : "إضافتك";
+    await notify(env, row.uid, ok ? `✅ تم قبول ${what}: ${name}` : `❌ تم رفض ${what}: ${name}${note ? "\n" + note : ""}`);
     return json({ ok: 1 });
   }
 
   if (b.act === "delete") {
     if (!owner && !own) return json({ err: "forbidden" }, 403);
-    await db.prepare("DELETE FROM plugins WHERE id = ?").bind(row.id).run();
+    await db.batch([
+      db.prepare("DELETE FROM plugins WHERE id = ?").bind(row.id),
+      db.prepare("DELETE FROM plugin_revs WHERE id = ?").bind(row.id),
+    ]);
     return json({ ok: 1 });
   }
   return json({ err: "bad" }, 400);
