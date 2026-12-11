@@ -1,5 +1,5 @@
 /* plugins-api.js : مسار /api/plg */
-const MAX_CODE = 100000, MAX_TOTAL = 900000, MAX_PENDING = 5, MAX_FREE = 2;
+const MAX_CODE = 100000, MAX_TOTAL = 900000;
 // توكنز الذكاء اليومية (تقدير: كل 3 أحرف ≈ توكن). 0 = بلا حد
 const AI_TOK_FREE = 40000, AI_TOK_SUB = 300000, AI_MAX_INPUT = 40000;
 const tokOf = (...s) => Math.ceil(s.reduce((n, x) => n + String(x || "").length, 0) / 3);
@@ -136,7 +136,6 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     }
     return json({
       owner,
-      limit: owner || sub ? 0 : MAX_FREE,
       list: await all(`SELECT ${COLS} FROM plugins WHERE status = 'approved' ORDER BY updated DESC LIMIT 100`),
       mine: user ? await all(
         `SELECT p.id, p.uid, p.author, p.photo, p.name, p.descr, p.tag, p.icon, p.status, p.note, p.updated,
@@ -238,18 +237,6 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
 
     const edit = own;
     const live = edit && row.status === "approved";
-    if (!edit && !owner && !sub) {
-      const t = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ?").bind(user.id).first();
-      if (t.n >= MAX_FREE) return json({ err: "max" }, 403);
-    }
-    if (!owner) {
-      const n = await db.prepare(
-        `SELECT (SELECT COUNT(*) FROM plugins WHERE uid = ?1 AND status = 'pending' AND id <> ?2)
-              + (SELECT COUNT(*) FROM plugin_revs r JOIN plugins p ON p.id = r.id
-                 WHERE p.uid = ?1 AND r.status = 'pending' AND r.id <> ?2) AS n`
-      ).bind(user.id, edit ? row.id : "").first();
-      if (n.n >= MAX_PENDING) return json({ err: "many" }, 429);
-    }
 
     const id = edit ? row.id : crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     const now = Date.now();
