@@ -1,13 +1,69 @@
 /* plugins-api.js : مسار /api/plg */
-const MAX_CODE = 100000, MAX_PENDING = 5, AI_DAILY = 5;
+const MAX_CODE = 100000, MAX_PENDING = 5, MAX_FREE = 2;
+// توكنز الذكاء اليومية (تقدير: كل 3 أحرف ≈ توكن). 0 = بلا حد
+const AI_TOK_FREE = 40000, AI_TOK_SUB = 300000, AI_MAX_INPUT = 40000;
+const tokOf = (...s) => Math.ceil(s.reduce((n, x) => n + String(x || "").length, 0) / 3);
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const cut = (s, n) => String(s ?? "").trim().slice(0, n);
 
-const AI_SYSTEM = `You write ONE self-contained mini web app (HTML with inline <style> and <script>) for medical students.
-Rules: no external files, libraries, fonts or network requests; no localStorage, alert, confirm or <form>. Mobile first.
-Use the CSS variables --bg, --card, --ink, --line for colors. Write the UI in the language of the request.
-Never invent medical thresholds: if unsure, let the user edit the value. Reply with the HTML code only.`;
+const AI_SYSTEM = `You build ONE mini web app for medical students as a small multi-file project.
+Reply ONLY with the files. Each file starts with a marker line exactly like:
+=== index.html ===
+=== style.css ===
+=== app.js ===
+FILES:
+- index.html: body markup only. No <!doctype>, <html>, <head>, <body>, <style> or <script> tags, and no links to the other files: they are loaded automatically.
+- Put ALL CSS in .css files and ALL JavaScript in .js files. Split into extra files when it helps (e.g. data.js for data, ui.js for rendering). Max 5 css/js files. Names: letters, digits, - or _, ending in .css or .js.
+- JS files run in the listed order after the markup and share the global scope: no import/export, no modules.
+RULES:
+- No external files, libraries, fonts or network requests. No localStorage, alert, confirm, prompt or <form> (the sandbox blocks them: use buttons with click handlers). Mobile first.
+- Colors: CSS variables --bg, --card, --ink, --line. Write the UI in the language of the request.
+- Never invent medical thresholds: if unsure, let the user edit the value.
+- When CURRENT FILES are given, return the COMPLETE updated project (every file, even unchanged ones).
+No explanations and no Markdown fences.`;
+
+// ---------- الملفات المتعددة: نفس صيغة data-f التي يستعملها المحرر ----------
+const FILE_RE = /^[\w-]{1,30}\.(css|js)$/i;
+
+function splitBundle(code) {
+  const files = [];
+  let h = String(code || "");
+  h = h.replace(/<style data-f="([^"]+)">\n?([\s\S]*?)\n?<\/style>\n?/g, (m, n, c) => (files.push({ n, c }), ""));
+  h = h.replace(/\n?<script data-f="([^"]+)">\n?([\s\S]*?)\n?<\/script>/g, (m, n, c) =>
+    (files.push({ n, c: c.replace(/<\\\/script/gi, "</script") }), ""));
+  return [{ n: "index.html", c: h.trim() }, ...files];
+}
+
+const filesText = (fs) => fs.map((f) => `=== ${f.n} ===\n${f.c}`).join("\n\n");
+
+function parseFiles(out) {
+  const s = String(out || "").replace(/\r/g, "");
+  const clean = (c) => c.trim().replace(/^```[\w-]*\n?/, "").replace(/\n?```$/, "").trim();
+  const marks = [...s.matchAll(/^\s*={3,}\s*([\w.-]+\.(?:html?|css|js))\s*={3,}\s*$/gim)];
+  if (!marks.length) return [{ n: "index.html", c: clean(s) }];
+  return marks.map((m, i) => ({
+    n: m[1],
+    c: clean(s.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : s.length)),
+  }));
+}
+
+function bundle(files) {
+  let html = "", css = "", js = "";
+  const seen = new Set();
+  for (const f of files) {
+    if (/\.html?$/i.test(f.n)) {
+      if (!html) html = f.c.replace(/<!doctype[^>]*>|<\/?(?:html|head|body)\b[^>]*>/gi, "").trim();
+      continue;
+    }
+    const k = f.n.toLowerCase();
+    if (!FILE_RE.test(f.n) || seen.has(k) || seen.size >= 5 || !f.c) continue;
+    seen.add(k);
+    if (k.endsWith(".css")) css += `<style data-f="${f.n}">\n${f.c}\n</style>\n`;
+    else js += `\n<script data-f="${f.n}">\n${f.c.replace(/<\/script/gi, "<\\/script")}\n</script>`;
+  }
+  return css + html + js;
+}
 
 // صورة حساب تلجرام تُحفظ كـ data URL (بدون كشف توكن البوت)
 async function tgPhoto(env, uid) {
@@ -29,6 +85,14 @@ async function tgPhoto(env, uid) {
   }
 }
 
+// رابط صورة من تلجرام فقط (يأتي من المتصفح كبديل)
+const okPhoto = (u) =>
+  /^https:\/\/(t\.me|[\w-]+\.telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u || "")) ? String(u).slice(0, 500) : "";
+
+async function userPhoto(env, uid, fallback) {
+  return (await tgPhoto(env, uid)) || okPhoto(fallback);
+}
+
 const notify = (env, chatId, text) =>
   fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
     method: "POST",
@@ -36,15 +100,27 @@ const notify = (env, chatId, text) =>
     body: JSON.stringify({ chat_id: chatId, text }),
   }).catch(() => {});
 
-export async function handlePlugins(req, env, { user, owner, ownerId, ai }) {
+export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai }) {
   const b = await req.json().catch(() => ({}));
   const db = env.DB;
   const COLS = "id, uid, author, photo, name, descr, tag, icon, status, note, updated";
   const all = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results || [];
 
   if (b.act === "list") {
+    if (user) {
+      const k = `plgph:${user.id}`;
+      if (!(await env.CASES.get(k))) {
+        await env.CASES.put(k, "1", { expirationTtl: 86400 });
+        const ph = await userPhoto(env, user.id, b.photo);
+        if (ph) {
+          await db.prepare("UPDATE plugins SET photo = ? WHERE uid = ? AND (photo IS NULL OR photo = '')")
+            .bind(ph, user.id).run();
+        }
+      }
+    }
     return json({
       owner,
+      limit: owner || sub ? 0 : MAX_FREE,
       list: await all(`SELECT ${COLS} FROM plugins WHERE status = 'approved' ORDER BY updated DESC LIMIT 100`),
       mine: user ? await all(`SELECT ${COLS} FROM plugins WHERE uid = ? ORDER BY updated DESC LIMIT 30`, user.id) : [],
       queue: owner ? await all(`SELECT ${COLS} FROM plugins WHERE status = 'pending' ORDER BY updated LIMIT 50`) : [],
@@ -64,15 +140,29 @@ export async function handlePlugins(req, env, { user, owner, ownerId, ai }) {
   if (b.act === "ai") {
     const prompt = cut(b.prompt, 2000);
     if (!prompt) return json({ err: "bad" }, 400);
-    const key = `lim:${user.id}:plgai:${new Date().toISOString().slice(0, 10)}`;
-    const used = owner ? 0 : parseInt((await env.CASES.get(key)) || "0", 10) || 0;
-    if (used >= AI_DAILY) return json({ err: "quota" }, 429);
-    const old = cut(b.code, 20000);
+    const raw = String(b.code || "");
+    if (raw.length > AI_MAX_INPUT) return json({ err: "big" }, 413);
+    const input = raw.trim()
+      ? `CURRENT FILES:\n${filesText(splitBundle(raw))}\n\nCHANGE REQUEST:\n${prompt}`
+      : prompt;
+
+    const key = `lim:${user.id}:plgtok:${new Date().toISOString().slice(0, 10)}`;
+    const limit = owner ? 0 : sub ? AI_TOK_SUB : AI_TOK_FREE;
+    const used = limit ? parseInt((await env.CASES.get(key)) || "0", 10) || 0 : 0;
+    if (limit && used + tokOf(AI_SYSTEM, input) >= limit) {
+      return json({ err: "quota", left: Math.max(limit - used, 0) }, 429);
+    }
     try {
-      const out = await ai(AI_SYSTEM, old ? `CURRENT CODE:\n${old}\n\nCHANGE REQUEST:\n${prompt}` : prompt);
-      const code = out.replace(/^\s*```(?:html)?\s*|\s*```\s*$/g, "");
-      if (!owner) await env.CASES.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
-      return json({ code });
+      const out = await ai(AI_SYSTEM, input);
+      const code = bundle(parseFiles(out));
+      if (!code.trim()) return json({ err: "ai" }, 500);
+      let left = -1;
+      if (limit) {
+        const total = used + tokOf(AI_SYSTEM, input, out);
+        await env.CASES.put(key, String(total), { expirationTtl: 60 * 60 * 26 });
+        left = Math.max(limit - total, 0);
+      }
+      return json({ code, left });
     } catch {
       return json({ err: "ai" }, 500);
     }
@@ -84,6 +174,10 @@ export async function handlePlugins(req, env, { user, owner, ownerId, ai }) {
     // التعديل مسموح لصاحبها قبل القبول فقط
     const edit = own && row.status !== "approved";
     if (!edit) {
+      if (!owner && !sub) {
+        const t = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ?").bind(user.id).first();
+        if (t.n >= MAX_FREE) return json({ err: "max" }, 403);
+      }
       const n = await db.prepare("SELECT COUNT(*) AS n FROM plugins WHERE uid = ? AND status = 'pending'").bind(user.id).first();
       if (!owner && n.n >= MAX_PENDING) return json({ err: "many" }, 429);
     }
@@ -91,7 +185,7 @@ export async function handlePlugins(req, env, { user, owner, ownerId, ai }) {
     const now = Date.now();
     await db.prepare(
       "INSERT OR REPLACE INTO plugins (id, uid, author, photo, name, descr, tag, icon, code, status, note, created, updated) VALUES (?,?,?,?,?,?,?,?,?,'pending','',?,?)"
-    ).bind(id, user.id, cut(user.name, 40), await tgPhoto(env, user.id), name, cut(b.descr, 140), cut(b.tag, 20),
+    ).bind(id, user.id, cut(user.name, 40), await userPhoto(env, user.id, b.photo), name, cut(b.descr, 140), cut(b.tag, 20),
       cut(b.icon, 8) || "🧩", code, edit ? row.created : now, now).run();
     if (!owner) await notify(env, ownerId, `🧩 إضافة جديدة للمراجعة: ${name}\n👤 ${user.name}`);
     return json({ id });

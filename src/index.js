@@ -10036,10 +10036,12 @@ async function labApi(req, env) {
 
 async function plgApi(req, env) {
   const u = await authUser(env, req, {}, true);
-  const ai = (system, text) => askGroq(env, system, text, 7000, false, 45000, { effort: "low" });
+  const user = u && u.id > 0 ? u : null;
+  const ai = (system, text) => askGroq(env, system, text, 8000, false, 50000, { effort: "low" });
   return handlePlugins(req, env, {
-    user: u && u.id > 0 ? u : null,
-    owner: !!u && isOwnerId(u.id),
+    user,
+    owner: !!user && isOwnerId(user.id),
+    sub: !!user && !!(await subUntil(env, user.id)),
     ownerId: BOT_OWNER_ID,
     ai,
   });
