@@ -212,15 +212,29 @@ function plgNorm(){
   plgD.files.forEach(function(f){if(!f.k)f.k='f'+Math.random().toString(36).slice(2,8);if(typeof f.c!=='string')f.c='';});
   plgD.files[0].n='index.html';
   if(!(plgD.act>=0&&plgD.act<plgD.files.length))plgD.act=0;
+  if(!Array.isArray(plgD.imgs))plgD.imgs=[];
+  plgD.files[0].c=plgD.files[0].c.replace(/\n?<template data-img="([\w-]+)">(data:image\/[^<"]+)<\/template>/g,function(m,n,u){
+    if(!plgD.imgs.some(function(x){return x.n===n;}))plgD.imgs.push({n:n,u:u});
+    return '';
+  });
   delete plgD.graph;delete plgD.code;
 }
-function plgCode(){return plgD?plgBundle(plgD.files):'';}
+function plgCode(){
+  if(!plgD)return '';
+  var c=plgBundle(plgD.files);
+  if(c)(plgD.imgs||[]).forEach(function(m){c+='\n<template data-img="'+m.n+'">'+m.u+'</template>';});
+  return c;
+}
 function plgSetCode(code){
   plgD.files=plgSplit(code);plgD.act=0;plgNorm();
 }
 
 /* تشغيل معزول: بلا وصول للتوكن أو الشبكة */
 function plgDoc(code){
+  var im={};
+  code=String(code)
+    .replace(/\n?<template data-img="([\w-]+)">(data:image\/[^<"]+)<\/template>/g,function(m,n,u){im[n]=u;return '';})
+    .replace(/img:([\w-]+)/g,function(m,n){return im[n]||m;});
   var c=getComputedStyle(document.documentElement),v=['bg','card','ink','line'].map(function(k){return '--'+k+':'+c.getPropertyValue('--'+k);}).join(';');
   return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\' \'unsafe-eval\';style-src \'unsafe-inline\';img-src data: blob:;font-src data:;media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{'+v+'}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;line-height:1.6}input,select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}</style>'+String(code).replace(/^\s*<!doctype[^>]*>/i,'');
 }
@@ -534,7 +548,7 @@ function stuAI(body){
     ta.value=d0.prompt='';fit();plgSave();draw();
     bubble({r:'a',p:1});log.scrollTop=log.scrollHeight;
     function done(){if(plgCur==='make'&&plgD===d0)stuRender();}
-    plgApi({act:'ai',prompt:t,code:plgCode(),hist:hist}).then(function(r){
+    plgApi({act:'ai',prompt:t,code:plgBundle(d0.files),imgs:d0.imgs.map(function(m){return m.n;}),hist:hist}).then(function(r){
       if(plgD!==d0)return;
       if(r.code)plgSetCode(r.code);
       var msg=r.reply||(r.code?pl('تم تحديث الإضافة ✅','Plugin mis à jour ✅','Plugin updated ✅'):'…');

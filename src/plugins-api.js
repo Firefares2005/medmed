@@ -1,5 +1,5 @@
 /* plugins-api.js : مسار /api/plg */
-const MAX_CODE = 100000, MAX_PENDING = 5, MAX_FREE = 2;
+const MAX_CODE = 100000, MAX_TOTAL = 900000, MAX_PENDING = 5, MAX_FREE = 2;
 // توكنز الذكاء اليومية (تقدير: كل 3 أحرف ≈ توكن). 0 = بلا حد
 const AI_TOK_FREE = 40000, AI_TOK_SUB = 300000, AI_MAX_INPUT = 40000;
 const tokOf = (...s) => Math.ceil(s.reduce((n, x) => n + String(x || "").length, 0) / 3);
@@ -162,7 +162,9 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
       .slice(-8)
       .map((m) => `${m?.r === "a" ? "You" : "Student"}: ${cut(m?.t, 600)}`)
       .join("\n");
+    const imgs = (Array.isArray(b.imgs) ? b.imgs : []).slice(0, 5).filter((n) => /^img\d+$/.test(n));
     const input = [
+      imgs.length && `AVAILABLE IMAGES (use as src="img:NAME", keep existing references): ${imgs.join(", ")}`,
       hist && `CONVERSATION SO FAR:\n${hist}`,
       raw.trim() && `CURRENT FILES:\n${filesText(splitBundle(raw))}`,
       `NEW MESSAGE:\n${prompt}`,
@@ -193,7 +195,8 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
 
   if (b.act === "submit") {
     const name = cut(b.name, 50), code = String(b.code || "");
-    if (!name || !code.trim() || code.length > MAX_CODE) return json({ err: "bad" }, 400);
+    const bare = code.replace(/<template data-img="[\w-]+">[^<]*<\/template>/g, "");
+    if (!name || !bare.trim() || bare.length > MAX_CODE || code.length > MAX_TOTAL) return json({ err: "bad" }, 400);
     // التعديل مسموح لصاحبها قبل القبول فقط
     const edit = own && row.status !== "approved";
     if (!edit) {
