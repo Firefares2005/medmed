@@ -126,6 +126,7 @@ input:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 4px var(--soft)}
 .opt b{flex:none;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--soft);font-size:13px;transition:background-color .2s,color .2s,transform .3s var(--spring)}
 .opt.sel{border-color:var(--ink)}
 .opt.sel b{background:var(--ink);color:var(--bg);transform:scale(1.1)}
+.opt.lock{opacity:.45}
 .opt.ok{border-color:var(--ok);color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--card))}
 .opt.no{border-color:var(--no);color:var(--no);background:color-mix(in srgb,var(--no) 9%,var(--card))}
 .opt.ok b{background:var(--ok);color:var(--bg)}
@@ -601,7 +602,9 @@ function nav(){
 }
 function paint(q,d,fx){
   var r=Z.rows[Z.i],a=Z.a[r.id]||(Z.a[r.id]={sel:[]}),box=$('qb');
-  var tags=[T.question+' '+(Z.i+1)+' / '+Z.rows.length,r.year,r.state,q.open?'':(q.multi?T.multi:T.single)].filter(Boolean);
+  var lim=q.multi?q.ans.length:0;
+  var kind=q.multi?T.multi+(lim?' — '+tr({ar:'اختر ',fr:'choisir ',en:'choose '})+lim:''):T.single;
+  var tags=[T.question+' '+(Z.i+1)+' / '+Z.rows.length,r.year,r.state,q.open?'':kind].filter(Boolean);
   var cs='';
   if(Z.eco){
     var op=Z.caseOpen!==undefined?Z.caseOpen:Z.i===0;
@@ -625,15 +628,27 @@ function paint(q,d,fx){
   function check(){grade(q.ans.length===a.sel.length&&a.sel.every(function(x){return q.ans.indexOf(x)>-1;}));}
   q.opts.forEach(function(o,k){
     var on=a.sel.indexOf(k)>-1,cls='opt';
-    if(a.done)cls+=q.ans.indexOf(k)>-1?' ok':on?' no':'';else if(on)cls+=' sel';
+    if(a.done)cls+=q.ans.indexOf(k)>-1?' ok':on?' no':'';
+    else if(on)cls+=' sel';
+    else if(lim>1&&a.sel.length>=lim)cls+=' lock';
     btn(col,cls,'<b>'+'ABCDEFGHIJ'[k]+'</b><span dir="auto">'+esc(o)+'</span>',function(){
       if(a.done)return;
       if(!q.multi){a.sel=[k];if(q.ans.length)return check();}
-      else if(on)a.sel.splice(a.sel.indexOf(k),1);else a.sel.push(k);
+      else if(on)a.sel.splice(a.sel.indexOf(k),1);
+      else if(lim===1)a.sel=[k];
+      else if(lim&&a.sel.length>=lim){
+        hap('warning');
+        return toast(tr({ar:'الحد الأقصى: '+lim+'. ألغِ اختياراً أولاً',fr:'Maximum : '+lim+'. Décochez d’abord un choix',en:'Maximum: '+lim+'. Unselect one first'}));
+      }
+      else a.sel.push(k);
       hap('tap');paint(q);
     }).style.setProperty('--i',k);
   });
-  if(q.multi&&!a.done&&q.ans.length)btn(col,'solid opt',T.check,function(){if(a.sel.length)check();}).style.setProperty('--i',q.opts.length);
+  if(q.multi&&!a.done&&lim){
+    var vb=btn(col,'solid opt',T.check+' <span dir="ltr">'+a.sel.length+' / '+lim+'</span>',function(){if(a.sel.length===lim)check();});
+    vb.disabled=a.sel.length!==lim;
+    vb.style.setProperty('--i',q.opts.length);
+  }
   /* سؤال مفتوح (بدون خيارات): اكشف الإجابة ثم قيّم نفسك */
   if(q.open){
     if(!a.rev&&!a.done){
