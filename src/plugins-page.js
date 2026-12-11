@@ -42,7 +42,7 @@ export const PLG_CSS = String.raw`
 .pcu{display:flex;align-items:center;gap:8px;min-width:0}
 .pcu>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pva{position:relative;display:grid;place-items:center;width:24px;height:24px;min-width:24px;border-radius:6px;overflow:hidden;background:var(--ink);color:var(--bg);font-size:11px;font-weight:700;flex:none}
-.pva img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pva img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#fff}
 .pcg{border:1px solid var(--line);border-radius:4px;padding:1px 8px;font-size:11px;white-space:nowrap}
 .pst{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid currentColor}
 .pst .pi{width:12px;height:12px}
@@ -202,7 +202,7 @@ function plgFrame(par,code){
 var PST={pending:['clock',pl('قيد المراجعة','En attente','Pending')],approved:['checkc',pl('مقبولة','Acceptée','Approved')],rejected:['xc',pl('مرفوضة','Refusée','Rejected')]};
 function plgCard(g,p,mine){
   var local=!!p.pane,nm=local?tr(p.name):p.name,ds=local?tr(p.desc):(p.descr||''),tg=local?tr(p.tag):(p.tag||'');
-  var who=local?'sinusale':(p.author||'?'),photo=local?'':(p.photo||(mine?get('uphoto'):''));
+  var who=local?'sinusale':(p.author||'?'),photo=local?((document.querySelector('link[rel=icon]')||{}).href||''):(p.photo||(mine?get('uphoto'):''));
   var av='<span class="pva">'+esc(String(who).charAt(0).toUpperCase())+(/^(https:\/\/|data:image\/)/.test(photo)?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'</span>';
   var st=mine&&PST[p.status]?'<span class="pst '+esc(p.status)+'">'+pic(PST[p.status][0])+esc(PST[p.status][1])+'</span>':'';
   var note=mine&&p.note?'<span class="pnote" dir="auto">'+esc(p.note)+'</span>':'';
