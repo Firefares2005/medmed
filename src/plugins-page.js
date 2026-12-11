@@ -205,9 +205,9 @@ function plgSplit(code){
 }
 function plgNorm(){
   if(!plgD||typeof plgD!=='object')plgD={};
-  ['id','name','descr','tag','prompt'].forEach(function(k){if(typeof plgD[k]!=='string')plgD[k]='';});
+  ['id','name','descr','tag','prompt','url'].forEach(function(k){if(typeof plgD[k]!=='string')plgD[k]='';});
   if(!plgD.icon)plgD.icon='puzzle';
-  if(plgD.mode!=='ai'&&plgD.mode!=='code')plgD.mode=plgD.code||plgD.files?'code':'ai';
+  if(plgD.mode!=='ai'&&plgD.mode!=='code'&&plgD.mode!=='link')plgD.mode=plgD.code||plgD.files?'code':'ai';
   if(!Array.isArray(plgD.files)||!plgD.files.length)plgD.files=plgSplit(plgD.code||'');
   plgD.files.forEach(function(f){if(!f.k)f.k='f'+Math.random().toString(36).slice(2,8);if(typeof f.c!=='string')f.c='';});
   plgD.files[0].n='index.html';
@@ -221,6 +221,7 @@ function plgNorm(){
 }
 function plgCode(){
   if(!plgD)return '';
+  if(plgD.mode==='link'){var u=plgUrl(plgD.url);return u?'<!--link:'+u+'-->':'';}
   var c=plgBundle(plgD.files);
   if(c)(plgD.imgs||[]).forEach(function(m){c+='\n<template data-img="'+m.n+'">'+m.u+'</template>';});
   return c;
@@ -238,8 +239,18 @@ function plgDoc(code){
   var c=getComputedStyle(document.documentElement),v=['bg','card','ink','line'].map(function(k){return '--'+k+':'+c.getPropertyValue('--'+k);}).join(';');
   return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\' \'unsafe-eval\';style-src \'unsafe-inline\';img-src data: blob:;font-src data:;media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{'+v+'}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;line-height:1.6}input,select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}</style>'+String(code).replace(/^\s*<!doctype[^>]*>/i,'');
 }
+function plgUrl(s){
+  s=String(s||'').trim();
+  if(!s)return '';
+  if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;
+  try{var u=new URL(s);return u.protocol==='https:'&&u.hostname.indexOf('.')>0&&u.host!==location.host&&u.href.length<=500?u.href:'';}catch(e){return '';}
+}
+function plgLink(code){var m=String(code||'').match(/^<!--link:(\S+)-->$/);return m?plgUrl(m[1]):'';}
 function plgFrame(par,code){
-  var f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.srcdoc=plgDoc(code);par.appendChild(f);return f;
+  var f=document.createElement('iframe'),u=plgLink(code);
+  if(u){f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups');f.allow='fullscreen';f.style.background='#fff';f.src=u;}
+  else{f.setAttribute('sandbox','allow-scripts');f.srcdoc=plgDoc(code);}
+  par.appendChild(f);return f;
 }
 
 /* ---------- القائمة ---------- */
@@ -299,6 +310,10 @@ function plgOpen(p,mine){
     if(plgCur!==p.id)return;
     var run=$('plgRun'),a=$('plgActs');run.innerHTML='';plgFrame(run,r.code);
     function done(){toast('✅');plgClose();}
+    var link=plgLink(r.code);
+    if(link)btn(a,'',ic(I.globe)+'<span>'+esc(pl('فتح في المتصفح','Ouvrir','Open'))+'</span>',function(){
+      if(TW&&TW.initData)TW.openLink(link);else window.open(link,'_blank','noopener');
+    });
     var review=plgData.owner&&p.status==='pending';
     if(review){
       btn(a,'',pic('code')+'<span>'+esc(pl('الكود','Code','Code'))+'</span>',function(){
@@ -311,7 +326,7 @@ function plgOpen(p,mine){
       });
     }
     if(mine&&p.status!=='approved')btn(a,'',pic('edit')+'<span>'+esc(pl('تعديل','Modifier','Edit'))+'</span>',function(){
-      plgMake({id:p.id,mode:'code',name:r.name,descr:r.descr,tag:r.tag,icon:r.icon,files:plgSplit(r.code),act:0,prompt:''});
+      plgMake({id:p.id,mode:link?'link':'code',url:link,name:r.name,descr:r.descr,tag:r.tag,icon:r.icon,files:plgSplit(link?'':r.code),act:0,prompt:''});
     });
     if(mine||plgData.owner){
       var sure=0,d=btn(a,'',pic('trash'),function(){
@@ -374,7 +389,8 @@ function stuRender(){
   plgEdKill();
   s.innerHTML='';
   var M=[['ai','sparkles',pl('صفها وننشئها','Décrire (IA)','Describe (AI)')],
-         ['code','code',pl('محرر الكود','Code','Code')]];
+         ['code','code',pl('محرر الكود','Code','Code')],
+         ['link','globe',pl('رابط موقع','Lien','Link')]];
 
   var t=el(s,'div','stt');
   btn(t,'ib',pic('back')+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>',function(){plgClose();});
@@ -383,7 +399,7 @@ function stuRender(){
   nm.textContent=plgD.name||pl('إضافة جديدة','Nouveau plugin','New plugin');
   var md=el(t,'div','stmodes');
   M.forEach(function(m){
-    btn(md,plgD.mode===m[0]?'on':'',pic(m[1])+'<span>'+esc(m[2])+'</span>',function(){plgD.mode=m[0];plgSave();stuRender();});
+    btn(md,plgD.mode===m[0]?'on':'',(m[0]==='link'?ic(I.globe):pic(m[1]))+'<span>'+esc(m[2])+'</span>',function(){plgD.mode=m[0];plgSave();stuRender();});
   });
   el(t,'span','sp','');
   var pb0=btn(t,'ib'+(s.classList.contains('pvon')?' on':''),pic('play')+'<span>'+esc(pl('معاينة','Aperçu','Preview'))+'</span>',function(){
@@ -435,13 +451,13 @@ function stuRender(){
     window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
   };
 
-  if(plgD.mode==='code')plgCodeEditor(body,plgD);else stuAI(body);
+  if(plgD.mode==='code')plgCodeEditor(body,plgD);else if(plgD.mode==='link')stuLink(body);else stuAI(body);
   stuSideFill();stuAct();stuPreview(1);
 }
 function stuSideFill(){
   var sd=$('stuSd');if(!sd||!plgD)return;
   sd.innerHTML='';
-  if(stuSide==='info')return stuInfo(sd);
+  if(stuSide==='info'||plgD.mode==='link')return stuInfo(sd);
   if(plgD.mode==='code')return mcPanel(sd);
   stuAiSide(sd);
 }
@@ -566,6 +582,22 @@ function stuAI(body){
   }
   draw();fit();
   if(innerWidth>700)setTimeout(function(){ta.focus();},0);
+}
+function stuLink(body){
+  var w=el(body,'div','stai');
+  el(w,'h2','',ic(I.globe)+'<span>'+esc(pl('الصق رابط الموقع','Collez le lien','Paste the link'))+'</span>');
+  el(w,'div','mut',esc(pl('بعض المواقع تمنع عرضها داخل صفحة أخرى، فتأكد من ظهوره في المعاينة.','Certains sites bloquent l’intégration : vérifiez l’aperçu.','Some sites block embedding, so check the preview.')));
+  var f=el(w,'div','f'),i=el(f,'input','');
+  i.type='url';i.dir='ltr';i.placeholder='https://example.com';i.value=plgD.url;
+  i.oninput=function(){plgD.url=i.value;plgSave();stuPreview();};
+  i.onchange=function(){
+    var u=plgUrl(i.value);
+    if(!u)return i.value.trim()&&toast(pl('رابط غير صالح (https فقط)','Lien invalide (https)','Invalid link (https only)'));
+    if(!plgD.name.trim()){
+      plgD.name=new URL(u).hostname.replace(/^www\./,'').slice(0,50);plgSave();
+      $('stuNm').textContent=plgD.name;stuSideFill();
+    }
+  };
 }
 function stuSubmit(b){
   var code=plgCode();
