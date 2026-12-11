@@ -41,6 +41,8 @@ export const PLG_CSS = String.raw`
 .pcf{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
 .pcu{display:flex;align-items:center;gap:8px;min-width:0}
 .pcu>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcu .pvf{width:16px;height:16px;fill:#1d9bf0;stroke:none;margin-inline-start:-4px}
+.pcu .pvf path+path{fill:none;stroke:#fff;stroke-width:2.4}
 .pva{position:relative;display:grid;place-items:center;width:24px;height:24px;min-width:24px;border-radius:6px;overflow:hidden;background:var(--ink);color:var(--bg);font-size:11px;font-weight:700;flex:none}
 .pva img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#fff}
 .pcg{border:1px solid var(--line);border-radius:4px;padding:1px 8px;font-size:11px;white-space:nowrap}
@@ -234,9 +236,10 @@ function plgCard(g,p,mine){
   var av='<span class="pva">'+esc(String(who).charAt(0).toUpperCase())+(/^(https:\/\/|data:image\/)/.test(photo)?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'</span>';
   var st=mine&&PST[p.status]?'<span class="pst '+esc(p.status)+'">'+pic(PST[p.status][0])+esc(PST[p.status][1])+'</span>':'';
   var note=mine&&p.note?'<span class="pnote" dir="auto">'+esc(p.note)+'</span>':'';
+  var vf=local?'<svg class="pvf" viewBox="0 0 24 24" role="img"><title>'+esc(pl('موثّقة','Vérifié','Verified'))+'</title><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76z"/><path d="m9 12 2 2 4-4"/></svg>':'';
   var b=btn(g,'card plgc',
     '<div><div class="pct"><span class="pic">'+iconHtml(p.icon||'puzzle')+'</span>'+st+'</div><b dir="auto">'+esc(nm)+'</b><span class="mut pcd" dir="auto">'+esc(ds)+'</span>'+note+'</div>'+
-    '<div class="pcf"><span class="pcu">'+av+'<span dir="auto">'+esc(who)+'</span></span>'+(tg?'<span class="pcg" dir="auto">'+esc(tg)+'</span>':'')+'</div>',
+    '<div class="pcf"><span class="pcu">'+av+'<span dir="auto">'+esc(who)+'</span>'+vf+'</span>'+(tg?'<span class="pcg" dir="auto">'+esc(tg)+'</span>':'')+'</div>',
     function(){hap('tap');plgOpen(p,mine);});
   b.style.setProperty('--i',Math.min(g.children.length-1,14));
 }
