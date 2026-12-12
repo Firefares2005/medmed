@@ -160,12 +160,29 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     const me = !!user && user.id === uid;
     const prof = await db.prepare("SELECT bio FROM plugin_profiles WHERE uid = ?").bind(uid).first();
     const first = await db.prepare("SELECT MIN(created) AS c FROM plugins WHERE uid = ? AND status = 'approved'").bind(uid).first();
-    let photo = list.find((p) => p.photo)?.photo || "";
+    let posts = [];
+    try {
+      const pr = await db
+        .prepare(
+          `SELECT id, title, substr(content, 1, 500) AS preview, faculty_name, subject_name, lesson_name,
+                  color, cover, kind, files, updated, author, photo
+           FROM ws_notes WHERE uid = ? AND is_public = 1 ORDER BY updated DESC LIMIT 50`
+        )
+        .bind(uid)
+        .all();
+      posts = (pr.results || []).map((x) => {
+        let fs = [];
+        try { fs = JSON.parse(x.files || "[]"); } catch {}
+        return { ...x, files: Array.isArray(fs) ? fs : [] };
+      });
+    } catch {}
+    let photo = list.find((p) => p.photo)?.photo || posts.find((p) => p.photo)?.photo || "";
     if (!photo) photo = await userPhoto(env, uid, b.photo);
     return json({
       me,
       list,
-      author: list[0]?.author || (me ? user.name : ""),
+      posts,
+      author: list[0]?.author || posts[0]?.author || (me ? user.name : ""),
       photo,
       bio: prof?.bio || "",
       since: first?.c || 0,

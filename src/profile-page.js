@@ -36,8 +36,24 @@ header b{flex:1;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:
 .sec{display:flex;align-items:center;gap:8px;margin:24px 0 12px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .sec::after{content:"";flex:1;height:1px;background:var(--line)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.card{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;min-height:140px;padding:16px;border-radius:12px;text-align:start;background:var(--card);border:1px solid var(--line);transition:transform .2s var(--ease),border-color .2s}
+.card{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:12px;min-height:140px;padding:16px;border-radius:12px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;transition:transform .2s var(--ease),border-color .2s}
 .card:hover{border-color:var(--mut);transform:translateY(-2px)}
+.cov{width:calc(100% + 32px);height:110px;margin:-16px -16px 4px;object-fit:cover;display:block;border-bottom:1px solid var(--line)}
+.post-box{position:fixed;inset:0;z-index:22;display:flex;flex-direction:column;background:var(--bg)}
+.post-scroll{flex:1;overflow:auto;padding:18px 16px 48px}
+.post-sheet{max-width:840px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 24px}
+.post-sheet img.rcov{width:100%;max-height:280px;object-fit:cover;border-radius:12px;margin-bottom:14px;cursor:zoom-in;border:1px solid var(--line)}
+.fitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft);margin-bottom:8px;display:flex;flex-direction:column;gap:8px}
+.fitem img{max-width:100%;max-height:360px;border-radius:8px;cursor:zoom-in}
+.fitem audio,.fitem video{width:100%;border-radius:8px}
+.fdoc{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:13px}
+.fdl{padding:5px 12px;border-radius:8px;background:var(--ink);color:var(--bg);text-decoration:none;font-size:12px;font-weight:600}
+#zoomBox{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:flex;flex-direction:column;user-select:none;touch-action:none}
+.zt{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top));color:#fff}
+.zt .grp{display:flex;gap:6px}
+.zt button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.22)}
+.zc{flex:1;overflow:hidden;display:grid;place-items:center;cursor:grab}
+.zc img{max-width:95vw;max-height:85vh;pointer-events:none}
 .pct{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .pic{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;font-size:20px;flex:none}
 .pcd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;margin-top:4px}
@@ -70,6 +86,14 @@ header b{flex:1;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:
   </header>
   <iframe id="runFrame" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
 </div>
+<div id="postBox" class="post-box" hidden>
+  <header><button id="postBack"></button><b id="postHead" dir="auto"></b></header>
+  <div class="post-scroll" id="postBody"></div>
+</div>
+<div id="zoomBox" hidden>
+  <div class="zt"><div class="grp"><button id="pzIn">+</button><button id="pzOut">−</button><button id="pzReset">1:1</button></div><button id="pzClose">✕</button></div>
+  <div class="zc" id="pzStage"><img id="pzImg" src="" alt=""></div>
+</div>
 <div id="toast" role="status"></div>
 <script>
 var TW=window.Telegram&&Telegram.WebApp;
@@ -98,12 +122,66 @@ function avHtml(name,photo){
 }
 var ICON_BACK='M19 12H5M12 19l-7-7 7-7';
 var ICON_GLOBE='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18';
-function goBack(){if(!$('runBox').hidden){closeRun();return;}if(history.length>1)history.back();else location.href='/';}
+function goBack(){
+  if(!$('zoomBox').hidden){$('pzClose').click();return;}
+  if(!$('postBox').hidden){$('postBox').hidden=true;return;}
+  if(!$('runBox').hidden){closeRun();return;}
+  if(history.length>1)history.back();else location.href='/';
+}
 $('backBtn').innerHTML=ic(ICON_BACK)+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>';
 $('backBtn').onclick=goBack;
 $('hdTitle').textContent=pl('الملف الشخصي','Profil','Profile');
 $('runBack').innerHTML=ic(ICON_BACK)+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>';
 $('runBack').onclick=closeRun;
+$('postBack').innerHTML=ic(ICON_BACK)+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>';
+$('postBack').onclick=function(){$('postBox').hidden=true;};
+
+(function(){
+  var bx=$('zoomBox'),st=$('pzStage'),im=$('pzImg'),k=1,tx=0,ty=0,ptrs={},drag=null,pinch=null;
+  function app(){im.style.transform='translate('+tx+'px,'+ty+'px) scale('+k+')';}
+  function rst(){k=1;tx=0;ty=0;app();}
+  window.openZoom=function(src){im.src=src;rst();bx.hidden=false;};
+  $('pzClose').onclick=function(){bx.hidden=true;im.src='';};
+  $('pzIn').onclick=function(){k=Math.min(6,k*1.35);app();};
+  $('pzOut').onclick=function(){k=Math.max(0.5,k/1.35);app();};
+  $('pzReset').onclick=rst;
+  st.addEventListener('wheel',function(e){e.preventDefault();k=Math.max(0.5,Math.min(6,k*(e.deltaY<0?1.15:0.87)));app();},{passive:false});
+  st.addEventListener('dblclick',function(){if(k>1.2)rst();else{k=2.5;app();}});
+  st.addEventListener('pointerdown',function(e){
+    st.setPointerCapture(e.pointerId);ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+    var ids=Object.keys(ptrs);
+    if(ids.length===1)drag={sx:e.clientX,sy:e.clientY,tx:tx,ty:ty};
+    else if(ids.length===2){var a=ptrs[ids[0]],b=ptrs[ids[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:k};drag=null;}
+  });
+  st.addEventListener('pointermove',function(e){
+    if(!ptrs[e.pointerId])return;ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+    var ids=Object.keys(ptrs);
+    if(ids.length===2&&pinch){var a=ptrs[ids[0]],b=ptrs[ids[1]];k=Math.max(0.5,Math.min(6,pinch.k*(Math.hypot(a.x-b.x,a.y-b.y)/pinch.d)));app();}
+    else if(ids.length===1&&drag){tx=drag.tx+(e.clientX-drag.sx);ty=drag.ty+(e.clientY-drag.sy);app();}
+  });
+  function up(e){delete ptrs[e.pointerId];if(Object.keys(ptrs).length<2)pinch=null;if(!Object.keys(ptrs).length)drag=null;}
+  st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
+})();
+
+function openPost(p){
+  $('postHead').textContent=p.title||'';
+  $('postBox').hidden=false;
+  $('postBody').innerHTML='<div class="sk"></div>';
+  fetch('/api/ws',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+TOK},body:JSON.stringify({act:'feed_get',id:p.id})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});})
+  .then(function(r){
+    var n=r.note,fs=(Array.isArray(n.files)?n.files:[]).map(function(f){
+      var m=String(f.mime||''),u=esc(f.url),nm=esc(f.name||'file'),dl='<a class="fdl" href="'+u+'" target="_blank" rel="noopener" download="'+nm+'">⬇ '+esc(pl('تحميل','Télécharger','Download'))+'</a>';
+      if(m.indexOf('image/')===0)return '<div class="fitem"><img src="'+u+'" alt="'+nm+'"><div class="fdoc"><span>🖼️ '+nm+'</span>'+dl+'</div></div>';
+      if(m.indexOf('audio/')===0)return '<div class="fitem"><div class="fdoc"><span>🎵 '+nm+'</span>'+dl+'</div><audio controls src="'+u+'"></audio></div>';
+      if(m.indexOf('video/')===0)return '<div class="fitem"><video controls src="'+u+'"></video><div class="fdoc"><span>🎬 '+nm+'</span>'+dl+'</div></div>';
+      return '<div class="fitem"><div class="fdoc"><span>📄 '+nm+'</span>'+dl+'</div></div>';
+    }).join('');
+    var cov=n.cover?'<img class="rcov" src="'+esc(n.cover)+'" alt="">':'';
+    $('postBody').innerHTML='<div class="post-sheet">'+cov+'<h1 style="margin:0 0 14px" dir="auto">'+esc(n.title)+'</h1>'+fs+'<div dir="auto" style="line-height:1.7">'+(n.content||'')+'</div></div>';
+    Array.prototype.forEach.call($('postBody').querySelectorAll('img'),function(im){im.onclick=function(){openZoom(im.src);};});
+  }).catch(function(){toast('❌');$('postBox').hidden=true;});
+}
 try{if(TW&&TW.initData){TW.ready();TW.BackButton.show();TW.BackButton.onClick(goBack);}}catch(e){}
 
 function closeRun(){
@@ -138,7 +216,8 @@ if(!uid){
   post({act:'profile',uid:uid,photo:get('uphoto')}).then(function(r){
     app.innerHTML='';
     var who=r.author||'?';
-    var meta=r.list.length+' '+pl('إضافة','plugins','plugins');
+    var posts=Array.isArray(r.posts)?r.posts:[];
+    var meta=r.list.length+' '+pl('إضافة','plugins','plugins')+' · '+posts.length+' '+pl('منشور','publications','posts');
     if(r.since)meta+=' · '+pl('منذ ','depuis le ','since ')+new Date(r.since).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
     document.title=who+' — sinusale';
     var head=document.createElement('div');head.className='pf-head';
@@ -160,6 +239,24 @@ if(!uid){
         var p=document.createElement('p');p.className='bio-text';p.dir='auto';p.textContent=r.bio;bb.appendChild(p);
       }
       app.appendChild(bb);
+    }
+
+    var secP=document.createElement('div');secP.className='sec';secP.textContent=pl('المنشورات والدروس والخرائط','Publications, cours et cartes','Published lessons, files & mind maps');
+    app.appendChild(secP);
+    var pgrid=document.createElement('div');pgrid.className='grid';app.appendChild(pgrid);
+    if(!posts.length){
+      var emp=document.createElement('p');emp.className='mut';emp.textContent=pl('لا توجد منشورات بعد','Aucune publication','No published posts yet');
+      app.appendChild(emp);
+    }else{
+      posts.forEach(function(p){
+        var c=document.createElement('button');c.className='card';
+        var path=[p.subject_name,p.lesson_name].filter(Boolean).join(' › ');
+        var kIco=p.kind==='media'?'📎 ':p.kind==='mindmap'?'🧠 ':'📝 ';
+        var cov=p.cover?'<img class="cov" src="'+esc(p.cover)+'" alt="">':'';
+        c.innerHTML=cov+'<div><b dir="auto">'+kIco+esc(p.title)+'</b><div class="mut pcd" dir="auto">'+esc(path||pl('حر','Libre','Free'))+'</div></div>'+(p.files&&p.files.length?'<span class="pcg">📎 '+p.files.length+'</span>':'');
+        c.onclick=function(){openPost(p);};
+        pgrid.appendChild(c);
+      });
     }
 
     var sec=document.createElement('div');sec.className='sec';sec.textContent=pl('الإضافات','Plugins','Plugins');

@@ -16,7 +16,15 @@ export const FEED_CSS = String.raw`
 .fd-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:155px;padding:16px;border-radius:14px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rise .4s var(--ease) backwards}
 .fd-card:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(0,0,0,.3)}
 .fd-card-cov{width:calc(100% + 32px);height:120px;margin:-16px -16px 2px;object-fit:cover;display:block;border-bottom:1px solid var(--line)}
-.fd-rcov{width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-bottom:16px;border:1px solid var(--line);display:block}
+.fd-rcov{width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-bottom:16px;border:1px solid var(--line);display:block;cursor:zoom-in}
+.fd-fitem img{max-width:100%;max-height:380px;border-radius:8px;display:block;cursor:zoom-in}
+#fdZoom{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;touch-action:none}
+.fd-zt{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top));color:#fff;z-index:2}
+.fd-zt .grp{display:flex;gap:6px}
+.fd-zt button{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:6px 12px;font-weight:700}
+.fd-zc{flex:1;position:relative;overflow:hidden;display:grid;place-items:center;cursor:grab}
+.fd-zc:active{cursor:grabbing}
+.fd-zc img{max-width:95vw;max-height:85vh;transform-origin:center center;will-change:transform;pointer-events:none}
 .fd-card .ws-bar-top{opacity:.15}
 .fd-card.col .ws-bar-top{opacity:1}
 .fd-card b{font-size:15.5px;display:block;line-height:1.35}
@@ -65,6 +73,13 @@ export const FEED_HTML = String.raw`
   <div class="fd-grid" id="fdGrid"></div>
 </div></div>
 <div id="fdView" hidden></div>
+<div id="fdZoom" hidden>
+  <div class="fd-zt">
+    <div class="grp"><button id="fzIn">+</button><button id="fzOut">−</button><button id="fzReset">1:1</button></div>
+    <button id="fzClose">✕</button>
+  </div>
+  <div class="fd-zc" id="fzStage"><img id="fzImg" src="" alt=""></div>
+</div>
 `;
 
 export const FEED_JS = String.raw`
@@ -243,6 +258,62 @@ function fdOpen(id){
     if(Number(n.uid)>0){
       $('fdUser').onclick=function(){location.href='/profile?uid='+encodeURIComponent(n.uid)+'&lang='+encodeURIComponent(lang)+'&theme='+encodeURIComponent(document.documentElement.dataset.theme||'light');};
     }
+    Array.prototype.forEach.call(v.querySelectorAll('.fd-rcov,.fd-fitem img'),function(im){
+      im.onclick=function(){fdOpenZoom(im.src);};
+    });
   }).catch(function(){toast(T.fail);v.hidden=true;$('fdList').hidden=false;});
 }
+
+/* ===== عارض الصور والخرائط التفاعلي (تكبير + تحريك) ===== */
+(function(){
+  var box=$('fdZoom'),st=$('fzStage'),im=$('fzImg');
+  var k=1,tx=0,ty=0,ptrs={},drag=null,pinch=null,lastTap=0;
+  function apply(){im.style.transform='translate('+tx+'px,'+ty+'px) scale('+k+')';}
+  function reset(){k=1;tx=0;ty=0;apply();}
+  window.fdOpenZoom=function(src){im.src=src;reset();box.hidden=false;};
+  function close(){box.hidden=true;im.src='';}
+  $('fzClose').onclick=close;
+  $('fzIn').onclick=function(){k=Math.min(6,k*1.35);apply();};
+  $('fzOut').onclick=function(){k=Math.max(0.5,k/1.35);apply();};
+  $('fzReset').onclick=reset;
+  document.addEventListener('keydown',function(e){if(!box.hidden&&e.key==='Escape')close();});
+  st.addEventListener('wheel',function(e){
+    e.preventDefault();
+    var f=e.deltaY<0?1.15:0.87;
+    k=Math.max(0.5,Math.min(6,k*f));
+    apply();
+  },{passive:false});
+  st.addEventListener('dblclick',function(){if(k>1.2)reset();else{k=2.5;apply();}});
+  st.addEventListener('pointerdown',function(e){
+    st.setPointerCapture(e.pointerId);
+    ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+    var ids=Object.keys(ptrs);
+    if(ids.length===1){
+      var now=Date.now();
+      if(now-lastTap<280){if(k>1.2)reset();else{k=2.5;apply();}}
+      lastTap=now;
+      drag={sx:e.clientX,sy:e.clientY,tx:tx,ty:ty};
+    }else if(ids.length===2){
+      var a=ptrs[ids[0]],b=ptrs[ids[1]];
+      pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:k};drag=null;
+    }
+  });
+  st.addEventListener('pointermove',function(e){
+    if(!ptrs[e.pointerId])return;
+    ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+    var ids=Object.keys(ptrs);
+    if(ids.length===2&&pinch){
+      var a=ptrs[ids[0]],b=ptrs[ids[1]];
+      k=Math.max(0.5,Math.min(6,pinch.k*(Math.hypot(a.x-b.x,a.y-b.y)/pinch.d)));
+      apply();
+    }else if(ids.length===1&&drag){
+      tx=drag.tx+(e.clientX-drag.sx);
+      ty=drag.ty+(e.clientY-drag.sy);
+      apply();
+    }
+  });
+  function up(e){delete ptrs[e.pointerId];if(Object.keys(ptrs).length<2)pinch=null;if(!Object.keys(ptrs).length)drag=null;}
+  st.addEventListener('pointerup',up);
+  st.addEventListener('pointercancel',up);
+})();
 `;
