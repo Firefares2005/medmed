@@ -230,8 +230,8 @@ function wsLang(){
   $('wsCovBtn').innerHTML=ic(WI.img)+'<span>'+wt('صورة غلاف','Image de couverture','Cover image')+'</span>';
   $('wsCovChg').textContent=wt('تغيير','Changer','Change');
   $('wsCovDel').textContent=wt('إزالة','Supprimer','Remove');
-  $('wsDrop').innerHTML=ic(WI.up)+'<b>'+wt('اضغط لاختيار ملف، صوت، فيديو، صورة أو PDF','Cliquez pour choisir un fichier, audio, vidéo ou PDF','Click to upload file, audio, video, image or PDF')+'</b><span>'+wt('الحد الأقصى 5MB لكل ملف','Max 5 Mo par fichier','Max 5MB per file')+'</span>';
-  $('wsFilesTitle').textContent=wt('الملفات المرفقة (اختياري، حتى 5MB)','Pièces jointes (optionnel, max 5 Mo)','Attachments (optional, max 5MB)');
+  $('wsDrop').innerHTML=ic(WI.up)+'<b>'+wt('اضغط لاختيار ملف، صوت، فيديو، صورة أو PDF','Cliquez pour choisir un fichier, audio, vidéo ou PDF','Click to upload file, audio, video, image or PDF')+'</b><span>'+wt('الحد الأقصى 50MB لكل ملف','Max 50 Mo par fichier','Max 50MB per file')+'</span>';
+  $('wsFilesTitle').textContent=wt('الملفات المرفقة (اختياري، حتى 50MB)','Pièces jointes (optionnel, max 50 Mo)','Attachments (optional, max 50MB)');
   $('wsAddFile').innerHTML=ic(WI.clip)+'<span>'+wt('إرفاق ملف','Joindre un fichier','Attach file')+'</span>';
   var b=document.querySelector('[data-p=ws]');
   if(b){b.innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>Workspace</span>';b.title='Workspace';b.setAttribute('aria-label','Workspace');}

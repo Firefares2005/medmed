@@ -16,3 +16,7 @@ binding = "DB"
 database_name = "medbot"
 database_id = "ff54ca44-a29f-40d6-a20f-f86deee16070"
 
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "tebionix-files"
+

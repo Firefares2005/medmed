@@ -4,7 +4,7 @@ import { userPhoto } from "./plugins-api.js";
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const cut = (s, n) => String(s ?? "").trim().slice(0, n);
-const MAX_WS_FILE = 5 * 1024 * 1024;
+const MAX_WS_FILE = 50 * 1024 * 1024;
 
 let wsReady = false;
 async function ensureWs(db) {
@@ -101,17 +101,26 @@ export async function handleWsUpload(req, env, user) {
   const fd = await req.formData().catch(() => null);
   const file = fd?.get("file");
   if (!file || typeof file === "string") return json({ err: "bad" }, 400);
-  if (file.size > MAX_WS_FILE) return json({ err: "big", msg: "⚠️ الحد الأقصى للملف 5MB." }, 413);
+  const limit = env.R2 ? MAX_WS_FILE : 5 * 1024 * 1024;
+  if (file.size > limit) return json({ err: "big", msg: `⚠️ الحد الأقصى للملف ${env.R2 ? "50MB" : "5MB"}.` }, 413);
 
-  await ensureWs(env.DB);
   const id = "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
   const name = cut(file.name || "file", 120) || "file";
   const mime = cut(file.type || "application/octet-stream", 100) || "application/octet-stream";
-  const buf = new Uint8Array(await file.arrayBuffer());
-  await env.DB
-    .prepare("INSERT INTO ws_files (id, uid, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, user.id, name, mime, file.size, buf, Date.now())
-    .run();
+
+  if (env.R2) {
+    await env.R2.put(id, file.stream(), {
+      httpMetadata: { contentType: mime },
+      customMetadata: { uid: String(user.id), name, size: String(file.size) },
+    });
+  } else {
+    await ensureWs(env.DB);
+    const buf = new Uint8Array(await file.arrayBuffer());
+    await env.DB
+      .prepare("INSERT INTO ws_files (id, uid, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, user.id, name, mime, file.size, buf, Date.now())
+      .run();
+  }
 
   return json({
     file: { id, name, mime, size: file.size, url: `/api/ws-file/${id}` },
@@ -120,6 +129,19 @@ export async function handleWsUpload(req, env, user) {
 
 export async function handleWsFile(env, id) {
   if (!/^f[a-f0-9]{20}$/.test(String(id || ""))) return new Response("Not found", { status: 404 });
+  if (env.R2) {
+    const obj = await env.R2.get(id);
+    if (obj) {
+      const name = obj.customMetadata?.name || "file";
+      const headers = new Headers();
+      obj.writeHttpMetadata(headers);
+      if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
+      headers.set("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(name)}`);
+      headers.set("cache-control", "public, max-age=31536000, immutable");
+      if (obj.httpEtag) headers.set("etag", obj.httpEtag);
+      return new Response(obj.body, { headers });
+    }
+  }
   await ensureWs(env.DB);
   const row = await env.DB.prepare("SELECT name, mime, data FROM ws_files WHERE id = ?").bind(id).first();
   if (!row || !row.data) return new Response("Not found", { status: 404 });
