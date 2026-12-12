@@ -134,6 +134,7 @@ export async function handleWorkspace(req, env, user) {
     else if (b.mode === "linked") conds.push("(lesson_id != '' OR subject_id != '' OR faculty_id != '')");
     else if (b.mode === "note") conds.push("(kind = 'note' OR kind IS NULL OR kind = '')");
     else if (b.mode === "media") conds.push("kind = 'media'");
+    else if (b.mode === "mindmap") conds.push("kind = 'mindmap'");
     if (b.faculty_id) { conds.push("faculty_id = ?"); args.push(cut(b.faculty_id, 64)); }
     if (b.dept) { conds.push("dept = ?"); args.push(cut(b.dept, 30)); }
     if (b.subject_id) { conds.push("subject_id = ?"); args.push(cut(b.subject_id, 64)); }
@@ -193,7 +194,7 @@ export async function handleWorkspace(req, env, user) {
     const lname = cut(b.lesson_name, 140);
     const color = /^#[0-9a-f]{6}$/i.test(String(b.color || "")) ? String(b.color) : "";
     const cover = /^\/api\/ws-file\/f[a-f0-9]{20}$/.test(String(b.cover || "")) ? String(b.cover) : "";
-    const kind = b.kind === "media" ? "media" : "note";
+    const kind = ["media", "mindmap"].includes(b.kind) ? b.kind : "note";
     const isPublic = b.is_public ? 1 : 0;
     const files = (Array.isArray(b.files) ? b.files : [])
       .slice(0, 20)

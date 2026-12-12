@@ -182,7 +182,8 @@ pal:'<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circl
 ok:'<path d="M5 12l5 5L20 7"/>',
 list:'<circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/><path d="M9 6h12M9 12h12M9 18h12"/>',
 alg:'<path d="M4 6h16M7 12h10M4 18h16"/>',
-sel:'<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"/><path d="M8 12l3 3 5-6"/>'
+sel:'<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"/><path d="M8 12l3 3 5-6"/>',
+globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>'
 };
 function ic(n){return '<svg class="i" viewBox="0 0 24 24">'+IC[n]+'</svg>';}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -232,6 +233,7 @@ $('tact').innerHTML=
 '<button class="db" id="bun" title="تراجع">'+ic('undo')+'</button><button class="db" id="bre" title="إعادة">'+ic('redo')+'</button>'+
 '<button class="db" id="bth" title="الثيم"></button>'+
 '<button class="db" id="bex" title="تنزيل">'+ic('dl')+'<span class="lb">تنزيل</span></button>'+
+'<button class="db pri" id="bpub" title="نشر في Feed">'+ic('globe')+'<span class="lb">نشر</span></button>'+
 '<button class="db" id="bnew" title="خريطة جديدة">'+ic('plus')+'</button>'+
 '<button class="db red" id="bdm" title="حذف الخريطة">'+ic('trash')+'</button>';
 $('dock').innerHTML=
@@ -819,6 +821,7 @@ $('blay').onclick=function(){commitEdit();pushH();layout();renderAll();fit();sav
 $('badd').onclick=function(){exitMulti();addFree();};
 $('bai').onclick=openAI;
 $('bex').onclick=openExport;
+$('bpub').onclick=openPublish;
 $('bms').onclick=toggleMulti;
 $('bbg').onclick=openBg;
 $('bth').onclick=function(){
@@ -1008,6 +1011,104 @@ function openExport(){
   modal('<h3>⬇️ تنزيل «'+esc(M().name)+'»</h3><p class="mut">'+(TG?'يُرسل الملف إلى محادثتك مع البوت':'يُنزَّل الملف مباشرة على جهازك')+' • عليه علامة sinusale</p>'+
    '<div class="col1"><button class="db pri" id="ep">🖼 صورة PNG</button><button class="db" id="ef">📄 ملف PDF</button><button class="db" id="ej">💾 نسخة JSON</button><button class="db" id="ec">إلغاء</button></div>');
   $('ep').onclick=function(){exportMap('png');};$('ef').onclick=function(){exportMap('pdf');};$('ej').onclick=function(){exportMap('json');};$('ec').onclick=closeModal;
+}
+
+/* ---------- نشر الخريطة في Feed ---------- */
+var MM_SB='https://rnuwvxwvmzcvwprpjuxo.supabase.co/rest/v1/',MM_SK='sb_publishable_EsQuILnSF3J_MgTCyQZDQw_p2dzzKrq';
+function mmSb(p){return fetch(MM_SB+p,{headers:{apikey:MM_SK}}).then(function(r){if(!r.ok)throw 0;return r.json();});}
+var pubCache={facs:null,subjs:{},less:{}};
+function openPublish(){
+  commitEdit();var m=M();
+  if(!m.nodes.length){toast('الخريطة فارغة');return;}
+  modal('<h3>🌍 نشر الخريطة في Feed</h3>'+
+    '<div class="col1" style="gap:8px;text-align:start">'+
+    '<input id="ptit" type="text" maxlength="200" placeholder="عنوان الخريطة…" value="'+esc(m.name||'')+'" style="width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit">'+
+    '<div style="display:flex;gap:6px"><button class="db pri" id="pmFree" style="flex:1">حر (بعنوان)</button><button class="db" id="pmLink" style="flex:1">ربط بدرس</button></div>'+
+    '<div id="pFbox" style="display:none;flex-direction:column;gap:6px">'+
+      '<select id="pFac" style="width:100%;padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit"></select>'+
+      '<select id="pDept" disabled style="width:100%;padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit"></select>'+
+      '<select id="pSubj" disabled style="width:100%;padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit"></select>'+
+      '<select id="pLes" disabled style="width:100%;padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit"></select>'+
+    '</div>'+
+    '<div style="display:flex;gap:8px;margin-top:4px"><button class="db pri" id="pGo" style="flex:1">نشر الآن</button><button class="db" id="pNo">إلغاء</button></div>'+
+    '</div>');
+  var linked=false;
+  $('pNo').onclick=closeModal;
+  $('pmFree').onclick=function(){linked=false;$('pmFree').classList.add('pri');$('pmLink').classList.remove('pri');$('pFbox').style.display='none';};
+  $('pmLink').onclick=function(){
+    linked=true;$('pmLink').classList.add('pri');$('pmFree').classList.remove('pri');$('pFbox').style.display='flex';
+    var fSel=$('pFac');
+    function fillF(list){
+      fSel.innerHTML='<option value="">اختر الكلية…</option>';
+      list.forEach(function(f){var o=document.createElement('option');o.value=f.id;o.textContent=f.name_ar||f.name_fr||f.name_en;o.dataset.years=f.years_count||6;fSel.appendChild(o);});
+    }
+    if(pubCache.facs)fillF(pubCache.facs);
+    else mmSb('faculties?select=id,name_ar,name_fr,name_en,years_count&order=sort_order.asc').then(function(r){pubCache.facs=r||[];fillF(pubCache.facs);}).catch(function(){});
+  };
+  $('pFac').onchange=function(){
+    var o=$('pFac').options[$('pFac').selectedIndex],yrs=Number(o&&o.dataset.years)||6,dSel=$('pDept');
+    dSel.innerHTML='<option value="">اختر السنة…</option>';
+    ['first','second','third','fourth','fifth','sixth'].slice(0,yrs).forEach(function(d,i){
+      var op=document.createElement('option');op.value=d;op.textContent=['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة'][i];dSel.appendChild(op);
+    });
+    dSel.disabled=!$('pFac').value;$('pSubj').disabled=true;$('pLes').disabled=true;
+  };
+  $('pDept').onchange=function(){
+    var fid=$('pFac').value,dept=$('pDept').value,sSel=$('pSubj');
+    if(!fid||!dept){sSel.disabled=true;return;}
+    var key=fid+':'+dept;
+    function fillS(list){sSel.innerHTML='<option value="">اختر المادة…</option>';list.forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.name;sSel.appendChild(o);});sSel.disabled=false;$('pLes').disabled=true;}
+    if(pubCache.subjs[key])fillS(pubCache.subjs[key]);
+    else mmSb('subjects?select=id,name&faculty_id=eq.'+encodeURIComponent(fid)+'&department=eq.'+encodeURIComponent(dept)+'&order=name.asc').then(function(r){pubCache.subjs[key]=r||[];fillS(pubCache.subjs[key]);}).catch(function(){});
+  };
+  $('pSubj').onchange=function(){
+    var sid=$('pSubj').value,lSel=$('pLes');
+    if(!sid){lSel.disabled=true;return;}
+    function fillL(list){lSel.innerHTML='<option value="">اختر الدرس…</option>';list.forEach(function(l){var o=document.createElement('option');o.value=l.id;o.textContent=l.name;lSel.appendChild(o);});lSel.disabled=false;}
+    if(pubCache.less[sid])fillL(pubCache.less[sid]);
+    else mmSb('lessons?select=id,name&subject_id=eq.'+encodeURIComponent(sid)+'&order=sort_order.asc,name.asc').then(function(r){pubCache.less[sid]=r||[];fillL(pubCache.less[sid]);}).catch(function(){});
+  };
+  $('pGo').onclick=function(){
+    var title=String($('ptit').value||'').trim();
+    if(!title){toast('اكتب عنواناً للخريطة');$('ptit').focus();return;}
+    var tok=TOK||(function(){try{return localStorage.getItem('tok')||'';}catch(e){return '';}})();
+    var photo=(function(){try{return localStorage.getItem('uphoto')||'';}catch(e){return '';}})();
+    var fid=linked?$('pFac').value:'',fname=fid?$('pFac').options[$('pFac').selectedIndex].textContent:'';
+    var dept=linked?$('pDept').value:'';
+    var sid=linked?$('pSubj').value:'',sname=sid?$('pSubj').options[$('pSubj').selectedIndex].textContent:'';
+    var lid=linked?$('pLes').value:'',lname=lid?$('pLes').options[$('pLes').selectedIndex].textContent:'';
+    $('pGo').disabled=true;$('pGo').textContent='⏳ جارٍ النشر…';
+    var imgs={},pend=m.nodes.filter(function(n){return n.im;}),left=pend.length;
+    function renderAndSend(){
+      var cv=drawPng(m,imgs,2200);
+      cv.toBlob(function(blob){
+        if(!blob){$('pGo').disabled=false;$('pGo').textContent='نشر الآن';return toast('تعذر تجهيز الصورة');}
+        var fd=new FormData();fd.append('file',blob,(m.name||'mindmap')+'.png');
+        fetch('/api/ws-upload',{method:'POST',headers:{authorization:'Bearer '+tok},body:fd})
+        .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j.file;});})
+        .then(function(file){
+          var summary='<ul>'+m.nodes.slice(0,40).map(function(n){return '<li>'+esc(n.t||'')+'</li>';}).join('')+'</ul>';
+          return fetch('/api/ws',{
+            method:'POST',
+            headers:{'content-type':'application/json',authorization:'Bearer '+tok},
+            body:JSON.stringify({
+              act:'save',title:title,content:summary,kind:'mindmap',cover:file.url,files:[file],
+              is_public:1,faculty_id:fid,faculty_name:fname,dept:dept,subject_id:sid,subject_name:sname,lesson_id:lid,lesson_name:lname,photo:photo
+            })
+          }).then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
+        })
+        .then(function(){closeModal();toast('✅ تم نشر الخريطة في Feed');})
+        .catch(function(){$('pGo').disabled=false;$('pGo').textContent='نشر الآن';toast('تعذر النشر ⚠️');});
+      },'image/png',0.9);
+    }
+    if(!left)return renderAndSend();
+    pend.forEach(function(n){
+      var im=new Image();
+      im.onload=function(){imgs[n.id]=im;if(--left===0)renderAndSend();};
+      im.onerror=function(){if(--left===0)renderAndSend();};
+      im.src=n.im;
+    });
+  };
 }
 
 /* ---------- التحديد المتعدد ---------- */

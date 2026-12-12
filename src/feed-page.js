@@ -92,7 +92,7 @@ function fdLang(){
 function fdDrawModes(){
   var m=$('fdModes');if(!m)return;
   m.innerHTML='';
-  [['all',wt('الكل','Tout','All')],['note',wt('دروس','Cours','Lessons')],['media',wt('ملفات ووسائط','Fichiers & médias','Files & media')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]].forEach(function(it){
+  [['all',wt('الكل','Tout','All')],['note',wt('دروس','Cours','Lessons')],['media',wt('ملفات ووسائط','Fichiers & médias','Files & media')],['mindmap',wt('خرائط ذهنية','Cartes mentales','Mind maps')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]].forEach(function(it){
     btn(m,FD.mode===it[0]?'on':'',esc(it[1]),function(){FD.mode=it[0];fdFetch();});
   });
 }
@@ -192,7 +192,7 @@ function fdDrawGrid(){
   rows.forEach(function(n,i){
     var path=[n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
     var tag=path?esc(path):wt('حر','Libre','Free');
-    var kBadge=n.kind==='media'?'📎 ':'📝 ';
+    var kBadge=n.kind==='media'?'📎 ':n.kind==='mindmap'?'🧠 ':'📝 ';
     var fs=Array.isArray(n.files)?n.files:[];
     var cov=n.cover?'<img class="fd-card-cov" src="'+esc(n.cover)+'" alt="">':'';
     var attHtml=fs.length?'<div class="fd-atts"><span class="fd-att-b">📎 '+fs.length+' '+esc(wt('ملفات','fichiers','files'))+'</span></div>':'';
