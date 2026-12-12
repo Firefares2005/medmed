@@ -374,6 +374,7 @@ $('qb').addEventListener('touchend',function(e){
 },{passive:true});
 document.addEventListener('keydown',function(e){
   if($('quiz').hidden||$('quiz').classList.contains('out')||!$('set').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.target&&(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.isContentEditable))return;
   var key=e.key.toLowerCase(),opts=$('qb').querySelectorAll('.opt:not(.solid):not(.jg)'),k=-1;
   if(key==='escape')return closeQuiz();
   if(key==='arrowright')return rtl()?backward():forward();

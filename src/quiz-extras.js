@@ -1,4 +1,4 @@
-/* أدوات الحل: حذف الخيارات (العين) + هايلايت + تعليم السؤال */
+/* أدوات الحل: حذف الخيارات (العين) + هايلايت + تعليم السؤال + ترجمة + تعليقات */
 export const QX_CSS = String.raw`
 .orow{display:flex;align-items:center;gap:6px;margin-top:10px}
 .orow .opt{flex:1;min-width:0;margin:0}
@@ -23,6 +23,37 @@ mark.g,.dot.g i{background:rgba(34,197,94,.35)}
 mark.p,.dot.p i{background:rgba(236,72,153,.32)}
 .marking .box p{cursor:text;-webkit-user-select:text;user-select:text}
 #pal button.fl{border-style:dashed;border-width:2px;border-color:var(--ink)}
+
+/* أزرار الترجمة والتعليق + قسم التعليقات */
+.qacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.qacts button{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 13px}
+.qacts button svg{width:15px;height:15px}
+.qacts .qcnt{font-size:11.5px;font-weight:700;padding:0 6px;border-radius:999px;background:var(--soft);color:var(--ink)}
+.qacts button.on .qcnt{background:var(--bg);color:var(--ink)}
+.qcom{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;animation:up .25s var(--ease) backwards}
+.qcom-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line);font-weight:700;font-size:14px}
+.qcom-form{display:flex;align-items:flex-start;gap:10px;margin-top:12px}
+.qcom-form .qav{margin-top:2px}
+.qcom-in{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.qcom-in textarea{width:100%;min-height:42px;max-height:140px;padding:8px 11px;border:1px solid var(--line);border-radius:12px;background:var(--bg);resize:vertical;font-size:13.5px}
+.qcom-in .qcom-sub{display:flex;justify-content:flex-end;gap:6px}
+.qcom-in button{font-size:12.5px;padding:5px 14px}
+.qav{position:relative;width:30px;height:30px;min-width:30px;border-radius:50%;overflow:hidden;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:12px;flex:none;cursor:pointer}
+.qav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#fff}
+.qcom-list{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.qc-item{display:flex;gap:10px;align-items:flex-start}
+.qc-body{flex:1;min-width:0}
+.qc-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.qc-meta b{cursor:pointer}
+.qc-meta b:hover{text-decoration:underline}
+.qc-time{color:var(--mut);font-size:11.5px}
+.qc-txt{margin:4px 0 0;font-size:13.5px;white-space:pre-wrap;word-break:break-word}
+.qc-btns{display:flex;gap:10px;margin-top:4px}
+.qc-btns button{border:0;background:transparent;padding:2px 4px;font-size:12px;color:var(--mut);border-radius:6px}
+.qc-btns button:hover{color:var(--ink);background:var(--soft)}
+.qc-replies{margin-top:10px;padding-inline-start:12px;border-inline-start:2px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.qc-replies .qav{width:24px;height:24px;min-width:24px;font-size:10.5px}
+.qcom-empty{margin:12px 0 2px;font-size:13px;color:var(--mut);text-align:center}
 `;
 
 export const QX_JS = String.raw`
@@ -31,12 +62,15 @@ var QI={
   eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   mark:'M4 20h6M14 4l6 6-9 9H7l-2-2v-4z',
   erase:'M7 20h13M4 16l10-10 6 6-8 8H8z',
-  flag:'M5 21V4h12l-2 4 2 4H5'
+  flag:'M5 21V4h12l-2 4 2 4H5',
+  tr:'M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6',
+  com:'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z'
 };
 var qxBar=el($('quiz'),'div','');qxBar.id='qx';qxBar.hidden=true;
 
 function qxState(){var r=Z.rows[Z.i];return Z.a[r.id]||(Z.a[r.id]={sel:[]});}
 function qxRepaint(){var c=cache[Z.rows[Z.i].id];if(c&&!Z.end)paint(c);}
+function qxQid(){var r=Z.rows[Z.i];return (Z.eco?'eco:':'qb:')+r.id;}
 
 /* الشريط الجانبي */
 function qxRail(){
@@ -125,15 +159,199 @@ function qxDecorate(){
   });
 }
 
+/* ---------- ترجمة السؤال ---------- */
+function qxApplyTr(q){
+  var a=qxState(),t=a.trOn&&q._tr&&q._tr[lang];
+  if(!t)return;
+  var qp=$('qb').querySelector('.box:not(.case):not(.why)>p');
+  if(qp&&t.text)qp.textContent=t.text;
+  var opts=$('qb').querySelectorAll('.opt:not(.solid):not(.jg)>span');
+  Array.prototype.forEach.call(opts,function(sp,i){if(t.opts&&t.opts[i])sp.textContent=t.opts[i];});
+  var whys=$('qb').querySelectorAll('.box.why');
+  Array.prototype.forEach.call(whys,function(w){
+    var s=w.textContent||'';
+    if(s.indexOf('💡')===0&&t.ex)w.textContent='💡 '+t.ex;
+    else if(s.indexOf('✅')===0&&t.sol)w.innerHTML='✅ <b>'+esc(xt('solution'))+'</b>\n'+esc(t.sol);
+  });
+}
+
+function qxTranslate(q,b){
+  var a=qxState();
+  if(a.trOn){a.trOn=false;hap('tap');qxRepaint();return;}
+  if(q._tr&&q._tr[lang]){a.trOn=true;hap('tap');qxRepaint();return;}
+  b.disabled=true;
+  var qid=qxQid();
+  post('/api/qb',{act:'translate',qid:qid,lang:lang,text:q.text,opts:q.opts||[],ex:q.ex||'',sol:q.sol||''})
+  .then(function(r){
+    b.disabled=false;
+    if(!r.tr)return toast(T.fail);
+    q._tr=q._tr||{};q._tr[lang]=r.tr;
+    if(qxQid()===qid){a.trOn=true;qxRepaint();}
+  }).catch(function(){b.disabled=false;toast(T.fail);});
+}
+
+/* ---------- تعليقات السؤال والردود ---------- */
+function qxAv(name,photo,uid){
+  var ch=String(name||'?').trim().charAt(0).toUpperCase()||'?';
+  var d=document.createElement('span');d.className='qav';
+  d.innerHTML=esc(ch)+(photo?'<img src="'+esc(photo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'');
+  if(uid>0)d.onclick=function(){location.href='/profile?uid='+encodeURIComponent(uid)+'&lang='+encodeURIComponent(lang)+'&theme='+encodeURIComponent(document.documentElement.dataset.theme||'light');};
+  return d;
+}
+function qxTime(ts){
+  var s=Math.max(1,Math.floor((Date.now()-ts)/1000));
+  if(s<60)return tr({ar:'الآن',fr:'à l’instant',en:'now'});
+  var m=Math.floor(s/60);if(m<60)return m+tr({ar:'د',fr:'m',en:'m'});
+  var h=Math.floor(m/60);if(h<24)return h+tr({ar:'س',fr:'h',en:'h'});
+  var d=Math.floor(h/24);if(d<30)return d+tr({ar:'ي',fr:'j',en:'d'});
+  return new Date(ts).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
+}
+function qxLoadComments(qid,cb){
+  Z.coms=Z.coms||{};
+  if(Z.coms[qid])return cb(Z.coms[qid]);
+  post('/api/qb',{act:'comments',qid:qid}).then(function(r){
+    Z.coms[qid]=r.comments||[];
+    if(qxQid()===qid)cb(Z.coms[qid]);
+  }).catch(function(){});
+}
+function qxPostComment(qid,parentId,ta,sendBtn,onDone){
+  var body=String(ta.value||'').trim();
+  if(!body)return;
+  if(guest())return toast(tr({ar:'سجّل الدخول بتلجرام أولاً للتعليق',fr:'Connectez-vous avec Telegram pour commenter',en:'Sign in with Telegram to comment'}));
+  sendBtn.disabled=true;
+  post('/api/qb',{act:'comment',qid:qid,parent_id:parentId||0,body:body,photo:get('uphoto')})
+  .then(function(r){
+    sendBtn.disabled=false;
+    ta.value='';
+    Z.coms=Z.coms||{};
+    Z.coms[qid]=(Z.coms[qid]||[]).concat([r.comment]);
+    hap('tap');
+    onDone();
+  }).catch(function(e){
+    sendBtn.disabled=false;
+    toast(e&&e.err==='auth'?tr({ar:'سجّل الدخول بتلجرام أولاً للتعليق',fr:'Connectez-vous avec Telegram pour commenter',en:'Sign in with Telegram to comment'}):T.fail);
+  });
+}
+function qxDelComment(qid,id,onDone){
+  post('/api/qb',{act:'delcomment',id:id}).then(function(){
+    Z.coms[qid]=(Z.coms[qid]||[]).filter(function(c){return c.id!==id&&c.parent_id!==id;});
+    hap('tap');
+    onDone();
+  }).catch(function(){toast(T.fail);});
+}
+function qxRenderComments(col,qid,cntEl){
+  var old=col.querySelector('.qcom');if(old)old.remove();
+  var a=qxState(),list=(Z.coms&&Z.coms[qid])||null;
+  if(cntEl){cntEl.textContent=list?String(list.length):'';cntEl.hidden=!list||!list.length;}
+  if(!a.comOpen)return;
+
+  var box=el(col,'div','qcom');
+  el(box,'div','qcom-hd','<span>'+esc(tr({ar:'التعليقات',fr:'Commentaires',en:'Comments'}))+(list?' ('+list.length+')':'')+'</span>');
+
+  // نموذج إضافة تعليق جديد
+  var form=el(box,'div','qcom-form');
+  var u=tgUser(),meName=get('uname')||u.first_name||'?',mePh=guest()?'':(u.photo_url||get('uphoto'));
+  form.appendChild(qxAv(meName,mePh,0));
+  var fin=el(form,'div','qcom-in');
+  var ta=document.createElement('textarea');ta.maxLength=1000;ta.dir='auto';
+  ta.placeholder=tr({ar:'اكتب تعليقاً حول هذا السؤال…',fr:'Écrire un commentaire…',en:'Write a comment…'});
+  fin.appendChild(ta);
+  var sub=el(fin,'div','qcom-sub');
+  var sb=btn(sub,'solid',esc(T.send),function(){
+    qxPostComment(qid,0,ta,sb,function(){qxRenderComments(col,qid,cntEl);});
+  });
+
+  if(!list){
+    el(box,'p','qcom-empty',esc(T.load));
+    qxLoadComments(qid,function(){qxRenderComments(col,qid,cntEl);});
+    return;
+  }
+  if(!list.length){
+    el(box,'p','qcom-empty',esc(tr({ar:'لا توجد تعليقات بعد. كن أول من يعلّق!',fr:'Aucun commentaire pour le moment.',en:'No comments yet. Be the first!'})));
+    return;
+  }
+
+  var roots=list.filter(function(c){return !c.parent_id;});
+  var reps={};
+  list.forEach(function(c){if(c.parent_id)(reps[c.parent_id]=reps[c.parent_id]||[]).push(c);});
+
+  var clist=el(box,'div','qcom-list');
+  function drawItem(par,c,isReply){
+    var it=el(par,'div','qc-item');
+    it.appendChild(qxAv(c.author,c.photo,c.uid));
+    var bd=el(it,'div','qc-body');
+    var mt=el(bd,'div','qc-meta');
+    var nm=document.createElement('b');nm.dir='auto';nm.textContent=c.author;
+    if(c.uid>0)nm.onclick=function(){location.href='/profile?uid='+encodeURIComponent(c.uid)+'&lang='+encodeURIComponent(lang)+'&theme='+encodeURIComponent(document.documentElement.dataset.theme||'light');};
+    mt.appendChild(nm);
+    el(mt,'span','qc-time',esc(qxTime(c.created)));
+    var p=el(bd,'p','qc-txt');p.dir='auto';p.textContent=c.body;
+
+    var btns=el(bd,'div','qc-btns');
+    if(!isReply){
+      btn(btns,'',esc(tr({ar:'رد',fr:'Répondre',en:'Reply'})),function(){
+        var ex=bd.querySelector('.qcom-form');if(ex){ex.remove();return;}
+        var rf=el(bd,'div','qcom-form');
+        var rfin=el(rf,'div','qcom-in');
+        var rta=document.createElement('textarea');rta.maxLength=1000;rta.dir='auto';
+        rta.placeholder=tr({ar:'اكتب رداً…',fr:'Écrire une réponse…',en:'Write a reply…'});
+        rfin.appendChild(rta);
+        var rsub=el(rfin,'div','qcom-sub');
+        btn(rsub,'',esc(T.close),function(){rf.remove();});
+        var rsb=btn(rsub,'solid',esc(T.send),function(){
+          qxPostComment(qid,c.id,rta,rsb,function(){qxRenderComments(col,qid,cntEl);});
+        });
+        rta.focus();
+      });
+    }
+    if(c.canDel){
+      btn(btns,'',esc(tr({ar:'حذف',fr:'Supprimer',en:'Delete'})),function(){
+        qxDelComment(qid,c.id,function(){qxRenderComments(col,qid,cntEl);});
+      });
+    }
+    var children=reps[c.id];
+    if(children&&children.length){
+      var rbox=el(bd,'div','qc-replies');
+      children.forEach(function(ch){drawItem(rbox,ch,true);});
+    }
+  }
+  roots.forEach(function(c){drawItem(clist,c,false);});
+}
+
+function qxActions(q){
+  var col=$('qb').firstChild;if(!col)return;
+  var a=qxState(),qid=qxQid();
+  var bar=el(col,'div','qacts');
+  var trBtn=btn(bar,a.trOn?'on':'',ic(QI.tr)+'<span>'+esc(tr({ar:'ترجمة',fr:'Traduire',en:'Translate'}))+'</span>',function(){
+    qxTranslate(q,trBtn);
+  });
+  var comBtn=btn(bar,a.comOpen?'on':'',ic(QI.com)+'<span>'+esc(tr({ar:'تعليق',fr:'Commenter',en:'Comment'}))+'</span><span class="qcnt" hidden></span>',function(){
+    a.comOpen=!a.comOpen;
+    comBtn.classList.toggle('on',!!a.comOpen);
+    hap('tap');
+    qxRenderComments(col,qid,cntEl);
+    if(a.comOpen){var cm=col.querySelector('.qcom');if(cm)cm.scrollIntoView({behavior:'smooth',block:'nearest'});}
+  });
+  var cntEl=comBtn.querySelector('.qcnt');
+  qxRenderComments(col,qid,cntEl);
+  if(!(Z.coms&&Z.coms[qid])){
+    qxLoadComments(qid,function(){
+      if(qxQid()===qid)qxRenderComments(col,qid,cntEl);
+    });
+  }
+}
+
 /* الربط بدوال الاختبار الأصلية */
 var qxPaint=paint,qxResult=result,qxNav=nav;
 paint=function(q,d,fx){
   qxPaint(q,d,fx);
   qxBar.hidden=false;
   $('qb').classList.toggle('marking',QX.on);
+  qxApplyTr(q);
   qxDecorate();
   qxTargets().forEach(qxRender);
   qxRail();
+  qxActions(q);
 };
 result=function(quiet){qxResult(quiet);qxBar.hidden=true;};
 nav=function(){

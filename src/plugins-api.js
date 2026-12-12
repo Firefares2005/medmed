@@ -105,7 +105,7 @@ async function tgPhoto(env, uid) {
 const okPhoto = (u) =>
   /^https:\/\/(t\.me|[\w-]+\.telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u || "")) ? String(u).slice(0, 500) : "";
 
-async function userPhoto(env, uid, fallback) {
+export async function userPhoto(env, uid, fallback) {
   return (await tgPhoto(env, uid)) || okPhoto(fallback);
 }
 
@@ -160,11 +160,13 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     const me = !!user && user.id === uid;
     const prof = await db.prepare("SELECT bio FROM plugin_profiles WHERE uid = ?").bind(uid).first();
     const first = await db.prepare("SELECT MIN(created) AS c FROM plugins WHERE uid = ? AND status = 'approved'").bind(uid).first();
+    let photo = list.find((p) => p.photo)?.photo || "";
+    if (!photo) photo = await userPhoto(env, uid, b.photo);
     return json({
       me,
       list,
       author: list[0]?.author || (me ? user.name : ""),
-      photo: list.find((p) => p.photo)?.photo || "",
+      photo,
       bio: prof?.bio || "",
       since: first?.c || 0,
     });

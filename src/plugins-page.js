@@ -337,43 +337,10 @@ function plgShowBy(p){
   b.onclick=function(){hap('tap');plgProfile(p);};
 }
 
-/* ---------- الملف الشخصي ---------- */
+/* ---------- الملف الشخصي (صفحة مستقلة /profile) ---------- */
 function plgProfile(p){
-  var u=plgPU={uid:p.uid,author:p.author,photo:p.photo,back:$('plgView').hidden?'list':'view'};
-  $('plgList').hidden=true;$('plgView').hidden=true;
-  var box=$('plgProf');box.hidden=false;box.scrollTop=0;
-  profDraw(box,u,null);
-  plgApi({act:'profile',uid:u.uid}).then(function(r){if(plgPU===u)profDraw(box,u,r);}).catch(plgErr);
-}
-function profBack(){
-  var back=plgPU&&plgPU.back;plgPU=null;$('plgProf').hidden=true;
-  if(back==='view')$('plgView').hidden=false;
-  else{$('plgList').hidden=false;plgShow();}
-}
-function profDraw(box,u,r){
-  box.innerHTML='';
-  var w=el(box,'div','wrap');
-  btn(w,'',pic('back')+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>',profBack);
-  var who=(r&&r.author)||u.author||'?';
-  var meta='';
-  if(r){
-    meta=r.list.length+' '+pl('إضافة','plugins','plugins');
-    if(r.since)meta+='، '+pl('منذ ','depuis le ','since ')+new Date(r.since).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
-  }
-  el(w,'div','plgpf',plgAv(who,(r&&r.photo)||u.photo||'')+'<div><h1 dir="auto">'+esc(who)+'</h1><div class="mut sub">'+esc(meta)+'</div></div>');
-  if(!r){el(w,'div','sk line');return;}
-  if(r.me){
-    var ta=el(w,'textarea','');ta.rows=3;ta.maxLength=300;ta.dir='auto';ta.value=r.bio;
-    ta.placeholder=pl('اكتب نبذة عنك…','Parlez de vous…','Write a short bio…');
-    var sv=btn(w,'solid',esc(pl('حفظ النبذة','Enregistrer','Save bio')),function(){
-      sv.disabled=true;
-      plgApi({act:'setbio',bio:ta.value}).then(function(){sv.disabled=false;toast('✅');}).catch(function(e){sv.disabled=false;plgErr(e);});
-    });
-  }else if(r.bio)el(w,'p','',esc(r.bio)).dir='auto';
-  el(w,'div','plgs',esc(pl('الإضافات','Plugins','Plugins')));
-  var g=el(w,'div','grid');
-  r.list.forEach(function(p){plgCard(g,p);});
-  if(!r.list.length)el(g,'p','mut none',esc(pl('لا توجد إضافات منشورة','Aucun plugin publié','No published plugins')));
+  if(!p||!p.uid)return;
+  location.href='/profile?uid='+encodeURIComponent(p.uid)+'&lang='+encodeURIComponent(lang)+'&theme='+encodeURIComponent(document.documentElement.dataset.theme||'light');
 }
 
 function plgOpen(p,mine){

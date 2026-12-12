@@ -9,8 +9,10 @@ import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.j
 import { CHALLENGE_HTML } from "./challenge-page.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
+import { PROFILE_HTML } from "./profile-page.js";
 import { handleLab } from './lab-api.js';
 import { handlePlugins } from './plugins-api.js';
+import { handleQuizExtra } from './quiz-api.js';
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -7889,6 +7891,12 @@ async function qbApi(req, env) {
   try { b = await req.json(); } catch { return mmJson({ err: "bad" }, 400); }
   const user = await authUser(env, req, b, true);
   if (!user) return mmJson({ err: "auth" }, 401);
+  const extra = await handleQuizExtra(b, env, {
+    user,
+    owner: user.id > 0 && isOwnerId(user.id),
+    ai: (system, text) => askGroq(env, system, text, 2500, true, 25000, { effort: "low" }),
+  });
+  if (extra) return extra;
   const okId = (x) => /^[\w-]{1,64}$/.test(String(x ?? ""));
   try {
     if (b.act === "items" || b.act === "ids") {
@@ -10086,6 +10094,9 @@ export default {
     }
     if (req.method === "GET" && path === "/mind") {
       return new Response(MINDMAP_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (req.method === "GET" && (path === "/profile" || path === "/profile/")) {
+      return new Response(PROFILE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
