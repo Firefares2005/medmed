@@ -18,6 +18,11 @@ export const QX_CSS = String.raw`
 #qx .qx-sep{width:20px;height:1px;background:var(--line);margin:2px 0}
 #qx .qcnt{position:absolute;top:-2px;inset-inline-end:-2px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:10px;font-weight:700;line-height:16px;text-align:center;border:1.5px solid var(--card)}
 #qx button.on .qcnt{background:var(--ok);color:#fff}
+#qx .qtrl{position:absolute;top:-2px;inset-inline-end:-2px;padding:0 4px;height:15px;border-radius:999px;background:var(--ok);color:#fff;font-size:9px;font-weight:700;line-height:15px;text-transform:uppercase;border:1.5px solid var(--card)}
+.qx-pop{position:fixed;z-index:5;inset-inline-end:56px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.28);animation:up .18s var(--ease) backwards}
+.qx-pop button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;text-align:start;white-space:nowrap}
+.qx-pop button:hover{background:var(--soft)}
+.qx-pop button.on{background:var(--ink);color:var(--bg)}
 #qx .dot i{width:16px;height:16px;border-radius:50%;border:2px solid var(--card)}
 #qx .dot.sel i{box-shadow:0 0 0 2px var(--ink)}
 @keyframes qxspin{to{transform:rotate(360deg)}}
@@ -60,7 +65,7 @@ mark.p,.dot.p i{background:rgba(236,72,153,.32)}
 `;
 
 export const QX_JS = String.raw`
-var QX={on:false,c:'y',down:false,t:0,trBusy:false};
+var QX={on:false,c:'y',down:false,t:0,trBusy:false,trMenu:false};
 var QI={
   eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   mark:'M4 20h6M14 4l6 6-9 9H7l-2-2v-4z',
@@ -92,10 +97,13 @@ function qxRail(q){
 
   el(qxBar,'span','qx-sep');
 
-  var trBtn=tool((a.trOn?'on':'')+(QX.trBusy?' spin':''),ic(QI.tr),tr({ar:'ترجمة السؤال',fr:'Traduire',en:'Translate'}),function(){
-    if(q)qxTranslate(q,trBtn);
+  var trBtn=tool((a.trOn?'on':'')+(QX.trBusy?' spin':''),ic(QI.tr)+(a.trOn?'<span class="qtrl">'+esc(a.trOn)+'</span>':''),tr({ar:'ترجمة السؤال',fr:'Traduire',en:'Translate'}),function(e){
+    e.stopPropagation();
+    if(a.trOn){a.trOn=false;QX.trMenu=false;hap('tap');qxRepaint();return;}
+    QX.trMenu=!QX.trMenu;hap('tap');qxDrawPop(q);
   });
   trBtn.disabled=QX.trBusy;
+  qxDrawPop(q);
 
   var comBtn=tool(a.comOpen?'on':'',ic(QI.com)+'<span class="qcnt" hidden></span>',tr({ar:'التعليقات',fr:'Commentaires',en:'Comments'}),function(){
     a.comOpen=!a.comOpen;
@@ -185,8 +193,26 @@ function qxDecorate(){
 }
 
 /* ---------- ترجمة السؤال ---------- */
+var qxPop=el($('quiz'),'div','qx-pop');qxPop.hidden=true;
+document.addEventListener('click',function(e){
+  if(QX.trMenu&&!qxPop.contains(e.target)&&!qxBar.contains(e.target)){QX.trMenu=false;qxPop.hidden=true;}
+});
+function qxDrawPop(q){
+  qxPop.innerHTML='';
+  qxPop.hidden=!QX.trMenu||!q||QX.trBusy;
+  if(qxPop.hidden)return;
+  var a=qxState();
+  [['ar','العربية'],['fr','Français'],['en','English']].forEach(function(it){
+    btn(qxPop,a.trOn===it[0]?'on':'',esc(it[1]),function(e){
+      e.stopPropagation();
+      QX.trMenu=false;qxPop.hidden=true;
+      qxTranslate(q,it[0]);
+    });
+  });
+}
+
 function qxApplyTr(q){
-  var a=qxState(),t=a.trOn&&q._tr&&q._tr[lang];
+  var a=qxState(),tl=a.trOn,t=tl&&q._tr&&q._tr[tl];
   if(!t)return;
   var qp=$('qb').querySelector('.box:not(.case):not(.why)>p');
   if(qp&&t.text)qp.textContent=t.text;
@@ -200,19 +226,19 @@ function qxApplyTr(q){
   });
 }
 
-function qxTranslate(q){
+function qxTranslate(q,tl){
   var a=qxState();
-  if(a.trOn){a.trOn=false;hap('tap');qxRepaint();return;}
-  if(q._tr&&q._tr[lang]){a.trOn=true;hap('tap');qxRepaint();return;}
+  if(!tl)return;
+  if(q._tr&&q._tr[tl]){a.trOn=tl;hap('tap');qxRepaint();return;}
   if(QX.trBusy)return;
   QX.trBusy=true;qxRail(q);
   var qid=qxQid();
-  post('/api/qb',{act:'translate',qid:qid,lang:lang,text:q.text,opts:q.opts||[],ex:q.ex||'',sol:q.sol||''})
+  post('/api/qb',{act:'translate',qid:qid,lang:tl,text:q.text,opts:q.opts||[],ex:q.ex||'',sol:q.sol||''})
   .then(function(r){
     QX.trBusy=false;
     if(!r.tr){qxRail(q);return toast(T.fail);}
-    q._tr=q._tr||{};q._tr[lang]=r.tr;
-    if(qxQid()===qid){a.trOn=true;qxRepaint();}
+    q._tr=q._tr||{};q._tr[tl]=r.tr;
+    if(qxQid()===qid){a.trOn=tl;qxRepaint();}
     else qxRail(q);
   }).catch(function(){QX.trBusy=false;qxRail(q);toast(T.fail);});
 }
@@ -349,6 +375,7 @@ function qxRenderComments(col,qid){
 /* الربط بدوال الاختبار الأصلية */
 var qxPaint=paint,qxResult=result,qxNav=nav;
 paint=function(q,d,fx){
+  QX.trMenu=false;
   qxPaint(q,d,fx);
   qxBar.hidden=false;
   $('qb').classList.toggle('marking',QX.on);
@@ -367,7 +394,7 @@ paint=function(q,d,fx){
     });
   }
 };
-result=function(quiet){qxResult(quiet);qxBar.hidden=true;};
+result=function(quiet){qxResult(quiet);qxBar.hidden=true;QX.trMenu=false;qxPop.hidden=true;};
 nav=function(){
   qxNav();
   Array.prototype.forEach.call($('pal').children,function(b,k){

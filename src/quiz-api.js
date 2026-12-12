@@ -72,7 +72,7 @@ function extractJson(raw) {
 export async function handleQuizExtra(b, env, { user, owner, ai }) {
   if (b.act === "translate") {
     const qid = String(b.qid || "");
-    const rawLang = LANG_NAME[b.lang] ? b.lang : "ar";
+    const lang = LANG_NAME[b.lang] ? b.lang : "ar";
     if (!okQid(qid)) return json({ err: "bad" }, 400);
 
     const payload = {
@@ -82,10 +82,6 @@ export async function handleQuizExtra(b, env, { user, owner, ai }) {
       sol: cut(b.sol, 4000),
     };
     if (!payload.text) return json({ err: "bad" }, 400);
-
-    // إذا كانت الواجهة بالفرنسية والنص أصلاً فرنسي (بدون عربية)، نترجم إلى العربية
-    const hasAr = /[\u0600-\u06FF]/.test(payload.text);
-    const lang = rawLang === "fr" && !hasAr ? "ar" : rawLang;
 
     const cacheKey = `qtr:${lang}:${qid}`;
     const cached = await env.CASES.get(cacheKey).catch(() => "");
