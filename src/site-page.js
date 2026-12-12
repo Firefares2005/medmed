@@ -2,6 +2,7 @@ import { ICON } from './icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
+import { DRUGS_CSS, DRUGS_JS } from './drugs-page.js';
 import { PLG_CSS, PLG_HTML, PLG_JS } from './plugins-page.js';
 import { QX_CSS, QX_JS } from './quiz-extras.js';
 import { LAB_CSS, LAB_HTML, LAB_JS } from './lab-page.js';
@@ -125,6 +126,7 @@ ${SESSION_CSS}
 ${TOOLS_CSS}
 ${ACCOUNT_CSS}
 ${ECG_CSS}
+${DRUGS_CSS}
 ${PLG_CSS}
 ${MONACO_CSS}
 ${QX_CSS}
@@ -295,7 +297,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;
-  toolsLang();accLang();ecgLang();plgLang();labLang();wsLang();fdLang();
+  toolsLang();accLang();ecgLang();drgLang();plgLang();labLang();wsLang();fdLang();
   try{subLang();}catch(e){console.error(e);}
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
@@ -311,9 +313,21 @@ function pane(p){
   if(p==='acc'){openSettings('acc');return;}
   var same=($('p-'+p)&&$('p-'+p).classList.contains('on'));
   if($('quiz')&&!$('quiz').hidden)try{closeQuiz();}catch(e){}
-  all('.pane',function(x){x.classList.toggle('on',x.id==='p-'+p);});
+  if($('subx')&&!$('subx').hidden)$('subx').hidden=true;
+  all('.pane',function(x){
+    if(x.id==='p-'+p){
+      if(same&&!still()){x.classList.remove('on');void x.offsetWidth;}
+      x.classList.add('on');
+      x.scrollTop=0;
+    }else x.classList.remove('on');
+  });
   all('[data-p]',function(b){b.classList.toggle('on',b.dataset.p===p);});
   ready.then(function(){
+    if(p==='tools'){
+      if($('tmodal'))$('tmodal').hidden=true;
+      if(typeof tgo==='function')tgo('out');
+      if($('tbody'))$('tbody').scrollTop=0;
+    }
     if(p==='mind'){
       if(!mindOn||same){mindOn=1;$('p-mind').innerHTML='<iframe src="/mind?lang='+lang+'"></iframe>';}
     }
@@ -321,13 +335,22 @@ function pane(p){
       if(typeof plgPU!=='undefined')plgPU=null;
       if(typeof plgClose==='function')plgClose();
       else plgShow();
+      if($('plgList'))$('plgList').scrollTop=0;
     }
-    if(p==='lab')labDraw();
-    if(p==='ws')wsShow();
+    if(p==='lab'){
+      if(same&&typeof LB!=='undefined')LB.sig='';
+      labDraw();
+    }
+    if(p==='ws'){
+      wsShow();
+      if($('wsHome'))$('wsHome').scrollTop=0;
+    }
     if(p==='feed'){
       var fov=document.getElementById('fdOv')||document.querySelector('.fd-ov:not([hidden])');
       if(fov)fov.hidden=true;
+      if($('fdZoom'))$('fdZoom').hidden=true;
       fdShow();
+      if($('fdList'))$('fdList').scrollTop=0;
     }
   });
 }
@@ -372,6 +395,7 @@ ${SESSION_JS}
 ${TOOLS_JS}
 ${ACCOUNT_JS}
 ${ECG_JS}
+${DRUGS_JS}
 ${ICONS_JS}
 ${PLG_JS}
 ${MONACO_JS}
@@ -434,6 +458,7 @@ ready=boot();
 ready.then(function(){
   go('mode');profile();
   var qp=new URLSearchParams(location.search).get('p');
-  if(qp==='ecg'){pane('plug');plgOpen(PLUGINS[0]);}
+  if(qp==='ecg'){pane('plug');ready.then(function(){plgOpen(PLUGINS[0]);});}
+  if(qp==='drugs'){pane('plug');ready.then(function(){plgOpen(PLUGINS[1]);});}
 },function(){S.err=T.fail;draw();});
 </script></body></html>`;

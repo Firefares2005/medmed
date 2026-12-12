@@ -1,5 +1,6 @@
 /* plugins-page.js : تبويب «الإضافات» + الاستوديو (ذكاء اصطناعي + محرر كود متعدد الملفات) */
 import { ECG_HTML } from './ecg-page.js';
+import { DRUGS_HTML } from './drugs-page.js';
 
 export const PLG_CSS = String.raw`
 .pi{width:18px;height:18px;stroke-width:1.7;flex:none}
@@ -176,6 +177,7 @@ export const PLG_HTML = String.raw`
   <div class="plgbar"><button id="plgBack"></button><b id="plgName" dir="auto"></b><button id="plgBy" class="plgby" hidden></button><span id="plgActs" class="chips"></span></div>
   <div class="plgbody" id="plgRun" hidden></div>
   <div class="plgbody" id="p-ecg" hidden>${ECG_HTML}</div>
+  <div class="plgbody" id="p-drugs" hidden>${DRUGS_HTML}</div>
 </div>
 `;
 
@@ -184,7 +186,10 @@ export const PLG_JS = String.raw`
 var PLUGINS=[
   {id:'ecg',pane:'ecg',icon:'heart',name:{ar:'مولّد ECG',fr:'Générateur d’ECG',en:'ECG generator'},
    desc:{ar:'ورقة ECG بـ 12 اشتقاقاً لأكثر من 50 حالة',fr:'ECG 12 dérivations, +50 cas',en:'12-lead ECG, 50+ cases'},
-   tag:{ar:'قلب',fr:'Cardio',en:'Cardio'}}
+   tag:{ar:'قلب',fr:'Cardio',en:'Cardio'}},
+  {id:'drugs',pane:'drugs',icon:'pill',name:{ar:'دليل الأدوية',fr:'Guide des médicaments',en:'Drugs guide'},
+   desc:{ar:'بحث في الأدوية، البدائل، التداخلات الدوائية وملاحظات الصيادلة',fr:'Médicaments, génériques, interactions et notes',en:'Medicines, generics, drug interactions & pharmacist notes'},
+   tag:{ar:'صيدلة',fr:'Pharma',en:'Pharma'}}
 ];
 var plgQ='',plgTag='',plgCur='',plgData={list:[],mine:[],queue:[],owner:false},plgD,plgDev='d',stuSide='info',stuT=0;
 function pl(a,f,e){return tr({ar:a,fr:f,en:e});}
@@ -387,6 +392,7 @@ function plgView(id,title){
   all('#plgView .plgbody',function(b){b.hidden=b.id!==id;});
 }
 function plgClose(){
+  if(typeof drgCloseDrawer==='function')drgCloseDrawer();
   stuHide();plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;
   if(plgPU){var u=plgPU;plgPU=null;plgProfile(u);return;}
   $('plgProf').hidden=true;$('plgList').hidden=false;plgShow();
@@ -407,6 +413,7 @@ function plgProfile(p){
 function plgOpen(p,mine){
   if(p.pane){
     plgCur=p.id;plgView('p-'+p.pane,tr(p.name));
+    if(p.pane==='drugs'&&typeof drgInit==='function')drgInit();
     btn($('plgActs'),'',ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>',function(){plgDoShare(p);});
     return;
   }
