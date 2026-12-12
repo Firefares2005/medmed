@@ -15,6 +15,8 @@ export const FEED_CSS = String.raw`
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:12px;margin-top:14px}
 .fd-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:155px;padding:16px;border-radius:14px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rise .4s var(--ease) backwards}
 .fd-card:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(0,0,0,.3)}
+.fd-card-cov{width:calc(100% + 32px);height:120px;margin:-16px -16px 2px;object-fit:cover;display:block;border-bottom:1px solid var(--line)}
+.fd-rcov{width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-bottom:16px;border:1px solid var(--line);display:block}
 .fd-card .ws-bar-top{opacity:.15}
 .fd-card.col .ws-bar-top{opacity:1}
 .fd-card b{font-size:15.5px;display:block;line-height:1.35}
@@ -89,7 +91,7 @@ function fdLang(){
 function fdDrawModes(){
   var m=$('fdModes');if(!m)return;
   m.innerHTML='';
-  [['all',wt('الكل','Tout','All')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]].forEach(function(it){
+  [['all',wt('الكل','Tout','All')],['note',wt('دروس','Cours','Lessons')],['media',wt('ملفات ووسائط','Fichiers & médias','Files & media')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]].forEach(function(it){
     btn(m,FD.mode===it[0]?'on':'',esc(it[1]),function(){FD.mode=it[0];fdFetch();});
   });
 }
@@ -189,11 +191,14 @@ function fdDrawGrid(){
   rows.forEach(function(n,i){
     var path=[n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
     var tag=path?esc(path):wt('حر','Libre','Free');
+    var kBadge=n.kind==='media'?'📎 ':'📝 ';
     var fs=Array.isArray(n.files)?n.files:[];
+    var cov=n.cover?'<img class="fd-card-cov" src="'+esc(n.cover)+'" alt="">':'';
     var attHtml=fs.length?'<div class="fd-atts"><span class="fd-att-b">📎 '+fs.length+' '+esc(wt('ملفات','fichiers','files'))+'</span></div>':'';
     var c=btn(g,'fd-card'+(n.color?' col':''),
       '<span class="ws-bar-top"'+(n.color?' style="background:'+esc(n.color)+'"':'')+'></span>'+
-      '<div><b dir="auto">'+esc(n.title)+'</b><div class="fd-prev" dir="auto">'+esc(wsStrip(n.preview)||'')+'</div>'+attHtml+'</div>'+
+      cov+
+      '<div><b dir="auto">'+kBadge+esc(n.title)+'</b><div class="fd-prev" dir="auto">'+esc(wsStrip(n.preview)||(fs.length?fs.map(function(f){return f.name;}).join(', '):''))+'</div>'+attHtml+'</div>'+
       '<div class="fd-foot"><span class="fd-u">'+fdAv(n.author,n.photo)+'<span dir="auto">'+esc(n.author||'?')+'</span></span><span class="ws-tag" dir="auto">'+tag+'</span></div>',
       function(){hap('tap');fdOpen(n.id);});
     c.style.setProperty('--i',Math.min(i,12));
@@ -216,9 +221,11 @@ function fdOpen(id){
     var n=r.note,path=[n.faculty_name,n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
     var dt=new Date(Number(n.updated)||Date.now()).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
     var fs=(Array.isArray(n.files)?n.files:[]).map(fdFileBlock).join('');
+    var cov=n.cover?'<img class="fd-rcov" src="'+esc(n.cover)+'" alt="">':'';
     v.innerHTML='<div class="fd-read"><div class="fd-rtop"><button id="fdBack"></button><span class="sp"></span><button id="fdPrint"></button></div>'+
       '<div class="fd-sheet">'+
       '<div class="fd-rhead"><div class="fd-ruser" id="fdUser">'+fdAv(n.author,n.photo)+'<div><b dir="auto">'+esc(n.author||'?')+'</b><div class="mut" style="font-size:12px">'+esc(dt)+'</div></div></div><span class="ws-tag" dir="auto">'+esc(path||wt('حر','Libre','Free'))+'</span></div>'+
+      cov+
       '<h1 class="fd-rtitle" dir="auto">'+esc(n.title)+'</h1>'+
       '<div class="ws-page" dir="auto">'+(n.content||'')+'</div>'+
       (fs?'<div class="fd-files"><b>'+esc(wt('المرفقات','Pièces jointes','Attachments'))+'</b>'+fs+'</div>':'')+

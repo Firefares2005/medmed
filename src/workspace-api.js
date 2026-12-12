@@ -24,6 +24,8 @@ async function ensureWs(db) {
         lesson_id TEXT DEFAULT '',
         lesson_name TEXT DEFAULT '',
         color TEXT DEFAULT '',
+        cover TEXT DEFAULT '',
+        kind TEXT DEFAULT 'note',
         is_public INTEGER DEFAULT 0,
         author TEXT DEFAULT '',
         photo TEXT DEFAULT '',
@@ -45,6 +47,8 @@ async function ensureWs(db) {
     ),
   ]);
   for (const col of [
+    "cover TEXT DEFAULT ''",
+    "kind TEXT DEFAULT 'note'",
     "is_public INTEGER DEFAULT 0",
     "author TEXT DEFAULT ''",
     "photo TEXT DEFAULT ''",
@@ -128,6 +132,8 @@ export async function handleWorkspace(req, env, user) {
     const args = [];
     if (b.mode === "free") conds.push("(lesson_id = '' AND subject_id = '' AND faculty_id = '')");
     else if (b.mode === "linked") conds.push("(lesson_id != '' OR subject_id != '' OR faculty_id != '')");
+    else if (b.mode === "note") conds.push("(kind = 'note' OR kind IS NULL OR kind = '')");
+    else if (b.mode === "media") conds.push("kind = 'media'");
     if (b.faculty_id) { conds.push("faculty_id = ?"); args.push(cut(b.faculty_id, 64)); }
     if (b.dept) { conds.push("dept = ?"); args.push(cut(b.dept, 30)); }
     if (b.subject_id) { conds.push("subject_id = ?"); args.push(cut(b.subject_id, 64)); }
@@ -135,7 +141,7 @@ export async function handleWorkspace(req, env, user) {
 
     const sql = `SELECT id, uid, author, photo, title, substr(content, 1, 700) AS preview,
                         faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name,
-                        color, files, updated, created
+                        color, cover, kind, files, updated, created
                  FROM ws_notes WHERE ${conds.join(" AND ")} ORDER BY updated DESC LIMIT 120`;
     const r = await db.prepare(sql).bind(...args).all();
     const notes = (r.results || []).map((n) => ({ ...n, files: parseFiles(n.files) }));
@@ -156,7 +162,7 @@ export async function handleWorkspace(req, env, user) {
       .prepare(
         `SELECT id, title, substr(content, 1, 700) AS preview,
                 faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name,
-                color, is_public, files, updated, created
+                color, cover, kind, is_public, files, updated, created
          FROM ws_notes WHERE uid = ? ORDER BY updated DESC LIMIT 200`
       )
       .bind(user.id)
@@ -186,6 +192,8 @@ export async function handleWorkspace(req, env, user) {
     const lid = cut(b.lesson_id, 64);
     const lname = cut(b.lesson_name, 140);
     const color = /^#[0-9a-f]{6}$/i.test(String(b.color || "")) ? String(b.color) : "";
+    const cover = /^\/api\/ws-file\/f[a-f0-9]{20}$/.test(String(b.cover || "")) ? String(b.cover) : "";
+    const kind = b.kind === "media" ? "media" : "note";
     const isPublic = b.is_public ? 1 : 0;
     const files = (Array.isArray(b.files) ? b.files : [])
       .slice(0, 20)
@@ -205,11 +213,12 @@ export async function handleWorkspace(req, env, user) {
           `UPDATE ws_notes
            SET title = ?, content = ?, faculty_id = ?, faculty_name = ?, dept = ?,
                subject_id = ?, subject_name = ?, lesson_id = ?, lesson_name = ?, color = ?,
-               is_public = ?, author = ?, photo = CASE WHEN ? != '' THEN ? ELSE photo END,
+               cover = ?, kind = ?, is_public = ?, author = ?,
+               photo = CASE WHEN ? != '' THEN ? ELSE photo END,
                files = ?, updated = ?
            WHERE id = ? AND uid = ?`
         )
-        .bind(title, content, fid, fname, dept, sid, sname, lid, lname, color, isPublic, author, photo, photo, filesJson, now, id, user.id)
+        .bind(title, content, fid, fname, dept, sid, sname, lid, lname, color, cover, kind, isPublic, author, photo, photo, filesJson, now, id, user.id)
         .run();
       const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ?").bind(id).first();
       note.files = parseFiles(note.files);
@@ -219,10 +228,10 @@ export async function handleWorkspace(req, env, user) {
     const res = await db
       .prepare(
         `INSERT INTO ws_notes
-         (uid, title, content, faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name, color, is_public, author, photo, files, updated, created)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (uid, title, content, faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name, color, cover, kind, is_public, author, photo, files, updated, created)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .bind(user.id, title, content, fid, fname, dept, sid, sname, lid, lname, color, isPublic, author, photo, filesJson, now, now)
+      .bind(user.id, title, content, fid, fname, dept, sid, sname, lid, lname, color, cover, kind, isPublic, author, photo, filesJson, now, now)
       .run();
     const newId = Number(res.meta?.last_row_id || 0);
     const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ?").bind(newId).first();

@@ -14,6 +14,7 @@ export const WS_CSS = String.raw`
 .ws-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:14px}
 .ws-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:142px;padding:16px;border-radius:14px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rise .4s var(--ease) backwards}
 .ws-card:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(0,0,0,.3)}
+.ws-card-cov{width:calc(100% + 32px);height:110px;margin:-16px -16px 4px;object-fit:cover;display:block;border-bottom:1px solid var(--line)}
 .ws-bar-top{position:absolute;top:0;left:0;right:0;height:3px;background:var(--ink);opacity:.12}
 .ws-card.col .ws-bar-top{opacity:1}
 .ws-card b{font-size:15.5px;display:block;line-height:1.35}
@@ -85,7 +86,16 @@ export const WS_CSS = String.raw`
 .ws-pub{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
 .ws-pub.on{background:var(--ok);color:#fff;border-color:var(--ok)}
 .ws-pub svg{width:13px;height:13px}
-.ws-files{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px}
+.ws-cov-box{position:relative;margin-bottom:14px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.ws-cov-box img{width:100%;max-height:200px;object-fit:cover;display:block}
+.ws-cov-acts{position:absolute;bottom:8px;inset-inline-end:8px;display:flex;gap:6px}
+.ws-cov-acts button{font-size:11.5px;padding:4px 10px;background:rgba(0,0,0,.65);color:#fff;border:0;backdrop-filter:blur(6px)}
+.ws-drop{border:2px dashed var(--line);border-radius:14px;padding:24px 16px;text-align:center;background:var(--soft);cursor:pointer;transition:border-color .2s,background-color .2s}
+.ws-drop:hover{border-color:var(--ink)}
+.ws-drop b{display:block;font-size:14px;margin-top:6px}
+.ws-drop span{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+#wsNewMedia{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;font-weight:600;border-radius:10px}
+.ws-files{margin-top:16px;display:flex;flex-direction:column;gap:8px}
 .ws-files-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;color:var(--mut)}
 .ws-files-hd button{font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px}
 .ws-fitem{position:relative;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--soft);display:flex;flex-direction:column;gap:6px}
@@ -107,7 +117,7 @@ export const WS_CSS = String.raw`
 export const WS_HTML = String.raw`
 <div id="wsHome"><div class="wrap">
   <div class="wsh"><span class="hi" id="wsHi"></span><div><h1 id="wsH">Workspace</h1><div class="mut sub" id="wsSub"></div></div></div>
-  <div class="wst"><div class="sbox" id="wsSb"></div><button id="wsNew" class="solid"></button></div>
+  <div class="wst"><div class="sbox" id="wsSb"></div><button id="wsNew" class="solid"></button><button id="wsNewMedia"></button></div>
   <div class="wsf" id="wsFilters"></div>
   <div class="ws-grid" id="wsGrid"></div>
 </div></div>
@@ -120,12 +130,18 @@ export const WS_HTML = String.raw`
     <button id="wsDel" class="icb"></button>
     <button id="wsSave" class="solid"></button>
   </div>
-  <div class="ws-tb-wrap"><div class="ws-tb" id="wsTb"></div></div>
+  <div class="ws-tb-wrap" id="wsTbWrap"><div class="ws-tb" id="wsTb"></div></div>
   <div class="ws-scroll"><div class="ws-sheet">
     <div class="ws-meta-bar">
       <button class="ws-pill" id="wsLinkToggle"></button>
       <button class="ws-pub" id="wsPubBtn"></button>
+      <button class="ws-pill" id="wsCovBtn"></button>
+      <input id="wsCovIn" type="file" accept="image/*" hidden>
       <div class="ws-cols" id="wsCols"></div>
+    </div>
+    <div class="ws-cov-box" id="wsCovBox" hidden>
+      <img id="wsCovImg" src="" alt="">
+      <div class="ws-cov-acts"><button id="wsCovChg"></button><button id="wsCovDel"></button></div>
     </div>
     <div class="ws-link-panel" id="wsLinkPanel" hidden>
       <div class="ws-mode" id="wsMode"></div>
@@ -139,8 +155,9 @@ export const WS_HTML = String.raw`
     </div>
     <input id="wsTitle" type="text" maxlength="200" dir="auto">
     <div class="ws-page" id="wsPage" contenteditable="true" dir="auto"></div>
-    <div class="ws-files">
-      <div class="ws-files-hd">
+    <div class="ws-files" id="wsFilesWrap">
+      <div class="ws-drop" id="wsDrop" hidden></div>
+      <div class="ws-files-hd" id="wsFilesHd">
         <span id="wsFilesTitle"></span>
         <button id="wsAddFile"></button>
         <input id="wsFileIn" type="file" multiple hidden>
@@ -184,7 +201,9 @@ var WI={
   trash:'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
   clip:'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48',
   globe:'M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 0v20M2 12h20',
-  lock:'M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4'
+  lock:'M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4',
+  img:'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm5.5 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm12.5 5l-5-5L5 21',
+  up:'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12'
 };
 
 function wt(a,f,e){return tr({ar:a,fr:f,en:e});}
@@ -193,16 +212,19 @@ function wsApi(b){return post('/api/ws',b);}
 function wsLang(){
   $('wsHi').innerHTML=ic('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z');
   $('wsSub').textContent=wt('اكتب دروسك ونظّمها بالألوان والأدوات واربطها بالمواد أو احفظها مستقلة','Rédigez et organisez vos cours liés aux modules ou libres','Write and organize structured lessons, linked or standalone');
-  $('wsNew').innerHTML=ic(I.plus)+'<span>'+wt('درس جديد','Nouveau cours','New lesson')+'</span>';
+  $('wsNew').innerHTML=ic(I.plus)+'<span>'+wt('كتابة درس','Écrire un cours','Write lesson')+'</span>';
+  $('wsNewMedia').innerHTML=ic(WI.up)+'<span>'+wt('رفع ملف / وسائط','Importer fichier / média','Upload file / media')+'</span>';
   $('wsBack').innerHTML=ic('M19 12H5M12 19l-7-7 7-7')+'<span>'+wt('رجوع','Retour','Back')+'</span>';
   $('wsSave').innerHTML=ic(WI.save)+'<span>'+wt('حفظ','Enregistrer','Save')+'</span>';
   $('wsPrint').innerHTML=ic(WI.print);$('wsPrint').title=wt('طباعة','Imprimer','Print');
   $('wsDel').innerHTML=ic(WI.trash);$('wsDel').title=wt('حذف','Supprimer','Delete');
-  $('wsTitle').placeholder=wt('عنوان الدرس…','Titre du cours…','Lesson title…');
-  $('wsPage').dataset.ph=wt('ابدأ كتابة درسك هنا…','Commencez à écrire votre cours ici…','Start writing your lesson here…');
-  $('wsTheoryBtn').innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>'+wt('استيراد ملخص الدرس','Importer le résumé','Import lesson summary')+'</span>';
-  $('wsFilesTitle').textContent=wt('الملفات والوسائط المرفقة (حتى 5MB لكل ملف)','Fichiers et médias (max 5 Mo)','Attached files & media (max 5MB)');
-  $('wsAddFile').innerHTML=ic(WI.clip)+'<span>'+wt('رفع ملف / صوت / صورة','Ajouter un fichier','Upload file / audio / image')+'</span>';
+  $('wsTitle').placeholder=wt('عنوان المشروع أو الدرس…','Titre du projet ou cours…','Project or lesson title…');
+  $('wsCovBtn').innerHTML=ic(WI.img)+'<span>'+wt('صورة غلاف','Image de couverture','Cover image')+'</span>';
+  $('wsCovChg').textContent=wt('تغيير','Changer','Change');
+  $('wsCovDel').textContent=wt('إزالة','Supprimer','Remove');
+  $('wsDrop').innerHTML=ic(WI.up)+'<b>'+wt('اضغط لاختيار ملف، صوت، فيديو، صورة أو PDF','Cliquez pour choisir un fichier, audio, vidéo ou PDF','Click to upload file, audio, video, image or PDF')+'</b><span>'+wt('الحد الأقصى 5MB لكل ملف','Max 5 Mo par fichier','Max 5MB per file')+'</span>';
+  $('wsFilesTitle').textContent=wt('الملفات المرفقة (اختياري، حتى 5MB)','Pièces jointes (optionnel, max 5 Mo)','Attachments (optional, max 5MB)');
+  $('wsAddFile').innerHTML=ic(WI.clip)+'<span>'+wt('إرفاق ملف','Joindre un fichier','Attach file')+'</span>';
   var b=document.querySelector('[data-p=ws]');
   if(b){b.innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>Workspace</span>';b.title='Workspace';b.setAttribute('aria-label','Workspace');}
   wsDrawList();
@@ -233,7 +255,7 @@ function wsDrawList(){
   fb.innerHTML='';g.innerHTML='';
   var subjs={};
   WS.list.forEach(function(n){if(n.subject_name)subjs[n.subject_name]=1;});
-  var tabs=[['all',wt('الكل','Tout','All')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]];
+  var tabs=[['all',wt('الكل','Tout','All')],['note',wt('دروس مكتوبة','Cours écrits','Written lessons')],['media',wt('ملفات ووسائط','Fichiers & médias','Files & media')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]];
   Object.keys(subjs).sort().forEach(function(s){tabs.push(['subj:'+s,s]);});
   tabs.forEach(function(t){
     btn(fb,WS.filter===t[0]?'on':'',esc(t[1]),function(){WS.filter=t[0];wsDrawList();});
@@ -241,6 +263,9 @@ function wsDrawList(){
 
   var q=norm(WS.q);
   var rows=WS.list.filter(function(n){
+    var k=n.kind||'note';
+    if(WS.filter==='note'&&k!=='note')return false;
+    if(WS.filter==='media'&&k!=='media')return false;
     if(WS.filter==='linked'&&!n.lesson_id&&!n.subject_id)return false;
     if(WS.filter==='free'&&(n.lesson_id||n.subject_id))return false;
     if(WS.filter.indexOf('subj:')===0&&n.subject_name!==WS.filter.slice(5))return false;
@@ -252,18 +277,21 @@ function wsDrawList(){
   });
 
   if(!rows.length){
-    el(g,'p','mut none',esc(WS.list.length?T.none:wt('لا توجد دروس بعد. اضغط «درس جديد» للبدء!','Aucun cours pour le moment.','No lessons yet. Click New lesson to start!')));
+    el(g,'p','mut none',esc(WS.list.length?T.none:wt('لا توجد مشاريع بعد. اختر «كتابة درس» أو «رفع ملف» للبدء!','Aucun projet pour le moment.','No projects yet. Start by writing a lesson or uploading a file!')));
     return;
   }
   rows.forEach(function(n,i){
     var path=[n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
     var badge=path?esc(path):wt('حر','Libre','Free');
     var vis=n.is_public?'🌍 ':'🔒 ';
+    var kBadge=(n.kind==='media'?'📎 ':'📝 ');
     var fs=Array.isArray(n.files)?n.files:[];
+    var cov=n.cover?'<img class="ws-card-cov" src="'+esc(n.cover)+'" alt="">':'';
     var dt=new Date(Number(n.updated)||Date.now()).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
     var c=btn(g,'ws-card'+(n.color?' col':''),
       '<span class="ws-bar-top"'+(n.color?' style="background:'+esc(n.color)+'"':'')+'></span>'+
-      '<div><b dir="auto">'+vis+esc(n.title)+'</b><div class="ws-prev" dir="auto">'+esc(wsStrip(n.preview)||'—')+'</div></div>'+
+      cov+
+      '<div><b dir="auto">'+vis+kBadge+esc(n.title)+'</b><div class="ws-prev" dir="auto">'+esc(wsStrip(n.preview)||(fs.length?fs.map(function(f){return f.name;}).join(', '):'—'))+'</div></div>'+
       '<div class="ws-foot"><span class="ws-tag" dir="auto">'+badge+(fs.length?' · 📎'+fs.length:'')+'</span><span>'+esc(dt)+'</span></div>',
       function(){hap('tap');wsOpen(n.id);});
     c.style.setProperty('--i',Math.min(i,12));
@@ -271,7 +299,8 @@ function wsDrawList(){
 }
 
 /* ===== فتح / إنشاء درس في المحرر ===== */
-$('wsNew').onclick=function(){hap('tap');wsOpen(0);};
+$('wsNew').onclick=function(){hap('tap');wsOpen(0,'note');};
+$('wsNewMedia').onclick=function(){hap('tap');wsOpen(0,'media');};
 $('wsBack').onclick=function(){
   clearTimeout(WS.timer);
   if(WS.dirty&&$('wsTitle').value.trim())wsSaveNow(true);
@@ -280,11 +309,11 @@ $('wsBack').onclick=function(){
 };
 $('wsLinkToggle').onclick=function(){$('wsLinkPanel').hidden=!$('wsLinkPanel').hidden;};
 
-function wsOpen(id){
+function wsOpen(id,kind){
   $('wsHome').hidden=true;$('wsEd').hidden=false;$('wsLinkPanel').hidden=true;
   WS.dirty=false;$('wsStat').textContent='';
   if(!id){
-    WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:'',is_public:0,files:[]};
+    WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:'',cover:'',kind:kind||'note',is_public:0,files:[]};
     wsBindNote();
     $('wsTitle').focus();
     return;
@@ -298,11 +327,19 @@ function wsOpen(id){
 }
 
 function wsBindNote(){
-  var n=WS.cur;
+  var n=WS.cur,isMedia=n.kind==='media';
   n.files=Array.isArray(n.files)?n.files:[];
   $('wsTitle').value=n.title||'';
   $('wsPage').innerHTML=n.content||'';
+  $('wsTbWrap').hidden=isMedia;
+  $('wsDrop').hidden=!isMedia;
+  $('wsFilesHd').hidden=isMedia;
+  $('wsPage').style.minHeight=isMedia?'90px':'360px';
+  $('wsPage').dataset.ph=isMedia
+    ?wt('وصف قصير للملف أو الوسائط (اختياري)…','Description courte (optionnel)…','Short description (optional)…')
+    :wt('ابدأ كتابة درسك هنا…','Commencez à écrire votre cours ici…','Start writing your lesson here…');
   wsDrawColors();
+  wsDrawCover();
   wsDrawPub();
   wsDrawMode();
   wsDrawFiles();
@@ -311,6 +348,30 @@ function wsBindNote(){
   if(n.faculty_id||n.subject_id||n.lesson_id)wsLoadFacs(true);
   wsUpdateLinkLabel();
 }
+
+function wsDrawCover(){
+  var cov=WS.cur.cover||'';
+  $('wsCovBox').hidden=!cov;
+  $('wsCovBtn').hidden=!!cov;
+  if(cov)$('wsCovImg').src=cov;
+}
+$('wsCovBtn').onclick=function(){$('wsCovIn').click();};
+$('wsCovChg').onclick=function(){$('wsCovIn').click();};
+$('wsCovDel').onclick=function(){WS.cur.cover='';wsDrawCover();wsMarkDirty();};
+$('wsCovIn').onchange=function(){
+  var file=$('wsCovIn').files&&$('wsCovIn').files[0];
+  $('wsCovIn').value='';
+  if(!file)return;
+  var fd=new FormData();fd.append('file',file);
+  $('wsCovBtn').disabled=true;
+  fetch('/api/ws-upload',{method:'POST',headers:{authorization:'Bearer '+TOK},body:fd})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j.file;});})
+  .then(function(f){
+    $('wsCovBtn').disabled=false;
+    WS.cur.cover=f.url;wsDrawCover();wsMarkDirty();toast('✅');
+  }).catch(function(e){$('wsCovBtn').disabled=false;toast((e&&e.msg)||T.fail);});
+};
+$('wsDrop').onclick=function(){$('wsFileIn').click();};
 
 function wsDrawPub(){
   var b=$('wsPubBtn'),pub=!!WS.cur.is_public;
@@ -620,7 +681,7 @@ function wsSaveNow(quiet){
     faculty_id:n.faculty_id==='_pick'?'':n.faculty_id,faculty_name:n.faculty_name||'',
     dept:n.dept||'',subject_id:n.subject_id||'',subject_name:n.subject_name||'',
     lesson_id:n.lesson_id||'',lesson_name:n.lesson_name||'',color:n.color||'',
-    is_public:n.is_public?1:0,files:n.files||[],photo:get('uphoto')
+    cover:n.cover||'',kind:n.kind||'note',is_public:n.is_public?1:0,files:n.files||[],photo:get('uphoto')
   }).then(function(r){
     WS.cur=r.note;WS.dirty=false;
     $('wsStat').textContent=wt('تم الحفظ ✓','Enregistré ✓','Saved ✓');

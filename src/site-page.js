@@ -136,9 +136,10 @@ ${FEED_CSS}
 @media(max-width:700px){
   body{flex-direction:column}
   main{order:1}
-  aside,body.wide aside{order:2;width:100%;flex-direction:row;align-items:center;justify-content:space-around;gap:4px;padding:5px 10px calc(5px + env(safe-area-inset-bottom));border-inline-end:0;border-top:1px solid var(--line)}
+  aside,body.wide aside{order:2;width:100%;flex-direction:row;align-items:center;justify-content:space-around;gap:2px;overflow-x:auto;scrollbar-width:none;padding:5px 8px calc(5px + env(safe-area-inset-bottom));border-inline-end:0;border-top:1px solid var(--line)}
+  aside::-webkit-scrollbar{display:none}
   #wide{display:none}
-  aside button,body.wide aside button{flex:1;max-width:84px;min-width:0;height:40px;padding:0;justify-content:center;border-color:transparent;background:transparent}
+  aside button,body.wide aside button{flex:1 0 40px;max-width:72px;min-width:40px;height:40px;padding:0;justify-content:center;border-color:transparent;background:transparent}
   aside button.on:not(.solid){background:var(--soft);color:var(--ink);border-color:transparent}
   aside button.solid{background:var(--ink);color:var(--bg)}
   aside span,body.wide aside span{display:none}
