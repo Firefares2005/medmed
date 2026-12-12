@@ -309,14 +309,26 @@ function setLang(l){
 var ready,mindOn;
 function pane(p){
   if(p==='acc'){openSettings('acc');return;}
+  var same=($('p-'+p)&&$('p-'+p).classList.contains('on'));
+  if($('quiz')&&!$('quiz').hidden)try{closeQuiz();}catch(e){}
   all('.pane',function(x){x.classList.toggle('on',x.id==='p-'+p);});
   all('[data-p]',function(b){b.classList.toggle('on',b.dataset.p===p);});
   ready.then(function(){
-    if(p==='mind'&&!mindOn){mindOn=1;$('p-mind').innerHTML='<iframe src="/mind?lang='+lang+'"></iframe>';}
-    if(p==='plug')plgShow();
+    if(p==='mind'){
+      if(!mindOn||same){mindOn=1;$('p-mind').innerHTML='<iframe src="/mind?lang='+lang+'"></iframe>';}
+    }
+    if(p==='plug'){
+      if(typeof plgPU!=='undefined')plgPU=null;
+      if(typeof plgClose==='function')plgClose();
+      else plgShow();
+    }
     if(p==='lab')labDraw();
     if(p==='ws')wsShow();
-    if(p==='feed')fdShow();
+    if(p==='feed'){
+      var fov=document.getElementById('fdOv')||document.querySelector('.fd-ov:not([hidden])');
+      if(fov)fov.hidden=true;
+      fdShow();
+    }
   });
 }
 window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){set('loggedout','');keep(j);location.reload();}).catch(function(){toast(T.fail);});};
