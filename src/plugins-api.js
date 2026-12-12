@@ -1,5 +1,5 @@
 /* plugins-api.js : مسار /api/plg */
-const MAX_CODE = 100000, MAX_TOTAL = 900000;
+const MAX_CODE = 500000, MAX_TOTAL = 1600000;
 // توكنز الذكاء اليومية (تقدير: كل 3 أحرف ≈ توكن). 0 = بلا حد
 const AI_TOK_FREE = 40000, AI_TOK_SUB = 300000, AI_MAX_INPUT = 40000;
 const tokOf = (...s) => Math.ceil(s.reduce((n, x) => n + String(x || "").length, 0) / 3);
@@ -125,14 +125,16 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
   if (b.act === "list") {
     if (user) {
       const k = `plgph:${user.id}`;
-      if (!(await env.CASES.get(k))) {
-        await env.CASES.put(k, "1", { expirationTtl: 86400 });
-        const ph = await userPhoto(env, user.id, b.photo);
-        if (ph) {
-          await db.prepare("UPDATE plugins SET photo = ? WHERE uid = ? AND (photo IS NULL OR photo = '')")
-            .bind(ph, user.id).run();
+      try {
+        if (!(await env.CASES.get(k))) {
+          await env.CASES.put(k, "1", { expirationTtl: 86400 }).catch(() => {});
+          const ph = await userPhoto(env, user.id, b.photo).catch(() => "");
+          if (ph) {
+            await db.prepare("UPDATE plugins SET photo = ? WHERE uid = ? AND (photo IS NULL OR photo = '')")
+              .bind(ph, user.id).run().catch(() => {});
+          }
         }
-      }
+      } catch {}
     }
     return json({
       owner,
@@ -252,7 +254,8 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
   if (b.act === "submit") {
     const name = cut(b.name, 50), code = String(b.code || "");
     const bare = code.replace(/<template data-img="[\w-]+">[^<]*<\/template>/g, "");
-    if (!name || !bare.trim() || bare.length > MAX_CODE || code.length > MAX_TOTAL) return json({ err: "bad" }, 400);
+    if (!name || !bare.trim()) return json({ err: "bad" }, 400);
+    if (bare.length > MAX_CODE || code.length > MAX_TOTAL) return json({ err: "toobig" }, 413);
 
     const edit = own;
     const live = edit && row.status === "approved";
@@ -261,29 +264,35 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     const now = Date.now();
     const f = [name, cut(b.descr, 140), cut(b.tag, 20), cut(b.icon, 20) || "🧩", code];
 
-    if (live && !owner) {
-      // النسخة المنشورة تبقى كما هي، والتعديل ينتظر المراجعة
-      await db.prepare(
-        `INSERT INTO plugin_revs (id, name, descr, tag, icon, code, status, note, updated)
-         VALUES (?,?,?,?,?,?,'pending','',?)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, descr = excluded.descr, tag = excluded.tag,
-           icon = excluded.icon, code = excluded.code, status = 'pending', note = '', updated = excluded.updated`
-      ).bind(id, ...f, now).run();
-    } else {
-      const photo = await userPhoto(env, user.id, b.photo);
-      if (edit) {
+    try {
+      if (live && !owner) {
+        // النسخة المنشورة تبقى كما هي، والتعديل ينتظر المراجعة
         await db.prepare(
-          `UPDATE plugins SET name = ?, descr = ?, tag = ?, icon = ?, code = ?, author = ?,
-             photo = COALESCE(NULLIF(?, ''), photo), status = ?, note = '', updated = ? WHERE id = ?`
-        ).bind(...f, cut(user.name, 40), photo, live ? "approved" : "pending", now, id).run();
-        await db.prepare("DELETE FROM plugin_revs WHERE id = ?").bind(id).run();
+          `INSERT INTO plugin_revs (id, name, descr, tag, icon, code, status, note, updated)
+           VALUES (?,?,?,?,?,?,'pending','',?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, descr = excluded.descr, tag = excluded.tag,
+             icon = excluded.icon, code = excluded.code, status = 'pending', note = '', updated = excluded.updated`
+        ).bind(id, ...f, now).run();
       } else {
-        await db.prepare(
-          "INSERT INTO plugins (name, descr, tag, icon, code, id, uid, author, photo, status, note, created, updated) VALUES (?,?,?,?,?,?,?,?,?,'pending','',?,?)"
-        ).bind(...f, id, user.id, cut(user.name, 40), photo, now, now).run();
+        const photo = await userPhoto(env, user.id, b.photo).catch(() => "");
+        if (edit) {
+          await db.prepare(
+            `UPDATE plugins SET name = ?, descr = ?, tag = ?, icon = ?, code = ?, author = ?,
+               photo = COALESCE(NULLIF(?, ''), photo), status = ?, note = '', updated = ? WHERE id = ?`
+          ).bind(...f, cut(user.name, 40), photo, live ? "approved" : "pending", now, id).run();
+          await db.prepare("DELETE FROM plugin_revs WHERE id = ?").bind(id).run().catch(() => {});
+        } else {
+          await db.prepare(
+            "INSERT INTO plugins (name, descr, tag, icon, code, id, uid, author, photo, status, note, created, updated) VALUES (?,?,?,?,?,?,?,?,?,'pending','',?,?)"
+          ).bind(...f, id, user.id, cut(user.name, 40), photo, now, now).run();
+        }
       }
+    } catch {
+      return json({ err: "db" }, 500);
     }
-    if (!owner) await notify(env, ownerId, `${live ? "✏️ تعديل على إضافة للمراجعة" : "🧩 إضافة للمراجعة"}: ${name}\n👤 ${user.name}`);
+    if (!owner) {
+      await notify(env, ownerId, `${live ? "✏️ تعديل على إضافة للمراجعة" : "🧩 إضافة للمراجعة"}: ${name}\n👤 ${user.name}`).catch(() => {});
+    }
     return json({ id });
   }
 

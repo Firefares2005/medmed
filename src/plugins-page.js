@@ -220,6 +220,9 @@ function plgErr(j){
     quota:pl('انتهت توكنز الذكاء لليوم، تتجدد غداً','Jetons IA épuisés, renouvelés demain','Daily AI tokens used up, renewed tomorrow'),
     max:pl('الحد إضافتان لغير المشتركين، احذف واحدة أو اشترك','Limite : 2 plugins sans abonnement','Limit: 2 plugins without a subscription'),
     big:pl('الكود كبير جداً على الذكاء، عدّله يدوياً','Code trop long pour l’IA','Code too long for the AI'),
+    toobig:pl('حجم الإضافة أو الصور كبير جداً (الحد 500KB للكود / 1.6MB مع الصور)','Plugin ou images trop volumineux (max 500 Ko / 1,6 Mo)','Plugin or images too large (max 500KB / 1.6MB)'),
+    bad:pl('تحقق من الاسم والمحتوى ثم أعد المحاولة','Vérifiez le nom et le contenu puis réessayez','Check the name and content and try again'),
+    db:pl('تعذر الحفظ مؤقتاً، أعد المحاولة','Sauvegarde temporairement impossible, réessayez','Temporary save error, please retry'),
     many:pl('لديك 5 إضافات قيد المراجعة','5 plugins déjà en attente','5 plugins already pending'),
     changed:pl('عدّلها صاحبها، أعد فتحها','Modifié, rouvrez-le','It changed, reopen it')};
   toast(m[j&&j.err]||T.fail);
@@ -367,7 +370,13 @@ function plgDraw(){
   });
   if(!g.children.length)el(g,'p','mut none',esc(pl('لا توجد نتائج','Aucun résultat','No results')));
 }
-function plgShow(){plgDraw();plgApi({act:'list',photo:get('uphoto')}).then(function(r){plgData=r;plgDraw();}).catch(plgErr);}
+function plgShow(ret){
+  plgDraw();
+  plgApi({act:'list',photo:get('uphoto')}).then(function(r){plgData=r;plgDraw();}).catch(function(e){
+    if(!ret)return setTimeout(function(){plgShow(1);},800);
+    if(!plgData||!plgData.list||!plgData.list.length)plgErr(e);
+  });
+}
 
 /* ---------- العرض ---------- */
 var plgPU=null;
