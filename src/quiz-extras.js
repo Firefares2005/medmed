@@ -32,7 +32,7 @@ mark{color:inherit;border-radius:3px;-webkit-box-decoration-break:clone;box-deco
 mark.y,.dot.y i{background:rgba(250,204,21,.45)}
 mark.g,.dot.g i{background:rgba(34,197,94,.35)}
 mark.p,.dot.p i{background:rgba(236,72,153,.32)}
-.marking .box p{cursor:text;-webkit-user-select:text;user-select:text}
+.marking .box p,.marking .box.why{cursor:text;-webkit-user-select:text;user-select:text}
 #pal button.fl{border-style:dashed;border-width:2px;border-color:var(--ink)}
 
 /* قسم التعليقات */
@@ -91,7 +91,7 @@ function qxRail(q){
     ['y','g','p'].forEach(function(c){
       tool('dot '+c+(QX.c===c?' sel':''),'<i></i>',tr({ar:'لون',fr:'Couleur',en:'Color'})+' '+c,function(){QX.c=c;qxRail(q);});
     });
-    tool('',ic(QI.erase),tr({ar:'مسح الهايلايت',fr:'Effacer',en:'Clear highlights'}),function(){a.hl=[];if(Z.eco)Z.chl=[];qxRepaint();});
+    tool('',ic(QI.erase),tr({ar:'مسح الهايلايت',fr:'Effacer',en:'Clear highlights'}),function(){if(a.trOn)a['hl_'+a.trOn]=[];else a.hl=[];if(Z.eco)Z.chl=[];qxRepaint();});
   }
   tool(a.flag?'on':'',ic(QI.flag),tr({ar:'علّم للمراجعة',fr:'Marquer',en:'Flag for review'}),function(){a.flag=!a.flag;hap('tap');nav();qxRail(q);});
 
@@ -122,7 +122,8 @@ function qxRail(q){
 /* الأماكن القابلة للتظليل: نص السؤال ونص الحالة */
 function qxTargets(){
   var out=[],q=$('qb').querySelector('.box:not(.case):not(.why)>p'),c=$('qb').querySelector('.case p'),a=qxState();
-  if(q&&!a.trOn)out.push({p:q,list:a.hl||(a.hl=[])});
+  var hk=a.trOn?'hl_'+a.trOn:'hl';
+  if(q)out.push({p:q,list:a[hk]||(a[hk]=[])});
   if(c)out.push({p:c,list:Z.chl||(Z.chl=[])});
   return out;
 }
@@ -166,10 +167,13 @@ function qxApply(){
   if(done){sel.removeAllRanges();hap('tap');}
 }
 function qxLater(ms){clearTimeout(QX.t);QX.t=setTimeout(qxApply,ms);}
-document.addEventListener('pointerdown',function(){QX.down=true;});
-document.addEventListener('pointercancel',function(){QX.down=false;});
-document.addEventListener('pointerup',function(e){QX.down=false;if(e.pointerType==='mouse')qxLater(10);});
-document.addEventListener('selectionchange',function(){if(QX.on&&!QX.down)qxLater(700);});
+document.addEventListener('pointerdown',function(){QX.down=true;clearTimeout(QX.t);});
+document.addEventListener('pointercancel',function(){QX.down=false;if(QX.on)qxLater(450);});
+document.addEventListener('pointerup',function(e){QX.down=false;if(QX.on)qxLater(e.pointerType==='mouse'?10:450);});
+document.addEventListener('touchend',function(){QX.down=false;if(QX.on)qxLater(450);},{passive:true});
+document.addEventListener('touchcancel',function(){QX.down=false;},{passive:true});
+window.addEventListener('blur',function(){QX.down=false;});
+document.addEventListener('selectionchange',function(){if(QX.on&&!QX.down)qxLater(650);});
 /* أثناء التظليل لا ينتقل السؤال بالسحب */
 $('quiz').addEventListener('touchend',function(e){if(QX.on&&$('qb').contains(e.target))e.stopPropagation();},true);
 
