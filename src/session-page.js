@@ -120,8 +120,9 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 .res-prof svg{width:13px;height:13px;color:var(--mut);flex:none}
 .res-prof span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .res-ft{margin-top:auto;display:flex;align-items:center;gap:6px;padding-top:4px}
-.res-open{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;border-radius:9px;font-size:12.5px;font-weight:700;text-decoration:none;min-height:34px}
-.res-open svg{width:14px;height:14px}
+.res-open,a.res-open:link,a.res-open:visited{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;border-radius:9px;font-size:12.5px;font-weight:700;text-decoration:none;min-height:34px;background:var(--ink);color:var(--bg);border:1px solid var(--ink);transition:opacity .16s}
+.res-open:hover{opacity:.88;color:var(--bg)}
+.res-open svg{width:14px;height:14px;stroke:currentColor}
 .res-adm{display:inline-flex;gap:4px}
 .res-ib{width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:9px}
 .res-ib svg{width:14px;height:14px}
