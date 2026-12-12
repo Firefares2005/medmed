@@ -33,6 +33,7 @@ async function ensureRes(env) {
         title TEXT NOT NULL,
         descr TEXT NOT NULL DEFAULT '',
         url TEXT NOT NULL,
+        cover_url TEXT NOT NULL DEFAULT '',
         file_name TEXT NOT NULL DEFAULT '',
         file_mime TEXT NOT NULL DEFAULT '',
         file_size INTEGER NOT NULL DEFAULT 0,
@@ -48,6 +49,9 @@ async function ensureRes(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_res_kind ON res_items(kind, created_at DESC)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_res_fac ON res_items(fac, year, subject)"),
   ]);
+  await env.DB.prepare("ALTER TABLE res_items ADD COLUMN cover_url TEXT NOT NULL DEFAULT ''")
+    .run()
+    .catch(() => {});
   resReady = true;
 }
 
@@ -55,6 +59,13 @@ function uniqSorted(arr) {
   return [...new Set(arr.map((x) => String(x || "").trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "ar")
   );
+}
+
+async function deleteR2IfLocal(env, url) {
+  if (url && url.startsWith("/api/ws-file/") && env.R2) {
+    const fid = url.slice(13);
+    if (fid) await env.R2.delete(fid).catch(() => {});
+  }
 }
 
 export async function handleResources(req, env, user, isOwnerId) {
@@ -73,7 +84,7 @@ export async function handleResources(req, env, user, isOwnerId) {
 
   if (act === "list") {
     const res = await env.DB.prepare(
-      "SELECT id,kind,title,descr,url,file_name,file_mime,file_size,fac,year,subject,lesson,prof,created_at,updated_at FROM res_items ORDER BY created_at DESC LIMIT 500"
+      "SELECT id,kind,title,descr,url,cover_url,file_name,file_mime,file_size,fac,year,subject,lesson,prof,created_at,updated_at FROM res_items ORDER BY created_at DESC LIMIT 500"
     ).all();
     const all = res?.results || [];
     const facets = {
@@ -96,6 +107,7 @@ export async function handleResources(req, env, user, isOwnerId) {
     if (!url) return json({ err: "url" }, 400);
 
     const descr = cut(b.descr, 600);
+    const cover_url = cleanUrl(b.cover_url);
     const file_name = cut(b.file_name, 160);
     const file_mime = cut(b.file_mime, 120);
     const file_size = Math.max(0, Math.min(500 * 1024 * 1024, Number(b.file_size) || 0));
@@ -109,10 +121,10 @@ export async function handleResources(req, env, user, isOwnerId) {
     if (act === "add") {
       const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
       await env.DB.prepare(
-        `INSERT INTO res_items (id,kind,title,descr,url,file_name,file_mime,file_size,fac,year,subject,lesson,prof,created_at,updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+        `INSERT INTO res_items (id,kind,title,descr,url,cover_url,file_name,file_mime,file_size,fac,year,subject,lesson,prof,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
       )
-        .bind(id, kind, title, descr, url, file_name, file_mime, file_size, fac, year, subject, lesson, prof, now, now)
+        .bind(id, kind, title, descr, url, cover_url, file_name, file_mime, file_size, fac, year, subject, lesson, prof, now, now)
         .run();
       return json({ ok: 1, id });
     }
@@ -121,10 +133,10 @@ export async function handleResources(req, env, user, isOwnerId) {
     if (!id) return json({ err: "bad" }, 400);
     await env.DB.prepare(
       `UPDATE res_items
-       SET kind=?,title=?,descr=?,url=?,file_name=?,file_mime=?,file_size=?,fac=?,year=?,subject=?,lesson=?,prof=?,updated_at=?
+       SET kind=?,title=?,descr=?,url=?,cover_url=?,file_name=?,file_mime=?,file_size=?,fac=?,year=?,subject=?,lesson=?,prof=?,updated_at=?
        WHERE id=?`
     )
-      .bind(kind, title, descr, url, file_name, file_mime, file_size, fac, year, subject, lesson, prof, now, id)
+      .bind(kind, title, descr, url, cover_url, file_name, file_mime, file_size, fac, year, subject, lesson, prof, now, id)
       .run();
     return json({ ok: 1, id });
   }
@@ -132,12 +144,10 @@ export async function handleResources(req, env, user, isOwnerId) {
   if (act === "del") {
     const id = cut(b.id, 40);
     if (!id) return json({ err: "bad" }, 400);
-    const row = await env.DB.prepare("SELECT url FROM res_items WHERE id=?").bind(id).first();
+    const row = await env.DB.prepare("SELECT url,cover_url FROM res_items WHERE id=?").bind(id).first();
     await env.DB.prepare("DELETE FROM res_items WHERE id=?").bind(id).run();
-    if (row?.url && row.url.startsWith("/api/ws-file/") && env.R2) {
-      const fid = row.url.slice(13);
-      if (fid) await env.R2.delete(fid).catch(() => {});
-    }
+    await deleteR2IfLocal(env, row?.url);
+    await deleteR2IfLocal(env, row?.cover_url);
     return json({ ok: 1 });
   }
 
