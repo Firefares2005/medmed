@@ -540,38 +540,48 @@ function rFmtSize(n){
 function rYearLabel(d){
   if(!d)return '';
   if(typeof d==='string')return d;
-  var i=['first','second','third','fourth','fifth','sixth'].indexOf(d.dept);
-  if(i>=0)return lang==='ar'?(d.name||String(i+1)):(lang==='fr'?'Année ':'Year ')+(i+1);
+  var i=['first','second','third','fourth','fifth','sixth'].indexOf(d.dept||d.id);
+  if(i>=0)return lang==='ar'?['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة'][i]:(lang==='fr'?'Année ':'Year ')+(i+1);
   return d.name||d.dept||'';
 }
+function rFacName(f){
+  if(!f)return '';
+  return lang==='ar'?(f.name_ar||f.name_fr||f.name_en||f.name||''):(lang==='fr'?(f.name_fr||f.name_ar||f.name_en||f.name||''):(f.name_en||f.name_fr||f.name_ar||f.name||''));
+}
 function resQbFacs(){
-  if(RES.qbFacs)return Promise.resolve(RES.qbFacs);
-  return post('/api/qb',{act:'items',step:'faculty'}).then(function(r){
-    RES.qbFacs=r.items||[];return RES.qbFacs;
+  if(RES.qbFacs&&RES.qbFacs.length)return Promise.resolve(RES.qbFacs);
+  return sb('faculties?select=id,name_ar,name_fr,name_en,years_count&order=sort_order.asc').then(function(r){
+    RES.qbFacs=(r||[]).map(function(f){return {id:f.id,name:rFacName(f),years_count:Number(f.years_count)||6,name_ar:f.name_ar,name_fr:f.name_fr,name_en:f.name_en};});
+    return RES.qbFacs;
   }).catch(function(){RES.qbFacs=[];return [];});
 }
 function resQbYears(fac){
   if(!fac||!fac.id)return Promise.resolve([]);
   var k=String(fac.id);
   if(RES.qbYears[k])return Promise.resolve(RES.qbYears[k]);
-  return post('/api/qb',{act:'items',step:'year',fac:fac}).then(function(r){
-    RES.qbYears[k]=r.items||[];return RES.qbYears[k];
-  }).catch(function(){return [];});
+  var yrs=Number(fac.years_count)||6;
+  var ar=['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة'];
+  var list=['first','second','third','fourth','fifth','sixth'].slice(0,yrs).map(function(d,i){
+    return {id:d,dept:d,name:lang==='ar'?ar[i]:(lang==='fr'?'Année ':'Year ')+(i+1)};
+  });
+  RES.qbYears[k]=list;
+  return Promise.resolve(list);
 }
 function resQbSubjs(fac,dept){
-  if(!fac||!fac.id||!dept||!dept.id)return Promise.resolve([]);
-  var k=fac.id+':'+dept.id;
+  var dKey=dept&&(dept.dept||dept.id);
+  if(!fac||!fac.id||!dKey)return Promise.resolve([]);
+  var k=fac.id+':'+dKey;
   if(RES.qbSubjs[k])return Promise.resolve(RES.qbSubjs[k]);
-  return post('/api/qb',{act:'items',step:'subject',fac:fac,dept:dept}).then(function(r){
-    RES.qbSubjs[k]=r.items||[];return RES.qbSubjs[k];
+  return sb('subjects?select=id,name&faculty_id=eq.'+encodeURIComponent(fac.id)+'&department=eq.'+encodeURIComponent(dKey)+'&order=name.asc').then(function(r){
+    RES.qbSubjs[k]=r||[];return RES.qbSubjs[k];
   }).catch(function(){return [];});
 }
 function resQbLessons(subj){
   if(!subj||!subj.id)return Promise.resolve([]);
   var k=String(subj.id);
   if(RES.qbLessons[k])return Promise.resolve(RES.qbLessons[k]);
-  return post('/api/qb',{act:'overview',subj:subj}).then(function(r){
-    RES.qbLessons[k]=r.lessons||[];return RES.qbLessons[k];
+  return sb('lessons?select=id,name&subject_id=eq.'+encodeURIComponent(subj.id)+'&order=sort_order.asc,name.asc').then(function(r){
+    RES.qbLessons[k]=r||[];return RES.qbLessons[k];
   }).catch(function(){return [];});
 }
 function resLoad(id){
