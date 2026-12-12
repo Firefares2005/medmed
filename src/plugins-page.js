@@ -107,6 +107,12 @@ export const PLG_CSS = String.raw`
 .pvon .stp{display:flex}
 .stpb{flex:1;min-height:0;position:relative;background:var(--soft)}
 .stpb iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+.plglk{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+.plglkbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px;flex:0 0 auto}
+.plglkbar .mut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+.plglkbar .btn{padding:4px 10px;font-size:12px;flex:0 0 auto;display:inline-flex;align-items:center;gap:5px}
+.plglkbar .btn svg{width:14px;height:14px}
+.plglk iframe{position:static;flex:1 1 auto;min-height:0;width:100%;height:auto;border:0;background:#fff}
 .stpb.mob iframe{left:50%;width:390px;max-width:100%;transform:translateX(-50%);border-left:1px solid var(--line);border-right:1px solid var(--line)}
 #plgStudio.drag iframe{pointer-events:none}
 #plgStudio.drag{cursor:col-resize;user-select:none}
@@ -279,13 +285,32 @@ function plgUrl(s){
   s=String(s||'').trim();
   if(!s)return '';
   if(!/^[a-z][a-z0-9+.-]*:/i.test(s))s='https://'+s;
-  try{var u=new URL(s);return u.protocol==='https:'&&u.hostname.indexOf('.')>0&&u.host!==location.host&&u.href.length<=500?u.href:'';}catch(e){return '';}
+  try{
+    var u=new URL(s);
+    if(/^l\.(facebook|instagram|messenger)\.com$/i.test(u.hostname)&&u.searchParams.get('u'))u=new URL(u.searchParams.get('u'));
+    if(/(^|\.)google\./i.test(u.hostname)&&u.pathname==='/url'&&u.searchParams.get('q'))u=new URL(u.searchParams.get('q'));
+    ['fbclid','gclid','igsh','igshid','utm_source','utm_medium','utm_campaign','utm_term','utm_content'].forEach(function(k){u.searchParams.delete(k);});
+    return u.protocol==='https:'&&u.hostname.indexOf('.')>0&&u.host!==location.host&&u.href.length<=1000?u.href:'';
+  }catch(e){return '';}
 }
 function plgLink(code){var m=String(code||'').match(/^<!--link:(\S+)-->$/);return m?plgUrl(m[1]):'';}
+function plgExtOpen(u){if(typeof TW!=='undefined'&&TW&&TW.initData)TW.openLink(u);else window.open(u,'_blank','noopener,noreferrer');}
 function plgFrame(par,code){
   var f=document.createElement('iframe'),u=plgLink(code);
-  if(u){f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups');f.allow='fullscreen';f.style.background='#fff';f.src=u;}
-  else{f.setAttribute('sandbox','allow-scripts');f.srcdoc=plgDoc(code);}
+  if(u){
+    var wrap=el(par,'div','plglk');
+    var bar=el(wrap,'div','plglkbar');
+    var info=el(bar,'span','mut','');
+    try{info.textContent=new URL(u).hostname;}catch(e){info.textContent=u;}
+    btn(bar,'',ic(I.globe)+'<span>'+esc(pl('فتح في تبويب جديد','Ouvrir dans un nouvel onglet','Open in new tab'))+'</span>',function(){plgExtOpen(u);});
+    f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+    f.setAttribute('referrerpolicy','no-referrer');
+    f.allow='fullscreen';
+    f.src=u;
+    wrap.appendChild(f);
+    return f;
+  }
+  f.setAttribute('sandbox','allow-scripts');f.srcdoc=plgDoc(code);
   par.appendChild(f);return f;
 }
 
@@ -666,18 +691,29 @@ function stuAI(body){
 function stuLink(body){
   var w=el(body,'div','stai');
   el(w,'h2','',ic(I.globe)+'<span>'+esc(pl('الصق رابط الموقع','Collez le lien','Paste the link'))+'</span>');
-  el(w,'div','mut',esc(pl('بعض المواقع تمنع عرضها داخل صفحة أخرى، فتأكد من ظهوره في المعاينة.','Certains sites bloquent l’intégration : vérifiez l’aperçu.','Some sites block embedding, so check the preview.')));
+  el(w,'div','mut',esc(pl('بعض المواقع (مثل Google Sites وClaude) تمنع عرضها داخل إطار؛ عندها سيفتح الرابط بزر «فتح في تبويب جديد».','Certains sites (Google Sites, Claude, etc.) bloquent l’intégration iframe : les utilisateurs pourront l’ouvrir via le bouton « Ouvrir dans un nouvel onglet ».','Some sites (Google Sites, Claude, etc.) block iframe embedding: users can still open them via the “Open in new tab” button.')));
   var f=el(w,'div','f'),i=el(f,'input','');
   i.type='url';i.dir='ltr';i.placeholder='https://example.com';i.value=plgD.url;
-  i.oninput=function(){plgD.url=i.value;plgSave();stuPreview();};
+  var testBox=el(w,'div','');testBox.style.cssText='margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+  function showTest(){
+    testBox.innerHTML='';
+    var u=plgUrl(i.value);
+    if(!u)return;
+    var ob=btn(testBox,'',ic(I.globe)+'<span>'+esc(pl('اختبار في تبويب جديد','Tester dans un nouvel onglet','Test in new tab'))+'</span>',function(){plgExtOpen(u);});
+    ob.style.cssText='display:inline-flex;align-items:center;gap:6px';
+  }
+  i.oninput=function(){plgD.url=i.value;plgSave();showTest();stuPreview();};
   i.onchange=function(){
     var u=plgUrl(i.value);
     if(!u)return i.value.trim()&&toast(pl('رابط غير صالح (https فقط)','Lien invalide (https)','Invalid link (https only)'));
+    if(i.value.trim()!==u){i.value=u;plgD.url=u;plgSave();stuPreview();}
+    showTest();
     if(!plgD.name.trim()){
       plgD.name=new URL(u).hostname.replace(/^www\./,'').slice(0,50);plgSave();
       $('stuNm').textContent=plgD.name;stuSideFill();
     }
   };
+  showTest();
 }
 function stuSubmit(b){
   var code=plgCode();
