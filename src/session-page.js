@@ -72,29 +72,38 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
   .opt{padding:10px 12px;font-size:14px}
 }
 
-/* ===== دروس ودرايفات: تصميم احترافي أحادي اللون (يعتمد فقط على متغيرات الموقع) ===== */
-.res-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
-.res-top h1{margin:0;font-size:22px;letter-spacing:-.2px}
-.res-add{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;font-weight:700;font-size:13px}
-.res-add svg{width:16px;height:16px}
+/* ===== دروس ودرايفات: شريط علوي مضغوط وتصميم أحادي اللون ===== */
+.res-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.res-back{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:9px;font-size:12px;font-weight:700}
+.res-top h1{margin:0;font-size:17px;letter-spacing:-.2px;margin-inline-end:auto}
+.res-add{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:9px;font-weight:700;font-size:12px}
+.res-add svg{width:14px;height:14px}
 
-/* تبويبات النوع: شريط مقسّم (segmented) */
-.res-tabs{display:flex;gap:2px;padding:3px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;width:100%;max-width:420px}
-.res-tab{flex:1;border:0;background:transparent;color:var(--mut);padding:7px 10px;border-radius:9px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:background .18s,color .18s,box-shadow .18s}
-.res-tab.on{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 1px 3px rgba(0,0,0,.06)}
-.res-tab em{font-style:normal;font-size:11px;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--line);color:var(--mut);text-align:center}
+/* تبويبات النوع: مدمجة في نفس الصف العلوي */
+.res-tabs{display:inline-flex;gap:2px;padding:2px;background:var(--soft);border:1px solid var(--line);border-radius:10px}
+.res-tab{border:0;background:transparent;color:var(--mut);padding:4px 9px;border-radius:7px;font-weight:600;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;white-space:nowrap;transition:background .16s,color .16s}
+.res-tab.on{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.res-tab em{font-style:normal;font-size:10.5px;min-width:17px;padding:0 5px;border-radius:99px;background:var(--line);color:var(--mut);text-align:center}
 .res-tab.on em{background:var(--ink);color:var(--bg)}
 
-/* البحث والفلاتر */
-.res-bar{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-.res-srch{position:relative;display:flex;align-items:center}
-.res-srch svg{position:absolute;inset-inline-start:11px;width:15px;height:15px;color:var(--mut);pointer-events:none}
-.res-srch input{width:100%;padding:9px 12px;padding-inline-start:34px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;transition:border-color .18s}
+/* البحث والفلاتر: صف واحد مضغوط */
+.res-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.res-srch{position:relative;display:flex;align-items:center;flex:1 1 170px;min-width:150px}
+.res-srch svg{position:absolute;inset-inline-start:9px;width:13px;height:13px;color:var(--mut);pointer-events:none}
+.res-srch input{width:100%;height:32px;padding:0 10px;padding-inline-start:28px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:12px;transition:border-color .16s}
 .res-srch input:focus,.res-flts select:focus{outline:0;border-color:var(--ink)}
-.res-flts{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}
-.res-flts select{width:100%;padding:8px 9px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:12.5px;text-overflow:ellipsis;transition:border-color .18s}
-.res-clr{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 11px;border-radius:99px}
+.res-flts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:3 1 380px}
+.res-flts select{flex:1 1 110px;min-width:95px;height:32px;padding:0 7px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:11.5px;text-overflow:ellipsis;transition:border-color .16s}
+.res-clr{height:32px;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:0 10px;border-radius:8px}
 .res-clr svg{width:12px;height:12px}
+@media(max-width:700px){
+  .res-top{gap:6px;margin-bottom:6px}
+  .res-top h1{font-size:15.5px}
+  .res-tabs{order:3;width:100%}
+  .res-tab{flex:1}
+  .res-flts{flex:1 1 100%}
+  .res-flts select{flex:1 1 calc(50% - 4px)}
+}
 
 /* شبكة البطاقات: مضغوطة */
 .res-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:10px}
@@ -652,17 +661,12 @@ function resFiltered(){
 }
 function drawRes(){
   var h=$('home');h.innerHTML='';
-  var c=el(h,'div','chips crumbs');
-  btn(c,'',esc(rt('back'))+' ✎',function(){go('mode');});
-  btn(c,'',esc(rt('res')),function(){});
-
   var top=el(h,'div','res-top');
+  btn(top,'res-back','‹ '+esc(rt('back')),function(){go('mode');});
   el(top,'h1','',esc(rt('res')));
-  if(RES.owner){
-    btn(top,'solid res-add',rSvg(RI.plus)+'<span>'+esc(rt('add'))+'</span>',function(){resOpenModal(null);});
-  }
 
   if(RES.err){
+    if(RES.owner)btn(top,'solid res-add',rSvg(RI.plus)+'<span>'+esc(rt('add'))+'</span>',function(){resOpenModal(null);});
     el(h,'p','',esc(RES.err));
     btn(h,'',xt('again'),function(){RES.items=null;drawRes();resLoad();});
     return;
@@ -677,11 +681,14 @@ function drawRes(){
   var nL=all.filter(function(x){return x.kind==='lesson';}).length;
   var nD=all.filter(function(x){return x.kind==='drive';}).length;
 
-  var tabs=el(h,'div','res-tabs');
+  var tabs=el(top,'div','res-tabs');
   [['all',rt('all'),all.length],['lesson',rt('lesson'),nL],['drive',rt('drive'),nD]].forEach(function(t){
     var tb=btn(tabs,'res-tab'+(RES.kind===t[0]?' on':''),esc(t[1])+'<em>'+t[2]+'</em>',function(){RES.kind=t[0];drawRes();});
     tb.type='button';
   });
+  if(RES.owner){
+    btn(top,'solid res-add',rSvg(RI.plus)+'<span>'+esc(rt('add'))+'</span>',function(){resOpenModal(null);});
+  }
 
   var bar=el(h,'div','res-bar');
   var sw=el(bar,'div','res-srch');
