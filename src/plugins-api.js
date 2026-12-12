@@ -256,6 +256,9 @@ export async function handlePlugins(req, env, { user, owner, sub, ownerId, ai })
     const bare = code.replace(/<template data-img="[\w-]+">[^<]*<\/template>/g, "");
     if (!name || !bare.trim()) return json({ err: "bad" }, 400);
     if (bare.length > MAX_CODE || code.length > MAX_TOTAL) return json({ err: "toobig" }, 413);
+    if (/(postgres(ql)?:\/\/|mysql:\/\/|mongodb(\+srv)?:\/\/|sb_secret_|sk-proj-|sk-live-|gsk_[A-Za-z0-9]{12,})/i.test(bare)) {
+      return json({ err: "secret" }, 400);
+    }
 
     const edit = own;
     const live = edit && row.status === "approved";
