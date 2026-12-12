@@ -38,19 +38,42 @@ async function cachedPhoto(env, uid, fallback) {
 
 const LANG_NAME = { ar: "Arabic", fr: "French", en: "English" };
 
+async function gtxTranslate(text, tl) {
+  if (!text) return "";
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error("gtx " + r.status);
+  const d = await r.json();
+  return (Array.isArray(d?.[0]) ? d[0] : []).map((x) => x?.[0] || "").join("");
+}
+
+async function fallbackTranslate(payload, tl) {
+  const [text, ex, sol, ...opts] = await Promise.all([
+    gtxTranslate(payload.text, tl),
+    gtxTranslate(payload.ex, tl),
+    gtxTranslate(payload.sol, tl),
+    ...payload.opts.map((o) => gtxTranslate(o, tl)),
+  ]);
+  return {
+    text: cut(text || payload.text, 4500),
+    opts: payload.opts.map((o, i) => cut(opts[i] || o, 800)),
+    ex: payload.ex ? cut(ex || payload.ex, 4500) : "",
+    sol: payload.sol ? cut(sol || payload.sol, 4500) : "",
+  };
+}
+
+function extractJson(raw) {
+  const s = String(raw || "").trim().replace(/^```[\w-]*\s*|\s*```$/g, "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("no json");
+  return JSON.parse(s.slice(a, b + 1));
+}
+
 export async function handleQuizExtra(b, env, { user, owner, ai }) {
   if (b.act === "translate") {
     const qid = String(b.qid || "");
-    const lang = LANG_NAME[b.lang] ? b.lang : "ar";
+    const rawLang = LANG_NAME[b.lang] ? b.lang : "ar";
     if (!okQid(qid)) return json({ err: "bad" }, 400);
-
-    const cacheKey = `qtr:${lang}:${qid}`;
-    const cached = await env.CASES.get(cacheKey).catch(() => "");
-    if (cached) {
-      try {
-        return json({ tr: JSON.parse(cached) });
-      } catch {}
-    }
 
     const payload = {
       text: cut(b.text, 4000),
@@ -60,27 +83,44 @@ export async function handleQuizExtra(b, env, { user, owner, ai }) {
     };
     if (!payload.text) return json({ err: "bad" }, 400);
 
+    // إذا كانت الواجهة بالفرنسية والنص أصلاً فرنسي (بدون عربية)، نترجم إلى العربية
+    const hasAr = /[\u0600-\u06FF]/.test(payload.text);
+    const lang = rawLang === "fr" && !hasAr ? "ar" : rawLang;
+
+    const cacheKey = `qtr:${lang}:${qid}`;
+    const cached = await env.CASES.get(cacheKey).catch(() => "");
+    if (cached) {
+      try {
+        return json({ tr: JSON.parse(cached) });
+      } catch {}
+    }
+
     const target = LANG_NAME[lang];
     const arNote = lang === "ar"
       ? " Translate clearly into Arabic and keep key French/English medical terms in parentheses where helpful (e.g. التهاب الرئة (pneumonie))."
       : "";
     const system = `You are a medical translator. Translate the given JSON fields ("text", "opts" array, "ex", "sol") into ${target}.${arNote} Keep the exact same number of items in "opts". Leave empty strings empty. Reply with valid JSON only matching the input keys.`;
 
+    let tr = null;
     try {
       const raw = await ai(system, JSON.stringify(payload));
-      const clean = String(raw || "").trim().replace(/^```json\s*|\s*```$/g, "");
-      const parsed = JSON.parse(clean);
-      const tr = {
+      const parsed = extractJson(raw);
+      tr = {
         text: cut(parsed.text || payload.text, 4500),
         opts: payload.opts.map((o, i) => cut((Array.isArray(parsed.opts) && parsed.opts[i]) || o, 800)),
         ex: payload.ex ? cut(parsed.ex || payload.ex, 4500) : "",
         sol: payload.sol ? cut(parsed.sol || payload.sol, 4500) : "",
       };
-      await env.CASES.put(cacheKey, JSON.stringify(tr), { expirationTtl: 60 * 60 * 24 * 30 }).catch(() => {});
-      return json({ tr });
     } catch {
-      return json({ err: "fail" }, 502);
+      try {
+        tr = await fallbackTranslate(payload, lang);
+      } catch (e2) {
+        return json({ err: "fail", detail: String(e2?.message || e2) }, 502);
+      }
     }
+
+    await env.CASES.put(cacheKey, JSON.stringify(tr), { expirationTtl: 60 * 60 * 24 * 30 }).catch(() => {});
+    return json({ tr });
   }
 
   const db = env.DB;
