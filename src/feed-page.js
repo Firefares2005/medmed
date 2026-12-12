@@ -25,6 +25,15 @@ export const FEED_CSS = String.raw`
 .fd-zc{flex:1;position:relative;overflow:hidden;display:grid;place-items:center;cursor:grab}
 .fd-zc:active{cursor:grabbing}
 .fd-zc img{max-width:95vw;max-height:85vh;transform-origin:center center;will-change:transform;pointer-events:none}
+.mm-tree,.mm-sub{list-style:none;margin:0;padding:0}
+.mm-tree{margin-top:8px}
+.mm-sub{padding-inline-start:20px;margin-inline-start:10px;border-inline-start:2px solid var(--line)}
+.mm-li{position:relative;margin:6px 0}
+.mm-sub>.mm-li::before{content:"";position:absolute;top:14px;inset-inline-start:-20px;width:16px;height:2px;background:var(--line)}
+.mm-node{display:flex;align-items:baseline;gap:8px;padding:6px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line)}
+.mm-tree>.mm-li>.mm-node{background:var(--ink);color:var(--bg);font-weight:700;font-size:15px}
+.mm-num{font-size:11.5px;font-weight:700;opacity:.7;flex:none;font-variant-numeric:tabular-nums}
+.mm-txt{flex:1;min-width:0;line-height:1.5}
 .fd-card .ws-bar-top{opacity:.15}
 .fd-card.col .ws-bar-top{opacity:1}
 .fd-card b{font-size:15.5px;display:block;line-height:1.35}
@@ -252,7 +261,8 @@ function fdOpen(id){
     $('fdPrint').innerHTML=ic(WI.print)+'<span>'+esc(wt('طباعة','Imprimer','Print'))+'</span>';
     $('fdPrint').onclick=function(){
       var w=window.open('','_blank');if(!w)return;
-      w.document.write('<!doctype html><html dir="'+(lang==='ar'?'rtl':'ltr')+'"><head><meta charset="utf-8"><title>'+esc(n.title)+'</title><style>body{font-family:Inter,sans-serif;max-width:800px;margin:30px auto;padding:0 16px;line-height:1.7}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 10px}.ws-callout{padding:10px;border:1px solid #ddd;border-radius:8px;margin:10px 0}</style></head><body><h1>'+esc(n.title)+'</h1>'+(n.content||'')+'</body></html>');
+      var treeCss='.mm-tree,.mm-sub{list-style:none;margin:0;padding:0}.mm-sub{padding-inline-start:20px;margin-inline-start:10px;border-inline-start:2px solid #cbd5e1}.mm-li{position:relative;margin:6px 0}.mm-sub>.mm-li::before{content:"";position:absolute;top:14px;inset-inline-start:-20px;width:16px;height:2px;background:#cbd5e1}.mm-node{display:flex;align-items:baseline;gap:8px;padding:6px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0}.mm-tree>.mm-li>.mm-node{background:#111;color:#fff;font-weight:700}.mm-num{font-size:11.5px;font-weight:700;opacity:.75}.wm{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:0;opacity:.06;font-size:96px;font-weight:800;letter-spacing:8px;transform:rotate(-28deg);color:#000}.brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:16px;font-size:12px;color:#555}.brand b{color:#111;font-size:14px}.cov{max-width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:14px}';
+      w.document.write('<!doctype html><html dir="'+(lang==='ar'?'rtl':'ltr')+'"><head><meta charset="utf-8"><title>'+esc(n.title)+' — sinusale</title><style>body{font-family:Inter,"IBM Plex Sans Arabic",sans-serif;max-width:820px;margin:24px auto;padding:0 18px;line-height:1.7;color:#111;position:relative}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 10px}.ws-callout{padding:10px;border:1px solid #ddd;border-radius:8px;margin:10px 0}'+treeCss+'</style></head><body><div class="wm">sinusale</div><div class="brand"><b>sinusale</b><span>'+esc(n.author||'')+' · '+esc(path||'')+'</span></div>'+(n.cover?'<img class="cov" src="'+esc(n.cover)+'">':'')+'<h1>'+esc(n.title)+'</h1>'+(n.content||'')+'</body></html>');
       w.document.close();w.print();
     };
     if(Number(n.uid)>0){

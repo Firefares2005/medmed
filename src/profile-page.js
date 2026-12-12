@@ -54,6 +54,14 @@ header b{flex:1;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:
 .zt button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.22)}
 .zc{flex:1;overflow:hidden;display:grid;place-items:center;cursor:grab}
 .zc img{max-width:95vw;max-height:85vh;pointer-events:none}
+.mm-tree,.mm-sub{list-style:none;margin:0;padding:0}
+.mm-sub{padding-inline-start:20px;margin-inline-start:10px;border-inline-start:2px solid var(--line)}
+.mm-li{position:relative;margin:6px 0}
+.mm-sub>.mm-li::before{content:"";position:absolute;top:14px;inset-inline-start:-20px;width:16px;height:2px;background:var(--line)}
+.mm-node{display:flex;align-items:baseline;gap:8px;padding:6px 10px;border-radius:8px;background:var(--soft);border:1px solid var(--line)}
+.mm-tree>.mm-li>.mm-node{background:var(--ink);color:var(--bg);font-weight:700}
+.mm-num{font-size:11.5px;font-weight:700;opacity:.7;flex:none}
+.mm-txt{flex:1;min-width:0;line-height:1.5}
 .pct{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .pic{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;font-size:20px;flex:none}
 .pcd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;margin-top:4px}

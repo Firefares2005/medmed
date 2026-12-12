@@ -1087,12 +1087,33 @@ function openPublish(){
         fetch('/api/ws-upload',{method:'POST',headers:{authorization:'Bearer '+tok},body:fd})
         .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j.file;});})
         .then(function(file){
-          var summary='<ul>'+m.nodes.slice(0,40).map(function(n){return '<li>'+esc(n.t||'')+'</li>';}).join('')+'</ul>';
+          var ch={},indeg={};
+          m.nodes.forEach(function(n){ch[n.id]=[];indeg[n.id]=0;});
+          (m.edges||[]).forEach(function(e){if(ch[e.a]&&indeg[e.b]!==undefined){ch[e.a].push(e.b);indeg[e.b]++;}});
+          var byId={};m.nodes.forEach(function(n){byId[n.id]=n;});
+          var roots=m.nodes.filter(function(n){return !indeg[n.id];});
+          if(!roots.length&&m.nodes.length)roots=[m.nodes[0]];
+          var seen={};
+          function buildTree(ids,pref){
+            var out='';
+            ids.forEach(function(id,idx){
+              if(seen[id]||!byId[id])return;
+              seen[id]=1;
+              var num=pref?(pref+'.'+(idx+1)):String(idx+1);
+              var kids=(ch[id]||[]).filter(function(k){return !seen[k];});
+              out+='<li class="mm-li"><div class="mm-node"><span class="mm-num">'+num+'</span><span class="mm-txt" dir="auto">'+esc(byId[id].t||'')+'</span></div>'+(kids.length?'<ol class="mm-sub">'+buildTree(kids,num)+'</ol>':'')+'</li>';
+            });
+            return out;
+          }
+          var html='<ol class="mm-tree">'+buildTree(roots.map(function(r){return r.id;}),'');
+          var rest=m.nodes.filter(function(n){return !seen[n.id];}).map(function(n){return n.id;});
+          if(rest.length)html+=buildTree(rest,'+');
+          html+='</ol>';
           return fetch('/api/ws',{
             method:'POST',
             headers:{'content-type':'application/json',authorization:'Bearer '+tok},
             body:JSON.stringify({
-              act:'save',title:title,content:summary,kind:'mindmap',cover:file.url,files:[file],
+              act:'save',title:title,content:html,kind:'mindmap',cover:file.url,files:[file],
               is_public:1,faculty_id:fid,faculty_name:fname,dept:dept,subject_id:sid,subject_name:sname,lesson_id:lid,lesson_name:lname,photo:photo
             })
           }).then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
