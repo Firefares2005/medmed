@@ -26,6 +26,7 @@ async function ensureWs(db) {
         color TEXT DEFAULT '',
         cover TEXT DEFAULT '',
         kind TEXT DEFAULT 'note',
+        folder_id INTEGER DEFAULT 0,
         is_public INTEGER DEFAULT 0,
         author TEXT DEFAULT '',
         photo TEXT DEFAULT '',
@@ -45,10 +46,20 @@ async function ensureWs(db) {
         created INTEGER NOT NULL
       )`
     ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS ws_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uid INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT DEFAULT '📁',
+        created INTEGER NOT NULL
+      )`
+    ),
   ]);
   for (const col of [
     "cover TEXT DEFAULT ''",
     "kind TEXT DEFAULT 'note'",
+    "folder_id INTEGER DEFAULT 0",
     "is_public INTEGER DEFAULT 0",
     "author TEXT DEFAULT ''",
     "photo TEXT DEFAULT ''",
@@ -61,6 +72,7 @@ async function ensureWs(db) {
   await db.batch([
     db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_uid ON ws_notes(uid, updated DESC)"),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_pub ON ws_notes(is_public, updated DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_wsf_uid ON ws_folders(uid, created DESC)"),
   ]);
   wsReady = true;
 }
@@ -159,17 +171,50 @@ export async function handleWorkspace(req, env, user) {
   }
 
   if (b.act === "list") {
-    const r = await db
-      .prepare(
+    const [r, fr] = await Promise.all([
+      db.prepare(
         `SELECT id, title, substr(content, 1, 700) AS preview,
                 faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name,
-                color, cover, kind, is_public, files, updated, created
+                color, cover, kind, folder_id, is_public, files, updated, created
          FROM ws_notes WHERE uid = ? ORDER BY updated DESC LIMIT 200`
-      )
-      .bind(user.id)
-      .all();
-    const notes = (r.results || []).map((n) => ({ ...n, files: parseFiles(n.files) }));
-    return json({ notes });
+      ).bind(user.id).all(),
+      db.prepare("SELECT id, name, icon, created FROM ws_folders WHERE uid = ? ORDER BY created ASC LIMIT 100")
+        .bind(user.id).all(),
+    ]);
+    const notes = (r.results || []).map((n) => ({ ...n, folder_id: Number(n.folder_id) || 0, files: parseFiles(n.files) }));
+    return json({ notes, folders: fr.results || [] });
+  }
+
+  if (b.act === "folder_save") {
+    const name = cut(b.name, 80);
+    if (!name) return json({ err: "bad" }, 400);
+    const icon = cut(b.icon || "📁", 8) || "📁";
+    const id = Number(b.id) || 0;
+    if (id > 0) {
+      await db.prepare("UPDATE ws_folders SET name = ?, icon = ? WHERE id = ? AND uid = ?").bind(name, icon, id, user.id).run();
+      const folder = await db.prepare("SELECT id, name, icon, created FROM ws_folders WHERE id = ? AND uid = ?").bind(id, user.id).first();
+      return json({ folder });
+    }
+    const res = await db.prepare("INSERT INTO ws_folders (uid, name, icon, created) VALUES (?, ?, ?, ?)").bind(user.id, name, icon, Date.now()).run();
+    const folder = await db.prepare("SELECT id, name, icon, created FROM ws_folders WHERE id = ?").bind(Number(res.meta?.last_row_id || 0)).first();
+    return json({ folder });
+  }
+
+  if (b.act === "folder_delete") {
+    const id = Number(b.id);
+    if (!Number.isInteger(id) || id <= 0) return json({ err: "bad" }, 400);
+    await db.batch([
+      db.prepare("UPDATE ws_notes SET folder_id = 0 WHERE folder_id = ? AND uid = ?").bind(id, user.id),
+      db.prepare("DELETE FROM ws_folders WHERE id = ? AND uid = ?").bind(id, user.id),
+    ]);
+    return json({ ok: 1 });
+  }
+
+  if (b.act === "move") {
+    const id = Number(b.id), fid = Number(b.folder_id) || 0;
+    if (!Number.isInteger(id) || id <= 0) return json({ err: "bad" }, 400);
+    await db.prepare("UPDATE ws_notes SET folder_id = ? WHERE id = ? AND uid = ?").bind(fid, id, user.id).run();
+    return json({ ok: 1 });
   }
 
   if (b.act === "get") {
@@ -195,6 +240,7 @@ export async function handleWorkspace(req, env, user) {
     const color = /^#[0-9a-f]{6}$/i.test(String(b.color || "")) ? String(b.color) : "";
     const cover = /^\/api\/ws-file\/f[a-f0-9]{20}$/.test(String(b.cover || "")) ? String(b.cover) : "";
     const kind = ["media", "mindmap"].includes(b.kind) ? b.kind : "note";
+    const folderId = Number(b.folder_id) || 0;
     const isPublic = b.is_public ? 1 : 0;
     const files = (Array.isArray(b.files) ? b.files : [])
       .slice(0, 20)
@@ -214,12 +260,12 @@ export async function handleWorkspace(req, env, user) {
           `UPDATE ws_notes
            SET title = ?, content = ?, faculty_id = ?, faculty_name = ?, dept = ?,
                subject_id = ?, subject_name = ?, lesson_id = ?, lesson_name = ?, color = ?,
-               cover = ?, kind = ?, is_public = ?, author = ?,
+               cover = ?, kind = ?, folder_id = ?, is_public = ?, author = ?,
                photo = CASE WHEN ? != '' THEN ? ELSE photo END,
                files = ?, updated = ?
            WHERE id = ? AND uid = ?`
         )
-        .bind(title, content, fid, fname, dept, sid, sname, lid, lname, color, cover, kind, isPublic, author, photo, photo, filesJson, now, id, user.id)
+        .bind(title, content, fid, fname, dept, sid, sname, lid, lname, color, cover, kind, folderId, isPublic, author, photo, photo, filesJson, now, id, user.id)
         .run();
       const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ?").bind(id).first();
       note.files = parseFiles(note.files);
@@ -229,10 +275,10 @@ export async function handleWorkspace(req, env, user) {
     const res = await db
       .prepare(
         `INSERT INTO ws_notes
-         (uid, title, content, faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name, color, cover, kind, is_public, author, photo, files, updated, created)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (uid, title, content, faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name, color, cover, kind, folder_id, is_public, author, photo, files, updated, created)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .bind(user.id, title, content, fid, fname, dept, sid, sname, lid, lname, color, cover, kind, isPublic, author, photo, filesJson, now, now)
+      .bind(user.id, title, content, fid, fname, dept, sid, sname, lid, lname, color, cover, kind, folderId, isPublic, author, photo, filesJson, now, now)
       .run();
     const newId = Number(res.meta?.last_row_id || 0);
     const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ?").bind(newId).first();

@@ -11,6 +11,11 @@ export const WS_CSS = String.raw`
 #wsNew{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;font-weight:600;border-radius:10px}
 .wsf{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
 .wsf button{font-size:12px;padding:4px 12px;font-weight:600}
+.ws-fstrip{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0 4px;padding:8px 10px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+.ws-fstrip button{font-size:12.5px;padding:5px 12px;font-weight:600;border-radius:8px;display:inline-flex;align-items:center;gap:5px}
+.ws-fstrip .ws-fdel-btn{padding:4px 8px;color:var(--mut);border-color:transparent;background:transparent}
+.ws-fstrip .ws-fdel-btn:hover{color:var(--no)}
+.ws-fsel{padding:4px 9px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--ink);font:inherit;font-size:12px;font-weight:600;max-width:170px}
 .ws-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:14px}
 .ws-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:142px;padding:16px;border-radius:14px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rise .4s var(--ease) backwards}
 .ws-card:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(0,0,0,.3)}
@@ -119,6 +124,7 @@ export const WS_HTML = String.raw`
 <div id="wsHome"><div class="wrap">
   <div class="wsh"><span class="hi" id="wsHi"></span><div><h1 id="wsH">Workspace</h1><div class="mut sub" id="wsSub"></div></div></div>
   <div class="wst"><div class="sbox" id="wsSb"></div><button id="wsNew" class="solid"></button><button id="wsNewMedia"></button></div>
+  <div class="ws-fstrip" id="wsFolders"></div>
   <div class="wsf" id="wsFilters"></div>
   <div class="ws-grid" id="wsGrid"></div>
 </div></div>
@@ -135,6 +141,7 @@ export const WS_HTML = String.raw`
   <div class="ws-scroll"><div class="ws-sheet">
     <div class="ws-meta-bar">
       <button class="ws-pill" id="wsLinkToggle"></button>
+      <select class="ws-fsel" id="wsFolder"></select>
       <button class="ws-pub" id="wsPubBtn"></button>
       <button class="ws-pill" id="wsCovBtn"></button>
       <input id="wsCovIn" type="file" accept="image/*" hidden>
@@ -172,7 +179,7 @@ export const WS_HTML = String.raw`
 
 export const WS_JS = String.raw`
 /* ===== مساحة العمل (Workspace) ===== */
-var WS={list:[],cur:null,dirty:false,timer:0,filter:'all',q:'',facs:null,subjs:{},less:{}};
+var WS={list:[],folders:[],cur:null,dirty:false,timer:0,filter:'all',folder:'all',q:'',facs:null,subjs:{},less:{}};
 var WS_COLORS=['','#2563eb','#16a34a','#d97706','#dc2626','#9333ea'];
 var WS_TEXT_COLS=['inherit','#dc2626','#2563eb','#16a34a','#9333ea','#ea580c','#737373'];
 var WS_BG_COLS=['transparent','rgba(250,204,21,.45)','rgba(34,197,94,.28)','rgba(59,130,246,.24)','rgba(236,72,153,.24)','rgba(168,85,247,.22)'];
@@ -243,7 +250,7 @@ function wsLang(){
 
 function wsShow(){
   $('wsHome').hidden=false;$('wsEd').hidden=true;
-  wsApi({act:'list'}).then(function(r){WS.list=r.notes||[];wsDrawList();}).catch(function(){toast(T.fail);});
+  wsApi({act:'list'}).then(function(r){WS.list=r.notes||[];WS.folders=r.folders||[];wsDrawList();}).catch(function(){toast(T.fail);});
 }
 
 function wsStrip(html){
@@ -251,7 +258,42 @@ function wsStrip(html){
   return (d.textContent||d.innerText||'').replace(/\s+/g,' ').trim();
 }
 
+function wsDrawFolders(){
+  var box=$('wsFolders');if(!box)return;
+  box.innerHTML='';
+  var counts={0:0};
+  WS.list.forEach(function(n){var f=Number(n.folder_id)||0;counts[f]=(counts[f]||0)+1;});
+  btn(box,WS.folder==='all'?'on':'',esc(wt('كل المجلدات','Tous les dossiers','All folders'))+' ('+WS.list.length+')',function(){WS.folder='all';wsDrawList();});
+  btn(box,WS.folder===0?'on':'',esc(wt('بدون مجلد','Sans dossier','Unfiled'))+' ('+(counts[0]||0)+')',function(){WS.folder=0;wsDrawList();});
+  WS.folders.forEach(function(f){
+    var on=WS.folder===f.id;
+    btn(box,on?'on':'',esc(f.icon||'📁')+' '+esc(f.name)+' ('+(counts[f.id]||0)+')',function(){WS.folder=f.id;wsDrawList();});
+    if(on){
+      var ed=btn(box,'ws-fdel-btn','✎',function(){
+        var nm=prompt(wt('اسم المجلد أو الدفتر:','Nom du dossier :', 'Folder name:'),f.name);
+        if(!nm||!nm.trim())return;
+        wsApi({act:'folder_save',id:f.id,name:nm.trim(),icon:f.icon||'📁'}).then(function(){wsShow();toast('✅');}).catch(function(){toast(T.fail);});
+      });
+      ed.title=wt('تعديل الاسم','Renommer','Rename');
+      var dl=btn(box,'ws-fdel-btn','🗑',function(){
+        if(!confirm(wt('حذف المجلد «'+f.name+'»؟ (ستبقى الدروس محفوظة بدون مجلد)','Supprimer ce dossier ?','Delete this folder?')))return;
+        wsApi({act:'folder_delete',id:f.id}).then(function(){WS.folder='all';wsShow();toast('🗑️');}).catch(function(){toast(T.fail);});
+      });
+      dl.title=wt('حذف المجلد','Supprimer','Delete');
+    }
+  });
+  btn(box,'','+ '+esc(wt('مجلد / دفتر جديد','Nouveau dossier','New folder')),function(){
+    var nm=prompt(wt('اسم المجلد أو الدفتر الجديد (خاص بك فقط):','Nom du nouveau dossier (privé) :','New private folder name:'));
+    if(!nm||!nm.trim())return;
+    wsApi({act:'folder_save',name:nm.trim(),icon:'📁'}).then(function(r){
+      if(r.folder){WS.folders.push(r.folder);WS.folder=r.folder.id;}
+      wsDrawList();toast('✅');
+    }).catch(function(){toast(T.fail);});
+  });
+}
+
 function wsDrawList(){
+  wsDrawFolders();
   var g=$('wsGrid'),fb=$('wsFilters');if(!g||!fb)return;
   fb.innerHTML='';g.innerHTML='';
   var subjs={};
@@ -262,9 +304,11 @@ function wsDrawList(){
     btn(fb,WS.filter===t[0]?'on':'',esc(t[1]),function(){WS.filter=t[0];wsDrawList();});
   });
 
-  var q=norm(WS.q);
+  var q=norm(WS.q),fmap={};
+  WS.folders.forEach(function(f){fmap[f.id]=f;});
   var rows=WS.list.filter(function(n){
-    var k=n.kind||'note';
+    var k=n.kind||'note',fid=Number(n.folder_id)||0;
+    if(WS.folder!=='all'&&fid!==WS.folder)return false;
     if(WS.filter==='note'&&k!=='note')return false;
     if(WS.filter==='media'&&k!=='media')return false;
     if(WS.filter==='linked'&&!n.lesson_id&&!n.subject_id)return false;
@@ -284,8 +328,10 @@ function wsDrawList(){
   rows.forEach(function(n,i){
     var path=[n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
     var badge=path?esc(path):wt('حر','Libre','Free');
+    var fol=fmap[Number(n.folder_id)||0];
+    var folTxt=fol?(esc(fol.icon||'📁')+' '+esc(fol.name)+' · '):'';
     var vis=n.is_public?'🌍 ':'🔒 ';
-    var kBadge=(n.kind==='media'?'📎 ':'📝 ');
+    var kBadge=(n.kind==='media'?'📎 ':n.kind==='mindmap'?'🧠 ':'📝 ');
     var fs=Array.isArray(n.files)?n.files:[];
     var cov=n.cover?'<img class="ws-card-cov" src="'+esc(n.cover)+'" alt="">':'';
     var dt=new Date(Number(n.updated)||Date.now()).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
@@ -293,7 +339,7 @@ function wsDrawList(){
       '<span class="ws-bar-top"'+(n.color?' style="background:'+esc(n.color)+'"':'')+'></span>'+
       cov+
       '<div><b dir="auto">'+vis+kBadge+esc(n.title)+'</b><div class="ws-prev" dir="auto">'+esc(wsStrip(n.preview)||(fs.length?fs.map(function(f){return f.name;}).join(', '):'—'))+'</div></div>'+
-      '<div class="ws-foot"><span class="ws-tag" dir="auto">'+badge+(fs.length?' · 📎'+fs.length:'')+'</span><span>'+esc(dt)+'</span></div>',
+      '<div class="ws-foot"><span class="ws-tag" dir="auto">'+folTxt+badge+(fs.length?' · 📎'+fs.length:'')+'</span><span>'+esc(dt)+'</span></div>',
       function(){hap('tap');wsOpen(n.id);});
     c.style.setProperty('--i',Math.min(i,12));
   });
@@ -314,7 +360,8 @@ function wsOpen(id,kind){
   $('wsHome').hidden=true;$('wsEd').hidden=false;$('wsLinkPanel').hidden=true;
   WS.dirty=false;$('wsStat').textContent='';
   if(!id){
-    WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:'',cover:'',kind:kind||'note',is_public:0,files:[]};
+    var defFol=typeof WS.folder==='number'?WS.folder:0;
+    WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:'',cover:'',kind:kind||'note',folder_id:defFol,is_public:0,files:[]};
     wsBindNote();
     $('wsTitle').focus();
     return;
@@ -341,6 +388,7 @@ function wsBindNote(){
     :wt('ابدأ كتابة درسك هنا…','Commencez à écrire votre cours ici…','Start writing your lesson here…');
   wsDrawColors();
   wsDrawCover();
+  wsDrawFolderSel();
   wsDrawPub();
   wsDrawMode();
   wsDrawFiles();
@@ -373,6 +421,17 @@ $('wsCovIn').onchange=function(){
   }).catch(function(e){$('wsCovBtn').disabled=false;toast((e&&e.msg)||T.fail);});
 };
 $('wsDrop').onclick=function(){$('wsFileIn').click();};
+
+function wsDrawFolderSel(){
+  var s=$('wsFolder');if(!s)return;
+  s.innerHTML='<option value="0">'+esc(wt('بدون مجلد','Sans dossier','No folder'))+'</option>';
+  WS.folders.forEach(function(f){
+    var o=document.createElement('option');o.value=String(f.id);o.textContent=(f.icon||'📁')+' '+f.name;
+    s.appendChild(o);
+  });
+  s.value=String(Number(WS.cur.folder_id)||0);
+}
+$('wsFolder').onchange=function(){WS.cur.folder_id=Number($('wsFolder').value)||0;wsMarkDirty();};
 
 function wsDrawPub(){
   var b=$('wsPubBtn'),pub=!!WS.cur.is_public;
@@ -682,7 +741,7 @@ function wsSaveNow(quiet){
     faculty_id:n.faculty_id==='_pick'?'':n.faculty_id,faculty_name:n.faculty_name||'',
     dept:n.dept||'',subject_id:n.subject_id||'',subject_name:n.subject_name||'',
     lesson_id:n.lesson_id||'',lesson_name:n.lesson_name||'',color:n.color||'',
-    cover:n.cover||'',kind:n.kind||'note',is_public:n.is_public?1:0,files:n.files||[],photo:get('uphoto')
+    cover:n.cover||'',kind:n.kind||'note',folder_id:Number(n.folder_id)||0,is_public:n.is_public?1:0,files:n.files||[],photo:get('uphoto')
   }).then(function(r){
     WS.cur=r.note;WS.dirty=false;
     $('wsStat').textContent=wt('تم الحفظ ✓','Enregistré ✓','Saved ✓');
