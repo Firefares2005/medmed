@@ -36,11 +36,12 @@ export const FEED_CSS = String.raw`
 .fd-ruser{display:flex;align-items:center;gap:10px;cursor:pointer}
 .fd-ruser .fd-av{width:36px;height:36px;min-width:36px;font-size:14px}
 .fd-rtitle{font-size:24px;margin:0 0 14px;line-height:1.3}
-.fd-files{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
-.fd-fitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft)}
+.fd-files{margin:0 0 18px;padding-bottom:16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.fd-fitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft);display:flex;flex-direction:column;gap:8px}
 .fd-fitem img{max-width:100%;max-height:380px;border-radius:8px;display:block}
 .fd-fitem audio,.fd-fitem video{width:100%;max-height:360px;border-radius:8px;display:block}
-.fd-fdoc{display:flex;align-items:center;justify-content:space-between;gap:10px;text-decoration:none;color:var(--ink);font-weight:600;font-size:13px}
+.fd-fdoc{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:13px}
+.fd-dl{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:8px;background:var(--ink);color:var(--bg);text-decoration:none;font-size:12.5px;font-weight:600;flex:none}
 @media(max-width:700px){
   .fd-fbar select{max-width:none;flex:1 1 135px}
   .fd-sheet{padding:16px 14px}
@@ -207,11 +208,12 @@ function fdDrawGrid(){
 
 function fdFileBlock(f){
   var m=String(f.mime||''),url=esc(f.url),nm=esc(f.name||'file');
-  if(m.indexOf('image/')===0)return '<div class="fd-fitem"><img src="'+url+'" alt="'+nm+'"><div class="mut" style="font-size:12px;margin-top:6px">'+nm+'</div></div>';
-  if(m.indexOf('audio/')===0)return '<div class="fd-fitem"><div style="font-weight:600;font-size:13px;margin-bottom:6px">🎵 '+nm+'</div><audio controls src="'+url+'"></audio></div>';
-  if(m.indexOf('video/')===0)return '<div class="fd-fitem"><video controls src="'+url+'"></video><div class="mut" style="font-size:12px;margin-top:6px">'+nm+'</div></div>';
   var kb=f.size?Math.max(1,Math.round(f.size/1024))+' KB':'';
-  return '<div class="fd-fitem"><a class="fd-fdoc" href="'+url+'" target="_blank" rel="noopener" download="'+nm+'"><span>📄 '+nm+'</span><span class="mut">'+esc(kb)+' ⬇</span></a></div>';
+  var dl='<a class="fd-dl" href="'+url+'" target="_blank" rel="noopener" download="'+nm+'">⬇ '+esc(wt('تحميل','Télécharger','Download'))+(kb?' ('+esc(kb)+')':'')+'</a>';
+  if(m.indexOf('image/')===0)return '<div class="fd-fitem"><img src="'+url+'" alt="'+nm+'"><div class="fd-fdoc"><span>🖼️ '+nm+'</span>'+dl+'</div></div>';
+  if(m.indexOf('audio/')===0)return '<div class="fd-fitem"><div class="fd-fdoc"><span>🎵 '+nm+'</span>'+dl+'</div><audio controls src="'+url+'"></audio></div>';
+  if(m.indexOf('video/')===0)return '<div class="fd-fitem"><video controls src="'+url+'"></video><div class="fd-fdoc"><span>🎬 '+nm+'</span>'+dl+'</div></div>';
+  return '<div class="fd-fitem"><div class="fd-fdoc"><span>📄 '+nm+'</span>'+dl+'</div></div>';
 }
 
 function fdOpen(id){
@@ -227,8 +229,8 @@ function fdOpen(id){
       '<div class="fd-rhead"><div class="fd-ruser" id="fdUser">'+fdAv(n.author,n.photo)+'<div><b dir="auto">'+esc(n.author||'?')+'</b><div class="mut" style="font-size:12px">'+esc(dt)+'</div></div></div><span class="ws-tag" dir="auto">'+esc(path||wt('حر','Libre','Free'))+'</span></div>'+
       cov+
       '<h1 class="fd-rtitle" dir="auto">'+esc(n.title)+'</h1>'+
+      (fs?'<div class="fd-files"><b>'+esc(wt('الملفات والمرفقات','Fichiers et pièces jointes','Files & attachments'))+'</b>'+fs+'</div>':'')+
       '<div class="ws-page" dir="auto">'+(n.content||'')+'</div>'+
-      (fs?'<div class="fd-files"><b>'+esc(wt('المرفقات','Pièces jointes','Attachments'))+'</b>'+fs+'</div>':'')+
       '</div></div>';
     $('fdBack').innerHTML=ic('M19 12H5M12 19l-7-7 7-7')+'<span>'+esc(wt('رجوع','Retour','Back'))+'</span>';
     $('fdBack').onclick=function(){v.hidden=true;$('fdList').hidden=false;};

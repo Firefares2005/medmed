@@ -95,9 +95,10 @@ export const WS_CSS = String.raw`
 .ws-drop b{display:block;font-size:14px;margin-top:6px}
 .ws-drop span{display:block;font-size:12px;color:var(--mut);margin-top:2px}
 #wsNewMedia{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;font-weight:600;border-radius:10px}
-.ws-files{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.ws-files{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
 .ws-files-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;color:var(--mut)}
-.ws-files-hd button{font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px}
+.ws-files-hd button{font-size:12.5px;padding:6px 14px;display:inline-flex;align-items:center;gap:6px;border-radius:8px}
+.ws-dl{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:8px;background:var(--ink);color:var(--bg)!important;font-size:12px;font-weight:600;text-decoration:none;flex:none}
 .ws-fitem{position:relative;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--soft);display:flex;flex-direction:column;gap:6px}
 .ws-fitem img{max-width:100%;max-height:260px;border-radius:8px;object-fit:contain;align-self:flex-start}
 .ws-fitem audio,.ws-fitem video{width:100%;max-height:260px;border-radius:8px}
@@ -154,16 +155,16 @@ export const WS_HTML = String.raw`
       </div>
     </div>
     <input id="wsTitle" type="text" maxlength="200" dir="auto">
-    <div class="ws-page" id="wsPage" contenteditable="true" dir="auto"></div>
     <div class="ws-files" id="wsFilesWrap">
       <div class="ws-drop" id="wsDrop" hidden></div>
       <div class="ws-files-hd" id="wsFilesHd">
         <span id="wsFilesTitle"></span>
-        <button id="wsAddFile"></button>
+        <button id="wsAddFile" class="solid"></button>
         <input id="wsFileIn" type="file" multiple hidden>
       </div>
       <div id="wsFileList" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
+    <div class="ws-page" id="wsPage" contenteditable="true" dir="auto"></div>
   </div></div>
   <div class="ws-foot-bar"><span id="wsCounts"></span><span id="wsLinkLabel"></span></div>
 </div>
@@ -390,8 +391,8 @@ function wsDrawFiles(){
     if(m.indexOf('image/')===0)item.insertAdjacentHTML('beforeend','<img src="'+url+'" alt="'+nm+'">');
     else if(m.indexOf('audio/')===0)item.insertAdjacentHTML('beforeend','<audio controls src="'+url+'"></audio>');
     else if(m.indexOf('video/')===0)item.insertAdjacentHTML('beforeend','<video controls src="'+url+'"></video>');
-    var row=el(item,'div','ws-frow','<a href="'+url+'" target="_blank" rel="noopener" download="'+nm+'">📎 '+nm+'</a>');
-    var del=btn(row,'ws-fdel',ic(I.x),function(){
+    var row=el(item,'div','ws-frow','<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">📎 '+nm+'</span><div style="display:flex;align-items:center;gap:6px;flex:none"><a class="ws-dl" href="'+url+'" target="_blank" rel="noopener" download="'+nm+'">⬇ '+esc(wt('تحميل','Télécharger','Download'))+'</a></div>');
+    var del=btn(row.lastChild,'ws-fdel',ic(I.x),function(){
       WS.cur.files.splice(idx,1);wsDrawFiles();wsMarkDirty();
     });
     del.title=wt('إزالة','Supprimer','Remove');
