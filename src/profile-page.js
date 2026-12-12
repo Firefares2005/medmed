@@ -249,6 +249,22 @@ if(!uid){
       app.appendChild(bb);
     }
 
+    var sec=document.createElement('div');sec.className='sec';sec.textContent=pl('الإضافات','Plugins','Plugins');
+    app.appendChild(sec);
+    var grid=document.createElement('div');grid.className='grid';app.appendChild(grid);
+    if(!r.list.length){
+      var em=document.createElement('p');em.className='mut';em.textContent=pl('لا توجد إضافات منشورة','Aucun plugin publié','No published plugins');
+      app.appendChild(em);
+    }else{
+      r.list.forEach(function(p){
+        var c=document.createElement('button');c.className='card';
+        var ico=/^[\x20-\x7E]+$/.test(p.icon||'')?'🧩':(p.icon||'🧩');
+        c.innerHTML='<div><div class="pct"><span class="pic">'+esc(ico)+'</span>'+(p.tag?'<span class="pcg" dir="auto">'+esc(p.tag)+'</span>':'')+'</div><b dir="auto">'+esc(p.name)+'</b><div class="mut pcd" dir="auto">'+esc(p.descr||'')+'</div></div>';
+        c.onclick=function(){openPlugin(p);};
+        grid.appendChild(c);
+      });
+    }
+
     var secP=document.createElement('div');secP.className='sec';secP.textContent=pl('المنشورات والدروس والخرائط','Publications, cours et cartes','Published lessons, files & mind maps');
     app.appendChild(secP);
     var pgrid=document.createElement('div');pgrid.className='grid';app.appendChild(pgrid);
@@ -264,22 +280,6 @@ if(!uid){
         c.innerHTML=cov+'<div><b dir="auto">'+kIco+esc(p.title)+'</b><div class="mut pcd" dir="auto">'+esc(path||pl('حر','Libre','Free'))+'</div></div>'+(p.files&&p.files.length?'<span class="pcg">📎 '+p.files.length+'</span>':'');
         c.onclick=function(){openPost(p);};
         pgrid.appendChild(c);
-      });
-    }
-
-    var sec=document.createElement('div');sec.className='sec';sec.textContent=pl('الإضافات','Plugins','Plugins');
-    app.appendChild(sec);
-    var grid=document.createElement('div');grid.className='grid';app.appendChild(grid);
-    if(!r.list.length){
-      var em=document.createElement('p');em.className='mut';em.textContent=pl('لا توجد إضافات منشورة','Aucun plugin publié','No published plugins');
-      app.appendChild(em);
-    }else{
-      r.list.forEach(function(p){
-        var c=document.createElement('button');c.className='card';
-        var ico=/^[\x20-\x7E]+$/.test(p.icon||'')?'🧩':(p.icon||'🧩');
-        c.innerHTML='<div><div class="pct"><span class="pic">'+esc(ico)+'</span>'+(p.tag?'<span class="pcg" dir="auto">'+esc(p.tag)+'</span>':'')+'</div><b dir="auto">'+esc(p.name)+'</b><div class="mut pcd" dir="auto">'+esc(p.descr||'')+'</div></div>';
-        c.onclick=function(){openPlugin(p);};
-        grid.appendChild(c);
       });
     }
   }).catch(function(){
