@@ -70,8 +70,10 @@ function subPay(){
   set('pay_prev',String(SX.info.until||0));
   post('/api/pay',{act:'go'}).then(function(j){
     SX.busy=false;
-    if(TW&&TW.initData){TW.openLink(j.url);SX.msg=subT('أكمل الدفع ثم ارجع إلى هنا','Terminez le paiement puis revenez ici','Finish paying, then come back here');subDraw();subWait(0,100);}
-    else location.href=j.url;
+    if(TW&&TW.initData)TW.openLink(j.url);
+    else{var a=document.createElement('a');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();}
+    SX.msg=subT('أكمل الدفع ثم ارجع إلى هنا','Terminez le paiement puis revenez ici','Finish paying, then come back here');
+    subDraw();subWait(0,100);
   }).catch(function(){SX.busy=false;SX.msg=subT('تعذر فتح بوابة الدفع، حاول بعد قليل','Paiement indisponible, réessayez','Could not open payment, try again');subDraw();});
 }
 /* ينتظر تأكيد الخادم: التفعيل يتم فقط من إشعار DzWallet */
