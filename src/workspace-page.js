@@ -1,64 +1,72 @@
-/* workspace-page.js : تبويبة Workspace — محرر دروس منظم مع ربط بقاعدة الدروس أو بدون فلترة */
+/* workspace-page.js : تبويبة Workspace — محرر دروس منظم بتصميم نظيف وشريط أدوات مدمج */
 export const WS_CSS = String.raw`
 #p-ws{overflow:hidden}
 #wsHome,#wsEd{height:100%;overflow:auto;-webkit-overflow-scrolling:touch}
 #wsHome button,#wsEd button{border-radius:8px}
 .wsh{display:flex;align-items:center;gap:14px;margin:2px 0 6px}
-.wsh .hi{width:48px;height:48px;border-radius:10px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;flex:none}
+.wsh .hi{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;flex:none}
 .wsh .hi svg{width:22px;height:22px}
 .wst{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 8px}
-.wst .sbox input{border-radius:8px}
-#wsNew{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;font-weight:600}
+.wst .sbox input{border-radius:10px}
+#wsNew{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;font-weight:600;border-radius:10px}
 .wsf{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
 .wsf button{font-size:12px;padding:4px 12px;font-weight:600}
 .ws-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:14px}
-.ws-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:142px;padding:16px;border-radius:12px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rise .4s var(--ease) backwards}
-.ws-card:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 10px 24px -16px rgba(0,0,0,.3)}
-.ws-bar-top{position:absolute;top:0;left:0;right:0;height:3px;background:var(--ink);opacity:.15}
+.ws-card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:142px;padding:16px;border-radius:14px;text-align:start;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rise .4s var(--ease) backwards}
+.ws-card:hover{border-color:var(--mut);transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(0,0,0,.3)}
+.ws-bar-top{position:absolute;top:0;left:0;right:0;height:3px;background:var(--ink);opacity:.12}
 .ws-card.col .ws-bar-top{opacity:1}
 .ws-card b{font-size:15.5px;display:block;line-height:1.35}
 .ws-prev{font-size:12.5px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;line-height:1.5}
 .ws-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mut)}
 .ws-tag{display:inline-flex;align-items:center;gap:4px;max-width:72%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:6px;background:var(--soft);color:var(--ink);font-size:11px;font-weight:600}
 
-/* ===== المحرر ===== */
+/* ===== المحرر المدمج ===== */
 #wsEd{display:flex;flex-direction:column;overflow:hidden}
-.ws-top{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--side);flex:none;flex-wrap:wrap}
+.ws-top{display:flex;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--side);flex:none}
 .ws-top .sp{flex:1}
-.ws-top button{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;font-size:12.5px;font-weight:600}
-.ws-stat{font-size:12px;color:var(--mut)}
-.ws-meta{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);flex:none}
-.ws-meta-in{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.ws-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#wsTitle{flex:1;min-width:200px;border:0;background:transparent;font-size:21px;font-weight:700;padding:4px 0;outline:0;color:var(--ink)}
-.ws-cols{display:flex;gap:5px;align-items:center}
-.ws-cdot{width:18px;height:18px;padding:0!important;border-radius:50%!important;border:2px solid var(--line)!important;background:var(--soft)}
-.ws-cdot.on{box-shadow:0 0 0 2px var(--ink);border-color:var(--bg)!important}
-.ws-link-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
-.ws-mode{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--soft)}
+.ws-top button{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 10px;font-size:12.5px;font-weight:600;border-radius:8px}
+.ws-top button svg{width:15px;height:15px}
+.ws-top .icb{width:32px;padding:0;justify-content:center}
+.ws-stat{font-size:11.5px;color:var(--mut);white-space:nowrap}
+
+/* شريط الأدوات: سطر واحد أنيق */
+.ws-tb-wrap{position:relative;flex:none;border-bottom:1px solid var(--line);background:var(--bg)}
+.ws-tb{display:flex;align-items:center;gap:2px;padding:5px 10px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ws-tb::-webkit-scrollbar{display:none}
+.ws-tb button{flex:none;width:32px;height:30px;padding:0;border:1px solid transparent;background:transparent;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:var(--mut);transition:background-color .15s,color .15s}
+.ws-tb button:hover{background:var(--soft);color:var(--ink)}
+.ws-tb button.on{background:var(--ink);color:var(--bg)}
+.ws-tb svg{width:16px;height:16px;stroke-width:1.9}
+.ws-tb .sep{flex:none;width:1px;height:16px;background:var(--line);margin:0 4px}
+.ws-pop{position:absolute;top:100%;z-index:20;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 14px 34px -12px rgba(0,0,0,.35);display:flex;gap:5px;flex-wrap:wrap;max-width:260px;animation:up .15s var(--ease) backwards}
+.ws-pop.col{flex-direction:column;min-width:165px}
+.ws-pop .ws-mi{width:100%;justify-content:flex-start;padding:6px 10px;height:auto;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink);border:0;background:transparent;border-radius:8px;display:flex;align-items:center}
+.ws-pop .ws-mi:hover{background:var(--soft)}
+.ws-sw{width:24px!important;height:24px!important;padding:0!important;border-radius:50%!important;border:1px solid var(--line)!important}
+
+/* مساحة الورقة (العنوان + الربط + النص كلها تتحرك مع التمرير) */
+.ws-scroll{flex:1;min-height:0;overflow:auto;padding:16px 14px 48px;background:var(--side)}
+.ws-sheet{max-width:840px;margin:0 auto;min-height:calc(100% - 8px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 26px 36px;box-shadow:0 4px 20px -14px rgba(0,0,0,.15)}
+.ws-meta-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ws-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--soft);border:1px solid var(--line);color:var(--ink)}
+.ws-pill svg{width:13px;height:13px;color:var(--mut)}
+.ws-cols{display:inline-flex;gap:5px;align-items:center;margin-inline-start:auto}
+.ws-cdot{width:14px;height:14px;padding:0!important;border-radius:50%!important;border:1.5px solid var(--line)!important;background:var(--soft)}
+.ws-cdot.on{box-shadow:0 0 0 2px var(--ink);border-color:var(--card)!important}
+.ws-link-panel{padding:12px;margin-bottom:12px;border-radius:12px;background:var(--soft);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px;animation:up .18s var(--ease) backwards}
+.ws-mode{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--card)}
 .ws-mode button{border:0;background:transparent;padding:4px 10px;font-size:12px;font-weight:600;border-radius:6px}
 .ws-mode button.on{background:var(--ink);color:var(--bg)}
-.ws-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%}
-.ws-filters select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px;max-width:220px}
-#wsTheoryBtn{font-size:12px;padding:5px 10px}
-
-/* شريط الأدوات */
-.ws-tb{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--side);flex:none;position:relative}
-.ws-tb button{position:relative;min-width:30px;height:30px;padding:0 7px;border:1px solid transparent;background:transparent;border-radius:6px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;color:var(--ink)}
-.ws-tb button:hover{background:var(--soft);border-color:var(--line)}
-.ws-tb button.on{background:var(--ink);color:var(--bg)}
-.ws-tb svg{width:15px;height:15px}
-.ws-tb .sep{width:1px;height:18px;background:var(--line);margin:0 4px}
-.ws-pop{position:absolute;top:100%;z-index:15;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 12px 30px -10px rgba(0,0,0,.3);display:flex;gap:6px;flex-wrap:wrap;max-width:240px}
-.ws-sw{width:24px!important;height:24px!important;min-width:24px!important;padding:0!important;border-radius:50%!important;border:1px solid var(--line)!important}
-
-/* مساحة الكتابة */
-.ws-scroll{flex:1;min-height:0;overflow:auto;padding:18px 16px 60px;background:var(--bg)}
-.ws-page{max-width:860px;margin:0 auto;min-height:420px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 28px;outline:0;font-size:15px;line-height:1.75;word-break:break-word}
+.ws-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ws-filters select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:12.5px;max-width:210px}
+#wsTheoryBtn{font-size:12px;padding:5px 10px;display:inline-flex;align-items:center;gap:5px}
+#wsTitle{width:100%;border:0;background:transparent;font-size:24px;font-weight:700;padding:4px 0 10px;border-bottom:1px solid var(--line);margin-bottom:14px;outline:0;color:var(--ink)}
+.ws-page{min-height:360px;outline:0;font-size:15px;line-height:1.78;word-break:break-word}
 .ws-page:empty::before{content:attr(data-ph);color:var(--mut);pointer-events:none}
-.ws-page h1{font-size:24px;margin:16px 0 8px}
-.ws-page h2{font-size:19px;margin:14px 0 6px}
-.ws-page h3{font-size:16px;margin:12px 0 4px}
+.ws-page h1{font-size:22px;margin:16px 0 8px}
+.ws-page h2{font-size:18px;margin:14px 0 6px}
+.ws-page h3{font-size:15.5px;margin:12px 0 4px}
 .ws-page p{margin:6px 0}
 .ws-page ul,.ws-page ol{padding-inline-start:24px;margin:6px 0}
 .ws-page blockquote{margin:10px 0;padding:8px 14px;border-inline-start:3px solid var(--ink);background:var(--soft);border-radius:0 8px 8px 0}
@@ -74,12 +82,12 @@ export const WS_CSS = String.raw`
 .ws-todo{display:flex;align-items:flex-start;gap:8px;margin:4px 0}
 .ws-todo input{margin-top:5px;width:16px;height:16px;cursor:pointer;flex:none}
 .ws-todo.done span{text-decoration:line-through;color:var(--mut)}
-.ws-foot-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 16px;border-top:1px solid var(--line);background:var(--side);font-size:11.5px;color:var(--mut);flex:none}
+.ws-foot-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 14px;border-top:1px solid var(--line);background:var(--side);font-size:11px;color:var(--mut);flex:none}
 @media(max-width:700px){
-  .ws-page{padding:16px 14px;border-radius:12px}
-  .ws-meta{padding:10px 12px}
-  .ws-tb{padding:5px 8px}
-  .ws-filters select{max-width:none;flex:1 1 140px}
+  .ws-scroll{padding:8px 8px 36px}
+  .ws-sheet{padding:14px 14px 28px;border-radius:12px}
+  #wsTitle{font-size:20px}
+  .ws-filters select{max-width:none;flex:1 1 135px}
 }
 `;
 
@@ -95,16 +103,17 @@ export const WS_HTML = String.raw`
     <button id="wsBack"></button>
     <span class="ws-stat" id="wsStat"></span>
     <span class="sp"></span>
-    <button id="wsPrint"></button>
-    <button id="wsDel"></button>
+    <button id="wsPrint" class="icb"></button>
+    <button id="wsDel" class="icb"></button>
     <button id="wsSave" class="solid"></button>
   </div>
-  <div class="ws-meta"><div class="ws-meta-in">
-    <div class="ws-title-row">
-      <input id="wsTitle" type="text" maxlength="200" dir="auto">
+  <div class="ws-tb-wrap"><div class="ws-tb" id="wsTb"></div></div>
+  <div class="ws-scroll"><div class="ws-sheet">
+    <div class="ws-meta-bar">
+      <button class="ws-pill" id="wsLinkToggle"></button>
       <div class="ws-cols" id="wsCols"></div>
     </div>
-    <div class="ws-link-bar">
+    <div class="ws-link-panel" id="wsLinkPanel" hidden>
       <div class="ws-mode" id="wsMode"></div>
       <div class="ws-filters" id="wsLinkBox" hidden>
         <select id="wsFac"></select>
@@ -114,9 +123,9 @@ export const WS_HTML = String.raw`
         <button id="wsTheoryBtn" hidden></button>
       </div>
     </div>
+    <input id="wsTitle" type="text" maxlength="200" dir="auto">
+    <div class="ws-page" id="wsPage" contenteditable="true" dir="auto"></div>
   </div></div>
-  <div class="ws-tb" id="wsTb"></div>
-  <div class="ws-scroll"><div class="ws-page" id="wsPage" contenteditable="true" dir="auto"></div></div>
   <div class="ws-foot-bar"><span id="wsCounts"></span><span id="wsLinkLabel"></span></div>
 </div>
 `;
@@ -127,6 +136,31 @@ var WS={list:[],cur:null,dirty:false,timer:0,filter:'all',q:'',facs:null,subjs:{
 var WS_COLORS=['','#2563eb','#16a34a','#d97706','#dc2626','#9333ea'];
 var WS_TEXT_COLS=['inherit','#dc2626','#2563eb','#16a34a','#9333ea','#ea580c','#737373'];
 var WS_BG_COLS=['transparent','rgba(250,204,21,.45)','rgba(34,197,94,.28)','rgba(59,130,246,.24)','rgba(236,72,153,.24)','rgba(168,85,247,.22)'];
+var WI={
+  undo:'M3 7v6h6M3 13A9 9 0 1 0 6 6.3L3 9',
+  redo:'M21 7v6h-6M21 13a9 9 0 1 1-3-6.7L21 9',
+  heading:'M4 12h8M4 6v12M12 6v12M17 12l3-2v8',
+  bold:'M6 4h8a4 4 0 0 1 0 8H6zM6 12h9a4 4 0 0 1 0 8H6z',
+  italic:'M19 4h-9M14 20H5M15 4L9 20',
+  under:'M6 3v7a6 6 0 0 0 12 0V3M4 21h16',
+  strike:'M16 4H9a3 3 0 0 0-2.83 4M14 12a4 4 0 0 1 0 8H6M4 12h16',
+  code:'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  color:'M4 20h16M7 16l5-12 5 12M9 12h6',
+  hilite:'M9 11l-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4',
+  ul:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  ol:'M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1',
+  check:'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  blocks:'M12 5v14M5 12h14',
+  table:'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
+  link:'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+  rtl:'M17 4v16M21 8l-4-4-4 4M13 6H7a4 4 0 0 0 0 8h6',
+  ltr:'M7 4v16M3 8l4-4 4 4M11 6h6a4 4 0 0 1 0 8h-6',
+  clear:'M4 7V4h16v3M9 20h6M12 4v16M3 21L21 3',
+  tag:'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01',
+  save:'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8',
+  print:'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  trash:'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6'
+};
 
 function wt(a,f,e){return tr({ar:a,fr:f,en:e});}
 function wsApi(b){return post('/api/ws',b);}
@@ -136,13 +170,12 @@ function wsLang(){
   $('wsSub').textContent=wt('اكتب دروسك ونظّمها بالألوان والأدوات واربطها بالمواد أو احفظها مستقلة','Rédigez et organisez vos cours liés aux modules ou libres','Write and organize structured lessons, linked or standalone');
   $('wsNew').innerHTML=ic(I.plus)+'<span>'+wt('درس جديد','Nouveau cours','New lesson')+'</span>';
   $('wsBack').innerHTML=ic('M19 12H5M12 19l-7-7 7-7')+'<span>'+wt('رجوع','Retour','Back')+'</span>';
-  $('wsSave').textContent=wt('حفظ','Enregistrer','Save');
-  $('wsPrint').innerHTML=ic('M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z')+'<span>'+wt('طباعة','Imprimer','Print')+'</span>';
-  $('wsDel').innerHTML=ic('M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6');
-  $('wsDel').title=wt('حذف','Supprimer','Delete');
+  $('wsSave').innerHTML=ic(WI.save)+'<span>'+wt('حفظ','Enregistrer','Save')+'</span>';
+  $('wsPrint').innerHTML=ic(WI.print);$('wsPrint').title=wt('طباعة','Imprimer','Print');
+  $('wsDel').innerHTML=ic(WI.trash);$('wsDel').title=wt('حذف','Supprimer','Delete');
   $('wsTitle').placeholder=wt('عنوان الدرس…','Titre du cours…','Lesson title…');
-  $('wsPage').dataset.ph=wt('ابدأ كتابة درسك هنا… استخدم شريط الأدوات للتنسيق والألوان والجداول…','Commencez à écrire votre cours ici…','Start writing your lesson here…');
-  $('wsTheoryBtn').textContent=wt('استيراد ملخص الدرس','Importer le résumé','Import lesson summary');
+  $('wsPage').dataset.ph=wt('ابدأ كتابة درسك هنا…','Commencez à écrire votre cours ici…','Start writing your lesson here…');
+  $('wsTheoryBtn').innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>'+wt('استيراد ملخص الدرس','Importer le résumé','Import lesson summary')+'</span>';
   var b=document.querySelector('[data-p=ws]');
   if(b){b.innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>Workspace</span>';b.title='Workspace';b.setAttribute('aria-label','Workspace');}
   wsDrawList();
@@ -216,9 +249,10 @@ $('wsBack').onclick=function(){
   $('wsEd').hidden=true;$('wsHome').hidden=false;
   wsShow();
 };
+$('wsLinkToggle').onclick=function(){$('wsLinkPanel').hidden=!$('wsLinkPanel').hidden;};
 
 function wsOpen(id){
-  $('wsHome').hidden=true;$('wsEd').hidden=false;
+  $('wsHome').hidden=true;$('wsEd').hidden=false;$('wsLinkPanel').hidden=true;
   WS.dirty=false;$('wsStat').textContent='';
   if(!id){
     WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:''};
@@ -275,6 +309,8 @@ function wsDrawMode(){
 
 function wsUpdateLinkLabel(){
   var n=WS.cur,p=[n.faculty_name,n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
+  var lbl=p||wt('بدون ربط (اضغط للربط بدرس)','Sans lien (cliquer pour lier)','Standalone (click to link)');
+  $('wsLinkToggle').innerHTML=ic(WI.tag)+'<span dir="auto">'+esc(lbl)+'</span>';
   $('wsLinkLabel').textContent=p||wt('درس مستقل','Cours indépendant','Standalone lesson');
 }
 
@@ -390,11 +426,11 @@ $('wsTheoryBtn').onclick=function(){
   }).catch(function(){$('wsTheoryBtn').disabled=false;toast(T.fail);});
 };
 
-/* ===== شريط أدوات المحرر الغني ===== */
+/* ===== شريط أدوات المحرر (أيقونات SVG في سطر واحد) ===== */
 (function(){
-  var tb=$('wsTb'),pop=null;
+  var wrap=document.querySelector('.ws-tb-wrap'),tb=$('wsTb'),pop=null;
   function closePop(){if(pop){pop.remove();pop=null;}}
-  document.addEventListener('click',function(e){if(pop&&!tb.contains(e.target))closePop();});
+  document.addEventListener('click',function(e){if(pop&&!wrap.contains(e.target))closePop();});
   function exec(cmd,val){$('wsPage').focus();document.execCommand(cmd,false,val===undefined?null:val);wsMarkDirty();}
   function insertHtml(html){
     $('wsPage').focus();
@@ -402,73 +438,70 @@ $('wsTheoryBtn').onclick=function(){
     else $('wsPage').insertAdjacentHTML('beforeend',html);
     wsSyncCheckboxes();wsMarkDirty();
   }
-  function add(label,title,fn){var b=btn(tb,'',label,function(e){e.stopPropagation();closePop();fn(b);});b.title=title;return b;}
+  function add(iconPath,title,fn){var b=btn(tb,'',ic(iconPath),function(e){e.stopPropagation();closePop();fn(b);});b.title=title;b.setAttribute('aria-label',title);return b;}
+  function openPop(b,col){
+    pop=el(wrap,'div','ws-pop'+(col?' col':''));
+    var x=b.offsetLeft-tb.scrollLeft;
+    pop.style.left=Math.max(8,Math.min(x,wrap.clientWidth-190))+'px';
+    return pop;
+  }
   function sep(){el(tb,'span','sep');}
 
-  add('↶',wt('تراجع','Annuler','Undo'),function(){exec('undo');});
-  add('↷',wt('إعادة','Rétablir','Redo'),function(){exec('redo');});
+  add(WI.undo,wt('تراجع','Annuler','Undo'),function(){exec('undo');});
+  add(WI.redo,wt('إعادة','Rétablir','Redo'),function(){exec('redo');});
   sep();
-  add('H1',wt('عنوان رئيسي','Titre 1','Heading 1'),function(){exec('formatBlock','<h1>');});
-  add('H2',wt('عنوان فرعي','Titre 2','Heading 2'),function(){exec('formatBlock','<h2>');});
-  add('H3',wt('عنوان صغير','Titre 3','Heading 3'),function(){exec('formatBlock','<h3>');});
-  add('¶',wt('فقرة عادية','Paragraphe','Paragraph'),function(){exec('formatBlock','<p>');});
-  sep();
-  add('<b>B</b>',wt('عريض','Gras','Bold'),function(){exec('bold');});
-  add('<i>I</i>',wt('مائل','Italique','Italic'),function(){exec('italic');});
-  add('<u>U</u>',wt('تحته خط','Souligné','Underline'),function(){exec('underline');});
-  add('<s>S</s>',wt('يتوسطه خط','Barré','Strikethrough'),function(){exec('strikeThrough');});
-  add('&lt;/&gt;',wt('كود','Code','Code'),function(){
-    var s=getSelection().toString();
-    if(s)insertHtml('<code>'+esc(s)+'</code>&nbsp;');
+  add(WI.heading,wt('العناوين','Titres','Headings'),function(b){
+    var p=openPop(b,true);
+    [['<h1>',wt('عنوان رئيسي H1','Titre 1','Heading 1')],['<h2>',wt('عنوان فرعي H2','Titre 2','Heading 2')],['<h3>',wt('عنوان صغير H3','Titre 3','Heading 3')],['<p>',wt('فقرة عادية','Paragraphe','Paragraph')]].forEach(function(it){
+      btn(p,'ws-mi',esc(it[1]),function(e){e.stopPropagation();closePop();exec('formatBlock',it[0]);});
+    });
   });
+  add(WI.bold,wt('عريض','Gras','Bold'),function(){exec('bold');});
+  add(WI.italic,wt('مائل','Italique','Italic'),function(){exec('italic');});
+  add(WI.under,wt('تحته خط','Souligné','Underline'),function(){exec('underline');});
+  add(WI.strike,wt('يتوسطه خط','Barré','Strikethrough'),function(){exec('strikeThrough');});
+  add(WI.code,wt('كود','Code','Code'),function(){var s=getSelection().toString();if(s)insertHtml('<code>'+esc(s)+'</code>&nbsp;');});
   sep();
-
-  add('<span style="border-bottom:3px solid #dc2626">A</span>',wt('لون النص','Couleur du texte','Text color'),function(b){
-    pop=el(tb,'div','ws-pop');pop.style.left=Math.max(8,b.offsetLeft-40)+'px';
+  add(WI.color,wt('لون النص','Couleur du texte','Text color'),function(b){
+    var p=openPop(b,false);
     WS_TEXT_COLS.forEach(function(c){
-      var s=btn(pop,'ws-sw','',function(e){e.stopPropagation();closePop();exec('foreColor',c==='#000'?'#111':c==='inherit'?getComputedStyle(document.body).color:c);});
+      var s=btn(p,'ws-sw','',function(e){e.stopPropagation();closePop();exec('foreColor',c==='inherit'?getComputedStyle(document.body).color:c);});
       s.style.background=c==='inherit'?'var(--ink)':c;
     });
   });
-  add('<span style="background:rgba(250,204,21,.55);padding:0 4px;border-radius:3px">ab</span>',wt('لون التمييز','Surlignage','Highlight'),function(b){
-    pop=el(tb,'div','ws-pop');pop.style.left=Math.max(8,b.offsetLeft-40)+'px';
+  add(WI.hilite,wt('لون التمييز','Surlignage','Highlight'),function(b){
+    var p=openPop(b,false);
     WS_BG_COLS.forEach(function(c){
-      var s=btn(pop,'ws-sw','',function(e){e.stopPropagation();closePop();exec('hiliteColor',c);});
+      var s=btn(p,'ws-sw','',function(e){e.stopPropagation();closePop();exec('hiliteColor',c);});
       s.style.background=c==='transparent'?'var(--bg)':c;
     });
   });
   sep();
-
-  add('•',wt('قائمة نقطية','Liste à puces','Bullet list'),function(){exec('insertUnorderedList');});
-  add('1.',wt('قائمة مرقمة','Liste numérotée','Numbered list'),function(){exec('insertOrderedList');});
-  add('☑',wt('قائمة مهام','Tâche','Checklist'),function(){
+  add(WI.ul,wt('قائمة نقطية','Liste à puces','Bullet list'),function(){exec('insertUnorderedList');});
+  add(WI.ol,wt('قائمة مرقمة','Liste numérotée','Numbered list'),function(){exec('insertOrderedList');});
+  add(WI.check,wt('قائمة مهام','Tâche','Checklist'),function(){
     insertHtml('<div class="ws-todo"><input type="checkbox"><span dir="auto">'+wt('عنصر مهمة…','Tâche…','Task item…')+'</span></div>');
   });
   sep();
-
-  add('💡',wt('ملاحظة طبية','Note','Callout note'),function(){
-    insertHtml('<div class="ws-callout info"><span>💡</span><div dir="auto">'+wt('ملاحظة مهمة…','Note importante…','Important note…')+'</div></div><p><br></p>');
+  add(WI.blocks,wt('إدراج صندوق / اقتباس','Blocs','Insert block'),function(b){
+    var p=openPop(b,true);
+    btn(p,'ws-mi','💡 '+esc(wt('ملاحظة طبية','Note','Callout note')),function(e){e.stopPropagation();closePop();insertHtml('<div class="ws-callout info"><span>💡</span><div dir="auto">'+wt('ملاحظة مهمة…','Note importante…','Important note…')+'</div></div><p><br></p>');});
+    btn(p,'ws-mi','⚠️ '+esc(wt('تحذير سريري','Attention','Warning')),function(e){e.stopPropagation();closePop();insertHtml('<div class="ws-callout warn"><span>⚠️</span><div dir="auto">'+wt('تنبيه سريري…','Attention…','Clinical warning…')+'</div></div><p><br></p>');});
+    btn(p,'ws-mi','✅ '+esc(wt('خلاصة ذهبية','Point clé','Clinical pearl')),function(e){e.stopPropagation();closePop();insertHtml('<div class="ws-callout ok"><span>✅</span><div dir="auto">'+wt('نقطة ذهبية…','Point clé…','Key pearl…')+'</div></div><p><br></p>');});
+    btn(p,'ws-mi','❝ '+esc(wt('اقتباس','Citation','Quote')),function(e){e.stopPropagation();closePop();exec('formatBlock','<blockquote>');});
+    btn(p,'ws-mi','— '+esc(wt('خط فاصل','Séparateur','Divider')),function(e){e.stopPropagation();closePop();insertHtml('<hr><p><br></p>');});
   });
-  add('⚠️',wt('تحذير','Attention','Warning'),function(){
-    insertHtml('<div class="ws-callout warn"><span>⚠️</span><div dir="auto">'+wt('تنبيه سريري…','Attention…','Clinical warning…')+'</div></div><p><br></p>');
-  });
-  add('✅',wt('خلاصة','Résumé','Clinical pearl'),function(){
-    insertHtml('<div class="ws-callout ok"><span>✅</span><div dir="auto">'+wt('نقطة ذهبية…','Point clé…','Key pearl…')+'</div></div><p><br></p>');
-  });
-  add('❝',wt('اقتباس','Citation','Quote'),function(){exec('formatBlock','<blockquote>');});
-  add('—',wt('فاصل','Séparateur','Divider'),function(){insertHtml('<hr><p><br></p>');});
-  add('⊞',wt('إدراج جدول','Tableau','Insert table'),function(){
+  add(WI.table,wt('إدراج جدول','Tableau','Insert table'),function(){
     insertHtml('<table><thead><tr><th>'+wt('العنصر','Élément','Item')+'</th><th>'+wt('التفاصيل','Détails','Details')+'</th><th>'+wt('ملاحظة','Note','Note')+'</th></tr></thead><tbody><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
   });
-  add('🔗',wt('رابط','Lien','Link'),function(){
+  add(WI.link,wt('رابط','Lien','Link'),function(){
     var u=prompt('URL (https://...):','https://');
     if(u&&/^https?:\/\//i.test(u))exec('createLink',u);
   });
   sep();
-
-  add('RTL',wt('يمين لليسار','Droite à gauche','RTL'),function(){$('wsPage').dir='rtl';exec('justifyRight');});
-  add('LTR',wt('يسار لليمين','Gauche à droite','LTR'),function(){$('wsPage').dir='ltr';exec('justifyLeft');});
-  add('Tx',wt('مسح التنسيق','Effacer le format','Clear formatting'),function(){exec('removeFormat');});
+  add(WI.rtl,wt('يمين لليسار','Droite à gauche','RTL'),function(){$('wsPage').dir='rtl';exec('justifyRight');});
+  add(WI.ltr,wt('يسار لليمين','Gauche à droite','LTR'),function(){$('wsPage').dir='ltr';exec('justifyLeft');});
+  add(WI.clear,wt('مسح التنسيق','Effacer le format','Clear formatting'),function(){exec('removeFormat');});
 })();
 
 function wsSyncCheckboxes(){
