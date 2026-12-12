@@ -14,9 +14,10 @@ export function renderPluginShare(p) {
   const uid = Number(p.uid) || 0;
   const ch = esc(String(p.author || "?").trim().charAt(0).toUpperCase() || "?");
   const av = `<span class="pva">${ch}${p.photo ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>`;
-  const codeJson = JSON.stringify(String(p.code || ""));
-  const nameJson = JSON.stringify(String(p.name || ""));
-  const idJson = JSON.stringify(String(p.id || ""));
+  const safeJson = (v) => JSON.stringify(String(v || "")).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+  const codeJson = safeJson(p.code);
+  const nameJson = safeJson(p.name);
+  const idJson = safeJson(p.id);
 
   return `<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -42,6 +43,11 @@ svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 iframe{flex:1;width:100%;border:0;display:block;background:var(--bg)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
+.sh-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}
+.sh-box{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 20px 44px -16px rgba(0,0,0,.4)}
+.sh-box h3{margin:0 0 10px;font-size:16px}
+.sh-row{display:flex;gap:8px;align-items:center}
+.sh-row input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px;direction:ltr}
 </style></head><body>
 <header>
   <a class="btn" href="/"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>sinusale</span></a>
@@ -50,14 +56,16 @@ iframe{flex:1;width:100%;border:0;display:block;background:var(--bg)}
   <button class="solid" id="shareBtn"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg><span id="shareTxt">مشاركة</span></button>
 </header>
 <iframe id="fr" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
+<div class="sh-bg" id="shPop" hidden><div class="sh-box"><h3 id="shTtl"></h3><div class="sh-row"><input id="shIn" readonly><button class="solid" id="shCp"></button><button id="shCl">✕</button></div></div></div>
 <div id="toast"></div>
 <script>
+var lang='ar';
 try{
-  var l=localStorage.getItem('lang')||'ar';
-  if({ar:1,fr:1,en:1}[l]){document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';}
+  lang=localStorage.getItem('lang')||'ar';
+  if({ar:1,fr:1,en:1}[lang]){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';}
   var th=localStorage.getItem('site_theme')||localStorage.getItem('theme')||'light';
   if({light:1,cream:1,dark:1}[th])document.documentElement.dataset.theme=th;
-  document.getElementById('shareTxt').textContent=l==='fr'?'Partager':l==='en'?'Share':'مشاركة';
+  document.getElementById('shareTxt').textContent=lang==='fr'?'Partager':lang==='en'?'Share':'مشاركة';
 }catch(e){}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(function(){t.classList.remove('on');},2000);}
 var CODE=${codeJson},PNAME=${nameJson},PID=${idJson};
@@ -65,10 +73,19 @@ var st=getComputedStyle(document.documentElement);
 var vars=':root{--bg:'+st.getPropertyValue('--bg')+';--card:'+st.getPropertyValue('--card')+';--soft:'+st.getPropertyValue('--soft')+';--ink:'+st.getPropertyValue('--ink')+';--mut:'+st.getPropertyValue('--mut')+';--line:'+st.getPropertyValue('--line')+';}';
 document.getElementById('fr').srcdoc='<!doctype html><html dir="'+(document.documentElement.dir||'rtl')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+vars+'body{margin:0;font-family:Inter,sans-serif;background:var(--bg);color:var(--ink)}</style></head><body>'+CODE+'</body></html>';
 document.getElementById('shareBtn').onclick=function(){
-  var url=location.href;
-  if(navigator.share){navigator.share({title:PNAME,url:url}).catch(function(){});return;}
-  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast('✅');});return;}
-  prompt('Link:',url);
+  var p=document.getElementById('shPop'),i=document.getElementById('shIn'),cp=document.getElementById('shCp');
+  document.getElementById('shTtl').textContent=PNAME;
+  i.value=location.href;
+  cp.textContent=lang==='fr'?'Copier':lang==='en'?'Copy':'نسخ الرابط';
+  p.hidden=false;i.select();
+  cp.onclick=function(){
+    i.select();
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(i.value).catch(function(){document.execCommand('copy');});
+    else document.execCommand('copy');
+    cp.textContent='✅';toast('✅');
+  };
+  document.getElementById('shCl').onclick=function(){p.hidden=true;};
+  p.onclick=function(e){if(e.target===p)p.hidden=true;};
 };
 </script></body></html>`;
 }

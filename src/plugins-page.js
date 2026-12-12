@@ -189,9 +189,24 @@ function plgShareUrl(p){
 }
 function plgDoShare(p){
   var url=plgShareUrl(p),nm=p.pane?tr(p.name):p.name;
-  if(navigator.share){navigator.share({title:nm,url:url}).catch(function(){});return;}
-  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast(pl('✅ تم نسخ رابط الإضافة','✅ Lien copié','✅ Link copied'));});return;}
-  prompt(pl('رابط الإضافة:','Lien du plugin :','Plugin link:'),url);
+  var ov=el(document.body,'div','');
+  ov.style.cssText='position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px';
+  var bx=el(ov,'div','');
+  bx.style.cssText='width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 20px 44px -16px rgba(0,0,0,.4)';
+  el(bx,'h3','','🔗 '+esc(nm)).style.cssText='margin:0 0 12px;font-size:16px';
+  var row=el(bx,'div','');row.style.cssText='display:flex;gap:8px;align-items:center';
+  var inp=document.createElement('input');inp.readOnly=true;inp.value=url;inp.dir='ltr';
+  inp.style.cssText='flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:13px';
+  row.appendChild(inp);
+  var cp=btn(row,'solid',esc(pl('نسخ الرابط','Copier','Copy')),function(){
+    inp.select();
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).catch(function(){document.execCommand('copy');});
+    else document.execCommand('copy');
+    cp.textContent='✅';toast(pl('✅ تم نسخ الرابط','✅ Lien copié','✅ Link copied'));
+  });
+  btn(row,'','✕',function(){ov.remove();});
+  ov.onclick=function(e){if(e.target===ov)ov.remove();};
+  inp.select();
 }
 function plgApi(b){return post('/api/plg',b);}
 function plgErr(j){

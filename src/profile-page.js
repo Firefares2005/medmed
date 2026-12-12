@@ -204,9 +204,22 @@ function openPlugin(p){
   $('runShare').onclick=function(){
     var slug=String(p.name||'plugin').trim().replace(/\s+/g,'-').replace(/--+/g,'-').slice(0,60);
     var url=location.origin+'/p/'+encodeURIComponent(slug)+'--'+encodeURIComponent(p.id);
-    if(navigator.share){navigator.share({title:p.name,url:url}).catch(function(){});return;}
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast('✅');});return;}
-    prompt('Link:',url);
+    var ov=document.createElement('div');
+    ov.style.cssText='position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px';
+    var bx=document.createElement('div');
+    bx.style.cssText='width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 20px 44px -16px rgba(0,0,0,.4)';
+    bx.innerHTML='<h3 style="margin:0 0 12px;font-size:16px">🔗 '+esc(p.name)+'</h3><div style="display:flex;gap:8px;align-items:center"><input readonly dir="ltr" value="'+esc(url)+'" style="flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:13px"><button class="solid">'+esc(pl('نسخ الرابط','Copier','Copy'))+'</button><button>✕</button></div>';
+    document.body.appendChild(ov);ov.appendChild(bx);
+    var inp=bx.querySelector('input'),bs=bx.querySelectorAll('button');
+    inp.select();
+    bs[0].onclick=function(){
+      inp.select();
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).catch(function(){document.execCommand('copy');});
+      else document.execCommand('copy');
+      bs[0].textContent='✅';toast('✅');
+    };
+    bs[1].onclick=function(){ov.remove();};
+    ov.onclick=function(e){if(e.target===ov)ov.remove();};
   };
   $('runBox').hidden=false;
   $('runFrame').srcdoc='<p style="padding:20px;font-family:sans-serif;color:#777">'+esc(pl('جارٍ التحميل…','Chargement…','Loading…'))+'</p>';
