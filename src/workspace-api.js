@@ -32,8 +32,6 @@ async function ensureWs(db) {
         created INTEGER NOT NULL
       )`
     ),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_uid ON ws_notes(uid, updated DESC)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_pub ON ws_notes(is_public, updated DESC)"),
     db.prepare(
       `CREATE TABLE IF NOT EXISTS ws_files (
         id TEXT PRIMARY KEY,
@@ -56,6 +54,10 @@ async function ensureWs(db) {
       await db.prepare(`ALTER TABLE ws_notes ADD COLUMN ${col}`).run();
     } catch {}
   }
+  await db.batch([
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_uid ON ws_notes(uid, updated DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_pub ON ws_notes(is_public, updated DESC)"),
+  ]);
   wsReady = true;
 }
 
