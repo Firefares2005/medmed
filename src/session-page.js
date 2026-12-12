@@ -71,6 +71,71 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
   .case img.big{max-height:none}
   .opt{padding:10px 12px;font-size:14px}
 }
+/* ===== دروس ودرايفات ===== */
+.res-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 14px}
+.res-top h1{margin:0;font-size:26px}
+.res-add{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:12px;font-weight:700}
+.res-add svg{width:18px;height:18px}
+.res-tabs{display:inline-flex;gap:4px;padding:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;flex-wrap:wrap}
+.res-tab{border:0;background:transparent;color:var(--mut);padding:7px 14px;border-radius:10px;font-weight:600;font-size:13.5px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;transition:background .18s,color .18s}
+.res-tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.res-tab em{font-style:normal;font-size:11.5px;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--mut)}
+.res-tab.on em{background:var(--ink);color:var(--bg)}
+.res-bar{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.res-srch{position:relative;display:flex;align-items:center}
+.res-srch svg{position:absolute;inset-inline-start:12px;width:16px;height:16px;color:var(--mut);pointer-events:none}
+.res-srch input{width:100%;padding:10px 14px;padding-inline-start:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px}
+.res-flts{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.res-flts select{width:100%;padding:9px 10px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px}
+.res-clr{align-self:flex-start;font-size:12.5px;padding:5px 12px;border-radius:99px}
+.res-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px}
+.res-card{position:relative;display:flex;flex-direction:column;gap:11px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;transition:transform .2s var(--ease),border-color .2s,box-shadow .2s;animation:up .32s var(--ease) backwards}
+.res-card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ink) 26%,var(--line));box-shadow:0 10px 26px rgba(0,0,0,.06)}
+.res-ch{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.res-ico{width:42px;height:42px;flex:none;border-radius:13px;display:grid;place-items:center}
+.res-ico svg{width:21px;height:21px}
+.res-ico.lesson{background:color-mix(in srgb,#2563eb 13%,var(--card));color:#2563eb}
+.res-ico.drive{background:color-mix(in srgb,#059669 13%,var(--card));color:#059669}
+.res-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.res-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.res-pill.lesson{color:#2563eb;border-color:color-mix(in srgb,#2563eb 25%,var(--line));background:color-mix(in srgb,#2563eb 8%,var(--card))}
+.res-pill.drive{color:#059669;border-color:color-mix(in srgb,#059669 25%,var(--line));background:color-mix(in srgb,#059669 8%,var(--card))}
+.res-ttl{font-size:16px;font-weight:800;line-height:1.4;margin:0;color:var(--ink)}
+.res-desc{font-size:13px;color:var(--mut);margin:0;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.res-meta{display:flex;flex-wrap:wrap;gap:6px}
+.res-meta span{font-size:11.5px;padding:3px 8px;border-radius:8px;background:var(--soft);color:var(--mut);font-weight:600}
+.res-prof{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink);padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--soft) 75%,transparent)}
+.res-prof svg{width:15px;height:15px;color:var(--mut);flex:none}
+.res-ft{margin-top:auto;display:flex;align-items:center;gap:8px;padding-top:4px}
+.res-open{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border-radius:11px;font-size:13.5px;font-weight:700;text-decoration:none}
+.res-open svg{width:16px;height:16px}
+.res-adm{display:inline-flex;gap:4px}
+.res-ib{width:36px;height:36px;padding:0;display:grid;place-items:center;border-radius:10px}
+.res-ib svg{width:15px;height:15px}
+.res-ib.del:hover{border-color:var(--no);color:var(--no)}
+/* نافذة الإضافة والتعديل للأدمن */
+.res-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.48);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px}
+.res-ov[hidden]{display:none!important}
+.res-md{width:100%;max-width:540px;max-height:92vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 64px rgba(0,0,0,.25)}
+.res-mh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.res-mh h2{margin:0;font-size:18px}
+.res-kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.res-kbtn{display:flex;align-items:center;justify-content:center;gap:7px;padding:10px;border-radius:12px;font-weight:700;font-size:13.5px}
+.res-kbtn svg{width:17px;height:17px}
+.res-kbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.res-f{display:flex;flex-direction:column;gap:5px}
+.res-f label{font-size:12.5px;font-weight:700;color:var(--mut)}
+.res-f input,.res-f textarea{width:100%;padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:13.5px}
+.res-f textarea{min-height:66px;resize:vertical}
+.res-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.res-up{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1.5px dashed var(--line);border-radius:12px;background:var(--soft)}
+.res-up .mut{font-size:12px}
+.res-mf{display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--line)}
+@media(max-width:600px){
+  .res-grid{grid-template-columns:1fr}
+  .res-row2{grid-template-columns:1fr}
+  .res-top h1{font-size:22px}
+}
 `;
 
 export const SESSION_HTML = String.raw`
@@ -91,6 +156,7 @@ function go(step){
   var id=++seq;
   S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.wil='';S.sj='';S.q='';
   if(step==='mode'){S.eco=null;S.ey='';S.es='';S.gr='';draw();return;}
+  if(step==='res'){draw();resLoad(id);return;}
   if(step==='eco'){
     S.ey='';S.es='';
     if(S.eco&&S.eco.length){draw();return;}
@@ -109,8 +175,14 @@ function drawMode(){
   var h=$('home');h.innerHTML='';
   h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+esc(xt('mode'))+'</h1></div><div class="mut sub">'+esc(xt('modeSub'))+'</div>');
   var g=el(h,'div','grid modes');
-  [['qbank','qbankD','doc','faculty'],['ecos','ecosD','steth','eco']].forEach(function(m,k){
-    var b=btn(g,'card mode','<div><b dir="auto">'+esc(xt(m[0]))+'</b><span class="mut">'+esc(xt(m[1]))+'</span></div>'+ic(I[m[2]]),function(){hap('tap');go(m[3]);});
+  var modes=[
+    ['qbank',xt('qbankD'),I.doc,'faculty'],
+    ['res',rt('resD'),'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>','res'],
+    ['ecos',xt('ecosD'),I.steth,'eco']
+  ];
+  modes.forEach(function(m,k){
+    var lbl=m[0]==='res'?rt('res'):xt(m[0]);
+    var b=btn(g,'card mode','<div><b dir="auto">'+esc(lbl)+'</b><span class="mut">'+esc(m[1])+'</span></div>'+ic(m[2]),function(){hap('tap');go(m[3]);});
     b.style.setProperty('--i',k);
   });
 }
@@ -195,6 +267,7 @@ function ecoStart(e){
 }
 function draw(){
   if(S.step==='mode')return drawMode();
+  if(S.step==='res')return drawRes();
   if(ECOS.indexOf(S.step)>-1)return drawEco();
   var h=$('home'),n=ORDER.indexOf(S.step);h.innerHTML='';
   var c=el(h,'div','chips crumbs');
@@ -386,4 +459,351 @@ document.addEventListener('keydown',function(e){
   if(/^[1-9]$/.test(key))k=key-1;else if(/^[a-j]$/.test(key))k=key.charCodeAt(0)-97;
   if(opts[k])opts[k].click();
 });
+
+/* ===== دروس ودرايفات (قراءة للجميع، إدارة ورفع للمالك فقط) ===== */
+var RES={items:null,owner:false,facets:{facs:[],years:[],subjects:[],lessons:[],profs:[]},kind:'all',q:'',fac:'',year:'',subject:'',lesson:'',prof:'',err:''};
+var RTXT={
+  res:{ar:'دروس ودرايفات',fr:'Cours & Drives',en:'Lessons & Drives'},
+  resD:{ar:'دروس مرتّبة ودرايفات حسب الكلية والسنة والأستاذ',fr:'Cours et drives triés par faculté, année et prof',en:'Lessons & drives filtered by faculty, year & prof'},
+  all:{ar:'الكل',fr:'Tout',en:'All'},
+  lesson:{ar:'دروس',fr:'Cours',en:'Lessons'},
+  drive:{ar:'درايفات',fr:'Drives',en:'Drives'},
+  lesson1:{ar:'درس',fr:'Cours',en:'Lesson'},
+  drive1:{ar:'درايف',fr:'Drive',en:'Drive'},
+  add:{ar:'إضافة درس أو درايف',fr:'Ajouter cours / drive',en:'Add lesson / drive'},
+  edit:{ar:'تعديل',fr:'Modifier',en:'Edit'},
+  del:{ar:'حذف',fr:'Supprimer',en:'Delete'},
+  delOk:{ar:'حذف هذا العنصر نهائياً؟',fr:'Supprimer définitivement ?',en:'Delete permanently?'},
+  srch:{ar:'ابحث في العنوان، الأستاذ، الموديل أو الدرس…',fr:'Rechercher titre, prof, module, cours…',en:'Search title, prof, module, lesson…'},
+  fac:{ar:'الكلية / الولاية',fr:'Faculté / Wilaya',en:'Faculty / Wilaya'},
+  year:{ar:'السنة',fr:'Année',en:'Year'},
+  subject:{ar:'الموديل / المادة',fr:'Module / Matière',en:'Module / Subject'},
+  lessonF:{ar:'الدرس',fr:'Cours',en:'Lesson'},
+  prof:{ar:'الأستاذ / الكاتب',fr:'Prof / Auteur',en:'Professor / Author'},
+  profL:{ar:'اسم الأستاذ',fr:'Nom du professeur',en:'Professor name'},
+  profD:{ar:'اسم الكاتب / صاحب الدرايف',fr:'Auteur / Propriétaire du drive',en:'Author / Drive owner'},
+  clear:{ar:'مسح الفلاتر',fr:'Réinitialiser',en:'Clear filters'},
+  empty:{ar:'لا توجد عناصر مطابقة حالياً.',fr:'Aucun élément trouvé.',en:'No matching items yet.'},
+  openL:{ar:'فتح / تحميل الدرس',fr:'Ouvrir / Télécharger',en:'Open / Download'},
+  openD:{ar:'فتح الدرايف',fr:'Ouvrir le drive',en:'Open drive'},
+  title:{ar:'العنوان',fr:'Titre',en:'Title'},
+  descr:{ar:'وصف مختصر (اختياري)',fr:'Description courte (optionnel)',en:'Short description (optional)'},
+  url:{ar:'الرابط (https://...)',fr:'Lien (https://...)',en:'Link (https://...)'},
+  upload:{ar:'رفع ملف الدرس (R2 حتى 50MB)',fr:'Importer le fichier (R2, max 50 Mo)',en:'Upload lesson file (R2, up to 50MB)'},
+  uploading:{ar:'جاري الرفع إلى R2…',fr:'Téléversement vers R2…',en:'Uploading to R2…'},
+  uploaded:{ar:'تم رفع الملف ✅',fr:'Fichier importé ✅',en:'File uploaded ✅'},
+  save:{ar:'حفظ',fr:'Enregistrer',en:'Save'},
+  cancel:{ar:'إلغاء',fr:'Annuler',en:'Cancel'},
+  needT:{ar:'أدخل العنوان',fr:'Titre requis',en:'Title required'},
+  needU:{ar:'ارفع ملفاً أو أدخل رابطاً صالحاً',fr:'Importez un fichier ou saisissez un lien valide',en:'Upload a file or enter a valid link'},
+  saved:{ar:'تم الحفظ ✅',fr:'Enregistré ✅',en:'Saved ✅'},
+  deleted:{ar:'تم الحذف ✅',fr:'Supprimé ✅',en:'Deleted ✅'},
+  back:{ar:'الجلسات',fr:'Sessions',en:'Sessions'},
+  byProf:{ar:'الأستاذ: ',fr:'Prof : ',en:'Prof: '},
+  byAuth:{ar:'الكاتب: ',fr:'Auteur : ',en:'By: '}
+};
+function rt(k){var o=RTXT[k];return o?(o[lang]||o.fr||o.en||o.ar):k;}
+function rSvg(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';}
+var RI={
+  book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  drive:'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  ext:'<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>',
+  dl:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  up:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>'
+};
+function rFmtSize(n){
+  n=Number(n)||0;if(!n)return '';
+  if(n<1024)return n+' B';
+  if(n<1048576)return (n/1024).toFixed(0)+' KB';
+  return (n/1048576).toFixed(1)+' MB';
+}
+function resLoad(id){
+  RES.err='';
+  post('/api/res',{act:'list'}).then(function(r){
+    if(id&&id!==seq)return;
+    RES.items=r.items||[];
+    RES.owner=!!r.owner;
+    RES.facets=r.facets||{facs:[],years:[],subjects:[],lessons:[],profs:[]};
+    if(S.step==='res')drawRes();
+  }).catch(function(){
+    if(id&&id!==seq)return;
+    RES.err=T.fail;RES.items=[];
+    if(S.step==='res')drawRes();
+  });
+}
+function resUniq(arr){
+  var m={};arr.forEach(function(v){v=String(v||'').trim();if(v)m[v]=1;});
+  return Object.keys(m).sort(function(a,b){return a.localeCompare(b,'ar');});
+}
+function resFiltered(skip){
+  var q=RES.q.trim().toLowerCase();
+  return (RES.items||[]).filter(function(it){
+    if(skip!=='kind'&&RES.kind!=='all'&&it.kind!==RES.kind)return false;
+    if(skip!=='fac'&&RES.fac&&it.fac!==RES.fac)return false;
+    if(skip!=='year'&&RES.year&&it.year!==RES.year)return false;
+    if(skip!=='subject'&&RES.subject&&it.subject!==RES.subject)return false;
+    if(skip!=='lesson'&&RES.lesson&&it.lesson!==RES.lesson)return false;
+    if(skip!=='prof'&&RES.prof&&it.prof!==RES.prof)return false;
+    if(q){
+      var hay=[it.title,it.descr,it.fac,it.year,it.subject,it.lesson,it.prof,it.file_name].join(' ').toLowerCase();
+      if(hay.indexOf(q)===-1)return false;
+    }
+    return true;
+  });
+}
+function drawRes(){
+  var h=$('home');h.innerHTML='';
+  var c=el(h,'div','chips crumbs');
+  btn(c,'',esc(rt('back'))+' ✎',function(){go('mode');});
+  btn(c,'',esc(rt('res')),function(){});
+
+  var top=el(h,'div','res-top');
+  el(top,'h1','',esc(rt('res')));
+  if(RES.owner){
+    btn(top,'solid res-add',rSvg(RI.plus)+'<span>'+esc(rt('add'))+'</span>',function(){resOpenModal(null);});
+  }
+
+  if(RES.err){
+    el(h,'p','',esc(RES.err));
+    btn(h,'',xt('again'),function(){RES.items=null;drawRes();resLoad();});
+    return;
+  }
+  if(!RES.items){
+    var skg=el(h,'div','res-grid');
+    for(var k=0;k<6;k++)el(skg,'div','sk');
+    return;
+  }
+
+  var all=RES.items;
+  var nL=all.filter(function(x){return x.kind==='lesson';}).length;
+  var nD=all.filter(function(x){return x.kind==='drive';}).length;
+
+  var tabs=el(h,'div','res-tabs');
+  [['all',rt('all'),all.length],['lesson',rt('lesson'),nL],['drive',rt('drive'),nD]].forEach(function(t){
+    var tb=btn(tabs,'res-tab'+(RES.kind===t[0]?' on':''),esc(t[1])+'<em>'+t[2]+'</em>',function(){RES.kind=t[0];drawRes();});
+    tb.type='button';
+  });
+
+  var bar=el(h,'div','res-bar');
+  var sw=el(bar,'div','res-srch');
+  sw.insertAdjacentHTML('beforeend',rSvg(RI.search));
+  var si=document.createElement('input');
+  si.type='search';si.dir='auto';si.placeholder=rt('srch');si.value=RES.q;
+  si.oninput=function(){RES.q=si.value;resRenderGrid();};
+  sw.appendChild(si);
+
+  var flts=el(bar,'div','res-flts');
+  [['fac','fac'],['year','year'],['subject','subject'],['lesson','lessonF'],['prof','prof']].forEach(function(f){
+    var key=f[0],lbl=rt(f[1]);
+    var opts=resUniq(resFiltered(key).map(function(it){return it[key];}));
+    var sel=document.createElement('select');
+    var o0=document.createElement('option');o0.value='';o0.textContent=lbl+' ('+rt('all')+')';sel.appendChild(o0);
+    opts.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;if(RES[key]===v)o.selected=true;sel.appendChild(o);});
+    sel.value=RES[key]||'';
+    sel.onchange=function(){RES[key]=sel.value;drawRes();};
+    flts.appendChild(sel);
+  });
+
+  if(RES.fac||RES.year||RES.subject||RES.lesson||RES.prof||RES.q){
+    btn(bar,'res-clr',rSvg(RI.x)+' '+esc(rt('clear')),function(){
+      RES.fac='';RES.year='';RES.subject='';RES.lesson='';RES.prof='';RES.q='';drawRes();
+    });
+  }
+
+  var gw=el(h,'div','');gw.id='resGridWrap';
+  resRenderGrid();
+}
+function resRenderGrid(){
+  var gw=$('resGridWrap');if(!gw)return;gw.innerHTML='';
+  var list=resFiltered();
+  if(!list.length){
+    el(gw,'p','mut none',esc(rt('empty')));
+    return;
+  }
+  var grid=el(gw,'div','res-grid');
+  list.forEach(function(it,idx){
+    var isD=it.kind==='drive';
+    var card=el(grid,'div','res-card');
+    card.style.animationDelay=Math.min(idx*30,240)+'ms';
+
+    var ch=el(card,'div','res-ch');
+    el(ch,'div','res-ico '+(isD?'drive':'lesson'),rSvg(isD?RI.drive:RI.book));
+    var bd=el(ch,'div','res-badges');
+    el(bd,'span','res-pill '+(isD?'drive':'lesson'),esc(isD?rt('drive1'):rt('lesson1')));
+    var sz=rFmtSize(it.file_size);
+    if(sz)el(bd,'span','res-pill',esc(sz));
+
+    el(card,'h3','res-ttl',esc(it.title)).dir='auto';
+    if(it.descr)el(card,'p','res-desc',esc(it.descr)).dir='auto';
+
+    var metas=[it.fac,it.year,it.subject,it.lesson].filter(Boolean);
+    if(metas.length){
+      var mw=el(card,'div','res-meta');
+      metas.forEach(function(m){el(mw,'span','',esc(m)).dir='auto';});
+    }
+
+    if(it.prof){
+      var pw=el(card,'div','res-prof');
+      pw.innerHTML=rSvg(RI.user)+'<span dir="auto">'+esc((isD?rt('byAuth'):rt('byProf'))+it.prof)+'</span>';
+    }
+
+    var ft=el(card,'div','res-ft');
+    var a=document.createElement('a');
+    a.className='btn solid res-open';
+    a.href=it.url;
+    a.target='_blank';
+    a.rel='noopener noreferrer';
+    a.innerHTML=rSvg(isD?RI.ext:RI.dl)+'<span>'+esc(isD?rt('openD'):rt('openL'))+'</span>';
+    ft.appendChild(a);
+
+    if(RES.owner){
+      var adm=el(ft,'div','res-adm');
+      var eb=btn(adm,'res-ib',rSvg(RI.edit),function(){resOpenModal(it);});
+      eb.title=rt('edit');
+      var db=btn(adm,'res-ib del',rSvg(RI.trash),function(){
+        if(!confirm(rt('delOk')))return;
+        post('/api/res',{act:'del',id:it.id}).then(function(){
+          toast(rt('deleted'));resLoad();
+        }).catch(function(){toast(T.fail);});
+      });
+      db.title=rt('del');
+    }
+  });
+}
+function resFillDatalist(id,arr){
+  var dl=document.getElementById(id);
+  if(!dl){dl=document.createElement('datalist');dl.id=id;document.body.appendChild(dl);}
+  dl.innerHTML='';
+  (arr||[]).forEach(function(v){var o=document.createElement('option');o.value=v;dl.appendChild(o);});
+}
+function resOpenModal(item){
+  var ov=$('resOv');if(ov)ov.remove();
+  ov=el(document.body,'div','res-ov');ov.id='resOv';
+  var md=el(ov,'div','res-md');
+  var st={
+    id:item?item.id:'',
+    kind:item?item.kind:'lesson',
+    title:item?item.title:'',
+    descr:item?item.descr:'',
+    url:item?item.url:'',
+    file_name:item?item.file_name:'',
+    file_mime:item?item.file_mime:'',
+    file_size:item?Number(item.file_size)||0:0,
+    fac:item?item.fac:'',
+    year:item?item.year:'',
+    subject:item?item.subject:'',
+    lesson:item?item.lesson:'',
+    prof:item?item.prof:''
+  };
+
+  resFillDatalist('dlFac',RES.facets.facs);
+  resFillDatalist('dlYear',RES.facets.years);
+  resFillDatalist('dlSubj',RES.facets.subjects);
+  resFillDatalist('dlLess',RES.facets.lessons);
+  resFillDatalist('dlProf',RES.facets.profs);
+
+  function close(){ov.remove();}
+  ov.onclick=function(e){if(e.target===ov)close();};
+
+  function render(){
+    var isD=st.kind==='drive';
+    md.innerHTML='';
+    var mh=el(md,'div','res-mh');
+    el(mh,'h2','',esc(item?rt('edit'):rt('add')));
+    btn(mh,'res-ib',rSvg(RI.x),close);
+
+    var ks=el(md,'div','res-kinds');
+    btn(ks,'res-kbtn'+(isD?'':' on'),rSvg(RI.book)+'<span>'+esc(rt('lesson1'))+'</span>',function(){st.kind='lesson';render();});
+    btn(ks,'res-kbtn'+(isD?' on':''),rSvg(RI.drive)+'<span>'+esc(rt('drive1'))+'</span>',function(){st.kind='drive';render();});
+
+    function field(lbl,key,ph,dl){
+      var fw=el(md,'div','res-f');
+      el(fw,'label','',esc(lbl));
+      var inp=document.createElement('input');
+      inp.type='text';inp.dir='auto';inp.value=st[key]||'';inp.placeholder=ph||'';
+      if(dl)inp.setAttribute('list',dl);
+      inp.oninput=function(){st[key]=inp.value;};
+      fw.appendChild(inp);
+      return fw;
+    }
+
+    field(rt('title'),'title',isD?'Drive Cardologie 2026':'Insuffisance cardiaque');
+    field(isD?rt('profD'):rt('profL'),'prof',isD?'Dr. ... / اسم الكاتب':'Dr. ... / أ. ...','dlProf');
+
+    var r1=el(md,'div','res-row2');
+    function fieldIn(par,lbl,key,dl){
+      var fw=el(par,'div','res-f');
+      el(fw,'label','',esc(lbl));
+      var inp=document.createElement('input');
+      inp.type='text';inp.dir='auto';inp.value=st[key]||'';
+      if(dl)inp.setAttribute('list',dl);
+      inp.oninput=function(){st[key]=inp.value;};
+      fw.appendChild(inp);
+    }
+    fieldIn(r1,rt('fac'),'fac','dlFac');
+    fieldIn(r1,rt('year'),'year','dlYear');
+
+    var r2=el(md,'div','res-row2');
+    fieldIn(r2,rt('subject'),'subject','dlSubj');
+    fieldIn(r2,rt('lessonF'),'lesson','dlLess');
+
+    var dw=el(md,'div','res-f');
+    el(dw,'label','',esc(rt('descr')));
+    var ta=document.createElement('textarea');ta.dir='auto';ta.value=st.descr||'';
+    ta.oninput=function(){st.descr=ta.value;};
+    dw.appendChild(ta);
+
+    if(!isD){
+      var upw=el(md,'div','res-up');
+      var fi=document.createElement('input');fi.type='file';fi.hidden=true;
+      var ub=btn(upw,'',rSvg(RI.up)+'<span>'+esc(rt('upload'))+'</span>',function(){fi.click();});
+      var um=el(upw,'span','mut',st.file_name?(st.file_name+(st.file_size?' · '+rFmtSize(st.file_size):'')):'');
+      fi.onchange=function(){
+        var file=fi.files&&fi.files[0];if(!file)return;
+        var fd=new FormData();fd.append('file',file);
+        ub.disabled=true;um.textContent=rt('uploading');
+        fetch('/api/ws-upload',{method:'POST',headers:{authorization:'Bearer '+TOK},body:fd})
+        .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j.file;});})
+        .then(function(f){
+          ub.disabled=false;
+          st.url=f.url;st.file_name=f.name||file.name;st.file_mime=f.mime||file.type;st.file_size=f.size||file.size;
+          if(!st.title.trim())st.title=String(st.file_name).replace(/\.[^.]+$/,'');
+          um.textContent=rt('uploaded')+' — '+st.file_name+' ('+rFmtSize(st.file_size)+')';
+          render();
+        }).catch(function(e){
+          ub.disabled=false;
+          um.textContent='⚠️ '+(e&&e.err==='size'?'File > 50MB':T.fail);
+        });
+      };
+      upw.appendChild(fi);
+    }
+
+    var uw=el(md,'div','res-f');
+    el(uw,'label','',esc(rt('url')));
+    var ui=document.createElement('input');ui.type='url';ui.dir='ltr';ui.placeholder='https://drive.google.com/...';ui.value=st.url||'';
+    ui.oninput=function(){st.url=ui.value;if(!ui.value.startsWith('/api/ws-file/')){st.file_name='';st.file_size=0;st.file_mime='';}};
+    uw.appendChild(ui);
+
+    var mf=el(md,'div','res-mf');
+    btn(mf,'',esc(rt('cancel')),close);
+    var sb=btn(mf,'solid',esc(rt('save')),function(){
+      if(!st.title.trim())return toast(rt('needT'));
+      if(!st.url.trim())return toast(rt('needU'));
+      sb.disabled=true;
+      var payload=Object.assign({act:st.id?'edit':'add'},st);
+      post('/api/res',payload).then(function(){
+        toast(rt('saved'));close();resLoad();
+      }).catch(function(){
+        sb.disabled=false;toast(T.fail);
+      });
+    });
+  }
+  render();
+}
 `;

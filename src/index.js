@@ -15,6 +15,7 @@ import { handleLab } from './lab-api.js';
 import { handlePlugins } from './plugins-api.js';
 import { handleQuizExtra } from './quiz-api.js';
 import { handleWorkspace, handleWsUpload, handleWsFile } from './workspace-api.js';
+import { handleResources } from './resources-api.js';
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -10120,6 +10121,7 @@ export default {
     if (req.method === "POST" && path === "/api/ws") return handleWorkspace(req, env0, await authUser(env0, req, {}, true));
     if (req.method === "POST" && path === "/api/ws-upload") return handleWsUpload(req, env0, await authUser(env0, req, {}, true));
     if (req.method === "GET" && path.startsWith("/api/ws-file/")) return handleWsFile(env0, path.slice(13));
+    if (req.method === "POST" && path === "/api/res") return handleResources(req, env0, await authUser(env0, req, {}, true), isOwnerId);
     if (req.method === "POST" && path === "/api/pay") return payApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {
       const d = await req.json().catch(() => null);
