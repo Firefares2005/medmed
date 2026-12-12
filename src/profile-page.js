@@ -93,7 +93,7 @@ header b{flex:1;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:
     <button id="runShare"></button>
     <button id="runOpen" hidden></button>
   </header>
-  <iframe id="runFrame" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
+  <iframe id="runFrame" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
 </div>
 <div id="postBox" class="post-box" hidden>
   <header><button id="postBack"></button><b id="postHead" dir="auto"></b></header>

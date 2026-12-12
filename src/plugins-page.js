@@ -282,7 +282,7 @@ function plgDoc(code){
     .replace(/\n?<template data-img="([\w-]+)">(data:image\/[^<"]+)<\/template>/g,function(m,n,u){im[n]=u;return '';})
     .replace(/img:([\w-]+)/g,function(m,n){return im[n]||m;});
   var c=getComputedStyle(document.documentElement),v=['bg','card','ink','line'].map(function(k){return '--'+k+':'+c.getPropertyValue('--'+k);}).join(';');
-  return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\' \'unsafe-eval\';style-src \'unsafe-inline\';img-src data: blob:;font-src data:;media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{'+v+'}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;line-height:1.6}input,select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}</style>'+String(code).replace(/^\s*<!doctype[^>]*>/i,'');
+  return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\' \'unsafe-eval\';style-src \'unsafe-inline\';img-src data: blob:;font-src data:;media-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{'+v+'}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;line-height:1.6}input,select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}</style><script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href")||"";if(/^(https?:|mailto:|tel:)/i.test(h)){e.preventDefault();window.open(h,"_blank","noopener,noreferrer");}},true);<\/script>'+String(code).replace(/^\s*<!doctype[^>]*>/i,'');
 }
 function plgUrl(s){
   s=String(s||'').trim();
@@ -313,7 +313,7 @@ function plgFrame(par,code){
     wrap.appendChild(f);
     return f;
   }
-  f.setAttribute('sandbox','allow-scripts');f.srcdoc=plgDoc(code);
+  f.setAttribute('sandbox','allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');f.srcdoc=plgDoc(code);
   par.appendChild(f);return f;
 }
 

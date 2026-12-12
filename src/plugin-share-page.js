@@ -56,7 +56,7 @@ iframe{flex:1;width:100%;border:0;display:block;background:var(--bg)}
   ${uid > 0 ? `<a class="btn" href="/profile?uid=${uid}">${av}<span dir="auto">${author}</span></a>` : ""}
   <button class="solid" id="shareBtn"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg><span id="shareTxt">مشاركة</span></button>
 </header>
-<iframe id="fr" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
+<iframe id="fr" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
 <div class="sh-bg" id="shPop" hidden><div class="sh-box"><h3 id="shTtl"></h3><div class="sh-row"><input id="shIn" readonly><button class="solid" id="shCp"></button><button id="shCl">✕</button></div></div></div>
 <div id="toast"></div>
 <script>
