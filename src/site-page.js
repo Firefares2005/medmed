@@ -419,5 +419,9 @@ function boot(){
 theme(get('site_theme')||'light');
 setLang(lang);
 ready=boot();
-ready.then(function(){go('mode');profile();},function(){S.err=T.fail;draw();});
+ready.then(function(){
+  go('mode');profile();
+  var qp=new URLSearchParams(location.search).get('p');
+  if(qp==='ecg'){pane('plug');plgOpen(PLUGINS[0]);}
+},function(){S.err=T.fail;draw();});
 </script></body></html>`;

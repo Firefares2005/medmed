@@ -90,6 +90,7 @@ header b{flex:1;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:
   <header>
     <button id="runBack"></button>
     <b id="runTitle" dir="auto"></b>
+    <button id="runShare"></button>
     <button id="runOpen" hidden></button>
   </header>
   <iframe id="runFrame" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>
@@ -199,6 +200,14 @@ function closeRun(){
 function openPlugin(p){
   $('runTitle').textContent=p.name||'';
   $('runOpen').hidden=true;
+  $('runShare').innerHTML=ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>';
+  $('runShare').onclick=function(){
+    var slug=String(p.name||'plugin').trim().replace(/\s+/g,'-').replace(/--+/g,'-').slice(0,60);
+    var url=location.origin+'/p/'+encodeURIComponent(slug)+'--'+encodeURIComponent(p.id);
+    if(navigator.share){navigator.share({title:p.name,url:url}).catch(function(){});return;}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast('✅');});return;}
+    prompt('Link:',url);
+  };
   $('runBox').hidden=false;
   $('runFrame').srcdoc='<p style="padding:20px;font-family:sans-serif;color:#777">'+esc(pl('جارٍ التحميل…','Chargement…','Loading…'))+'</p>';
   post({act:'get',id:p.id}).then(function(r){

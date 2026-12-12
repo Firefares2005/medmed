@@ -10,6 +10,7 @@ import { CHALLENGE_HTML } from "./challenge-page.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
 import { PROFILE_HTML } from "./profile-page.js";
+import { renderPluginShare } from "./plugin-share-page.js";
 import { handleLab } from './lab-api.js';
 import { handlePlugins } from './plugins-api.js';
 import { handleQuizExtra } from './quiz-api.js';
@@ -10098,6 +10099,14 @@ export default {
     }
     if (req.method === "GET" && (path === "/profile" || path === "/profile/")) {
       return new Response(PROFILE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (req.method === "GET" && path.startsWith("/p/")) {
+      const raw = decodeURIComponent(path.slice(3));
+      const idx = raw.lastIndexOf("--");
+      const pid = (idx > -1 ? raw.slice(idx + 2) : raw).trim();
+      if (pid === "ecg") return Response.redirect(new URL("/?p=ecg", req.url).toString(), 302);
+      const row = pid ? await env0.DB.prepare("SELECT id, uid, author, photo, name, descr, tag, icon, code FROM plugins WHERE id = ? AND status = 'approved'").bind(pid).first().catch(() => null) : null;
+      return new Response(renderPluginShare(row), { status: row ? 200 : 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/mm") return mmApi(req, env0);
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);

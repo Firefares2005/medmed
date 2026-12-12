@@ -182,6 +182,17 @@ var PLUGINS=[
 ];
 var plgQ='',plgTag='',plgCur='',plgData={list:[],mine:[],queue:[],owner:false},plgD,plgDev='d',stuSide='info',stuT=0;
 function pl(a,f,e){return tr({ar:a,fr:f,en:e});}
+function plgShareUrl(p){
+  var nm=p.pane?tr(p.name):p.name;
+  var slug=String(nm||'plugin').trim().replace(/\s+/g,'-').replace(/--+/g,'-').slice(0,60);
+  return location.origin+'/p/'+encodeURIComponent(slug)+'--'+encodeURIComponent(p.id);
+}
+function plgDoShare(p){
+  var url=plgShareUrl(p),nm=p.pane?tr(p.name):p.name;
+  if(navigator.share){navigator.share({title:nm,url:url}).catch(function(){});return;}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast(pl('✅ تم نسخ رابط الإضافة','✅ Lien copié','✅ Link copied'));});return;}
+  prompt(pl('رابط الإضافة:','Lien du plugin :','Plugin link:'),url);
+}
 function plgApi(b){return post('/api/plg',b);}
 function plgErr(j){
   var m={auth:pl('سجّل الدخول بتلجرام أولاً','Connectez-vous avec Telegram','Sign in with Telegram first'),
@@ -344,7 +355,11 @@ function plgProfile(p){
 }
 
 function plgOpen(p,mine){
-  if(p.pane){plgCur=p.id;plgView('p-'+p.pane,tr(p.name));return;}
+  if(p.pane){
+    plgCur=p.id;plgView('p-'+p.pane,tr(p.name));
+    btn($('plgActs'),'',ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>',function(){plgDoShare(p);});
+    return;
+  }
   var rev=!!p.rev,own=!!mine||plgData.mine.some(function(x){return x.id===p.id;});
   plgCur=p.id;plgView('plgRun',p.name);plgShowBy(p);
   $('plgRun').innerHTML='';
@@ -352,6 +367,9 @@ function plgOpen(p,mine){
     if(plgCur!==p.id)return;
     var run=$('plgRun'),a=$('plgActs');run.innerHTML='';a.innerHTML='';plgFrame(run,r.code);
     function done(){toast('✅');plgClose();}
+    if(p.status==='approved'||!mine){
+      btn(a,'',ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>',function(){plgDoShare(p);});
+    }
     var link=plgLink(r.code);
     if(link)btn(a,'',ic(I.globe)+'<span>'+esc(pl('فتح في المتصفح','Ouvrir','Open'))+'</span>',function(){
       if(TW&&TW.initData)TW.openLink(link);else window.open(link,'_blank','noopener');
