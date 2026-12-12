@@ -6145,13 +6145,18 @@ async function doMigrateSubs(env, msg, reply) {
   await reply(`✅ نُقل ${n} اشتراك إلى D1`);
 }
 
+let _botName = "";
 async function botUrl(env) {
+  if (_botName) return `https://t.me/${_botName}`;
   let u = await env.CASES.get("bot:username").catch(() => null);
   if (!u) {
-    const r = await tg(env, "getMe", {});
-    u = r?.result?.username || "";
-    if (u) await env.CASES.put("bot:username", u).catch(() => {});
+    try {
+      const r = await tg(env, "getMe", {});
+      u = r?.result?.username || "";
+      if (u) await env.CASES.put("bot:username", u).catch(() => {});
+    } catch {}
   }
+  if (u) _botName = u;
   return u ? `https://t.me/${u}` : "https://t.me";
 }
 
@@ -10091,7 +10096,7 @@ export default {
     }
     if (req.method === "POST" && path === "/api/ch") return chApi(req, env0);
     if (req.method === "GET" && (path === "/" || path === "/app")) {
-      const bot = (await botUrl(env0)).split("/").pop();
+      const bot = (await botUrl(env0).catch(() => "")).split("/").pop() || "";
       return new Response(SITE_HTML.replace("__BOT__", bot), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "GET" && path === "/mind") {
