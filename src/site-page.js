@@ -10,6 +10,7 @@ import { SESSION_CSS, SESSION_HTML, SESSION_JS } from './session-page.js';
 import { MONACO_CSS, MONACO_JS } from './plugins-monaco.js';
 import { ICONS_JS } from './plugins-icons.js';
 import { WS_CSS, WS_HTML, WS_JS } from './workspace-page.js';
+import { FEED_CSS, FEED_HTML, FEED_JS } from './feed-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -130,6 +131,7 @@ ${QX_CSS}
 ${LAB_CSS}
 ${SUB_CSS}
 ${WS_CSS}
+${FEED_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -165,6 +167,7 @@ ${WS_CSS}
   <button data-p="plug"></button>
   <button data-p="lab"></button>
   <button data-p="ws"></button>
+  <button data-p="feed"></button>
   <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
 <div class="pm" id="pm" hidden>
@@ -193,6 +196,7 @@ ${WS_CSS}
     <section class="pane" id="p-plug">${PLG_HTML}</section>
     <section class="pane" id="p-lab">${LAB_HTML}</section>
     <section class="pane" id="p-ws">${WS_HTML}</section>
+    <section class="pane" id="p-feed">${FEED_HTML}</section>
   </div>
 </main>
 ${SESSION_HTML}
@@ -290,7 +294,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;
-  toolsLang();accLang();ecgLang();plgLang();labLang();wsLang();
+  toolsLang();accLang();ecgLang();plgLang();labLang();wsLang();fdLang();
   try{subLang();}catch(e){console.error(e);}
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
@@ -311,6 +315,7 @@ function pane(p){
     if(p==='plug')plgShow();
     if(p==='lab')labDraw();
     if(p==='ws')wsShow();
+    if(p==='feed')fdShow();
   });
 }
 window.onTg=function(u){if(u&&u.photo_url)set('uphoto',u.photo_url);post('/api/auth/tg',u).then(function(j){set('loggedout','');keep(j);location.reload();}).catch(function(){toast(T.fail);});};
@@ -361,6 +366,7 @@ ${QX_JS}
 ${LAB_JS}
 ${SUB_JS}
 ${WS_JS}
+${FEED_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});

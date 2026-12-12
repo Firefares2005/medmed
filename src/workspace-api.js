@@ -1,7 +1,10 @@
-/* workspace-api.js : مساحة العمل — حفظ الدروس المنظمة في D1 (/api/ws) */
+/* workspace-api.js : مساحة العمل + النشر في Feed + رفع الملفات والوسائط في D1 */
+import { userPhoto } from "./plugins-api.js";
+
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const cut = (s, n) => String(s ?? "").trim().slice(0, n);
+const MAX_WS_FILE = 5 * 1024 * 1024;
 
 let wsReady = false;
 async function ensureWs(db) {
@@ -21,13 +24,95 @@ async function ensureWs(db) {
         lesson_id TEXT DEFAULT '',
         lesson_name TEXT DEFAULT '',
         color TEXT DEFAULT '',
+        is_public INTEGER DEFAULT 0,
+        author TEXT DEFAULT '',
+        photo TEXT DEFAULT '',
+        files TEXT DEFAULT '[]',
         updated INTEGER NOT NULL,
         created INTEGER NOT NULL
       )`
     ),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_uid ON ws_notes(uid, updated DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_ws_pub ON ws_notes(is_public, updated DESC)"),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS ws_files (
+        id TEXT PRIMARY KEY,
+        uid INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        created INTEGER NOT NULL
+      )`
+    ),
   ]);
+  for (const col of [
+    "is_public INTEGER DEFAULT 0",
+    "author TEXT DEFAULT ''",
+    "photo TEXT DEFAULT ''",
+    "files TEXT DEFAULT '[]'",
+  ]) {
+    try {
+      await db.prepare(`ALTER TABLE ws_notes ADD COLUMN ${col}`).run();
+    } catch {}
+  }
   wsReady = true;
+}
+
+async function cachedPhoto(env, uid, fallback) {
+  if (uid <= 0) return "";
+  const k = `upho:${uid}`;
+  const hit = await env.CASES.get(k).catch(() => "");
+  if (hit) return hit;
+  const ph = await userPhoto(env, uid, fallback);
+  if (ph) await env.CASES.put(k, ph, { expirationTtl: 86400 }).catch(() => {});
+  return ph || "";
+}
+
+function parseFiles(raw) {
+  try {
+    const a = JSON.parse(raw || "[]");
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function handleWsUpload(req, env, user) {
+  if (!user) return json({ err: "auth" }, 401);
+  const fd = await req.formData().catch(() => null);
+  const file = fd?.get("file");
+  if (!file || typeof file === "string") return json({ err: "bad" }, 400);
+  if (file.size > MAX_WS_FILE) return json({ err: "big", msg: "⚠️ الحد الأقصى للملف 5MB." }, 413);
+
+  await ensureWs(env.DB);
+  const id = "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  const name = cut(file.name || "file", 120) || "file";
+  const mime = cut(file.type || "application/octet-stream", 100) || "application/octet-stream";
+  const buf = new Uint8Array(await file.arrayBuffer());
+  await env.DB
+    .prepare("INSERT INTO ws_files (id, uid, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, user.id, name, mime, file.size, buf, Date.now())
+    .run();
+
+  return json({
+    file: { id, name, mime, size: file.size, url: `/api/ws-file/${id}` },
+  });
+}
+
+export async function handleWsFile(env, id) {
+  if (!/^f[a-f0-9]{20}$/.test(String(id || ""))) return new Response("Not found", { status: 404 });
+  await ensureWs(env.DB);
+  const row = await env.DB.prepare("SELECT name, mime, data FROM ws_files WHERE id = ?").bind(id).first();
+  if (!row || !row.data) return new Response("Not found", { status: 404 });
+  const bytes = row.data instanceof Uint8Array ? row.data : new Uint8Array(row.data);
+  return new Response(bytes, {
+    headers: {
+      "content-type": row.mime || "application/octet-stream",
+      "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(row.name || "file")}`,
+      "cache-control": "public, max-age=31536000, immutable",
+    },
+  });
 }
 
 export async function handleWorkspace(req, env, user) {
@@ -36,17 +121,46 @@ export async function handleWorkspace(req, env, user) {
   const db = env.DB;
   await ensureWs(db);
 
+  if (b.act === "feed") {
+    const conds = ["is_public = 1"];
+    const args = [];
+    if (b.mode === "free") conds.push("(lesson_id = '' AND subject_id = '' AND faculty_id = '')");
+    else if (b.mode === "linked") conds.push("(lesson_id != '' OR subject_id != '' OR faculty_id != '')");
+    if (b.faculty_id) { conds.push("faculty_id = ?"); args.push(cut(b.faculty_id, 64)); }
+    if (b.dept) { conds.push("dept = ?"); args.push(cut(b.dept, 30)); }
+    if (b.subject_id) { conds.push("subject_id = ?"); args.push(cut(b.subject_id, 64)); }
+    if (b.lesson_id) { conds.push("lesson_id = ?"); args.push(cut(b.lesson_id, 64)); }
+
+    const sql = `SELECT id, uid, author, photo, title, substr(content, 1, 700) AS preview,
+                        faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name,
+                        color, files, updated, created
+                 FROM ws_notes WHERE ${conds.join(" AND ")} ORDER BY updated DESC LIMIT 120`;
+    const r = await db.prepare(sql).bind(...args).all();
+    const notes = (r.results || []).map((n) => ({ ...n, files: parseFiles(n.files) }));
+    return json({ notes });
+  }
+
+  if (b.act === "feed_get") {
+    const id = Number(b.id);
+    if (!Number.isInteger(id) || id <= 0) return json({ err: "bad" }, 400);
+    const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ? AND (is_public = 1 OR uid = ?)").bind(id, user.id).first();
+    if (!note) return json({ err: "notfound" }, 404);
+    note.files = parseFiles(note.files);
+    return json({ note });
+  }
+
   if (b.act === "list") {
     const r = await db
       .prepare(
-        `SELECT id, title, substr(content, 1, 800) AS preview,
+        `SELECT id, title, substr(content, 1, 700) AS preview,
                 faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name,
-                color, updated, created
+                color, is_public, files, updated, created
          FROM ws_notes WHERE uid = ? ORDER BY updated DESC LIMIT 200`
       )
       .bind(user.id)
       .all();
-    return json({ notes: r.results || [] });
+    const notes = (r.results || []).map((n) => ({ ...n, files: parseFiles(n.files) }));
+    return json({ notes });
   }
 
   if (b.act === "get") {
@@ -54,6 +168,7 @@ export async function handleWorkspace(req, env, user) {
     if (!Number.isInteger(id) || id <= 0) return json({ err: "bad" }, 400);
     const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ? AND uid = ?").bind(id, user.id).first();
     if (!note) return json({ err: "notfound" }, 404);
+    note.files = parseFiles(note.files);
     return json({ note });
   }
 
@@ -69,6 +184,14 @@ export async function handleWorkspace(req, env, user) {
     const lid = cut(b.lesson_id, 64);
     const lname = cut(b.lesson_name, 140);
     const color = /^#[0-9a-f]{6}$/i.test(String(b.color || "")) ? String(b.color) : "";
+    const isPublic = b.is_public ? 1 : 0;
+    const files = (Array.isArray(b.files) ? b.files : [])
+      .slice(0, 20)
+      .filter((f) => f && /^f[a-f0-9]{20}$/.test(String(f.id || "")))
+      .map((f) => ({ id: f.id, name: cut(f.name, 120), mime: cut(f.mime, 100), size: Number(f.size) || 0, url: `/api/ws-file/${f.id}` }));
+    const filesJson = JSON.stringify(files);
+    const author = cut(user.name, 60) || "User";
+    const photo = isPublic ? await cachedPhoto(env, user.id, b.photo) : "";
     const now = Date.now();
     const id = Number(b.id) || 0;
 
@@ -79,25 +202,29 @@ export async function handleWorkspace(req, env, user) {
         .prepare(
           `UPDATE ws_notes
            SET title = ?, content = ?, faculty_id = ?, faculty_name = ?, dept = ?,
-               subject_id = ?, subject_name = ?, lesson_id = ?, lesson_name = ?, color = ?, updated = ?
+               subject_id = ?, subject_name = ?, lesson_id = ?, lesson_name = ?, color = ?,
+               is_public = ?, author = ?, photo = CASE WHEN ? != '' THEN ? ELSE photo END,
+               files = ?, updated = ?
            WHERE id = ? AND uid = ?`
         )
-        .bind(title, content, fid, fname, dept, sid, sname, lid, lname, color, now, id, user.id)
+        .bind(title, content, fid, fname, dept, sid, sname, lid, lname, color, isPublic, author, photo, photo, filesJson, now, id, user.id)
         .run();
       const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ?").bind(id).first();
+      note.files = parseFiles(note.files);
       return json({ note });
     }
 
     const res = await db
       .prepare(
         `INSERT INTO ws_notes
-         (uid, title, content, faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name, color, updated, created)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (uid, title, content, faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name, color, is_public, author, photo, files, updated, created)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .bind(user.id, title, content, fid, fname, dept, sid, sname, lid, lname, color, now, now)
+      .bind(user.id, title, content, fid, fname, dept, sid, sname, lid, lname, color, isPublic, author, photo, filesJson, now, now)
       .run();
     const newId = Number(res.meta?.last_row_id || 0);
     const note = await db.prepare("SELECT * FROM ws_notes WHERE id = ?").bind(newId).first();
+    note.files = parseFiles(note.files);
     return json({ note });
   }
 

@@ -82,6 +82,19 @@ export const WS_CSS = String.raw`
 .ws-todo{display:flex;align-items:flex-start;gap:8px;margin:4px 0}
 .ws-todo input{margin-top:5px;width:16px;height:16px;cursor:pointer;flex:none}
 .ws-todo.done span{text-decoration:line-through;color:var(--mut)}
+.ws-pub{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.ws-pub.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+.ws-pub svg{width:13px;height:13px}
+.ws-files{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px}
+.ws-files-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;color:var(--mut)}
+.ws-files-hd button{font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px}
+.ws-fitem{position:relative;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--soft);display:flex;flex-direction:column;gap:6px}
+.ws-fitem img{max-width:100%;max-height:260px;border-radius:8px;object-fit:contain;align-self:flex-start}
+.ws-fitem audio,.ws-fitem video{width:100%;max-height:260px;border-radius:8px}
+.ws-frow{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
+.ws-frow a{color:var(--ink);text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-fdel{border:0!important;background:transparent!important;padding:2px 6px!important;color:var(--mut)}
+.ws-fdel:hover{color:var(--no)!important}
 .ws-foot-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 14px;border-top:1px solid var(--line);background:var(--side);font-size:11px;color:var(--mut);flex:none}
 @media(max-width:700px){
   .ws-scroll{padding:8px 8px 36px}
@@ -111,6 +124,7 @@ export const WS_HTML = String.raw`
   <div class="ws-scroll"><div class="ws-sheet">
     <div class="ws-meta-bar">
       <button class="ws-pill" id="wsLinkToggle"></button>
+      <button class="ws-pub" id="wsPubBtn"></button>
       <div class="ws-cols" id="wsCols"></div>
     </div>
     <div class="ws-link-panel" id="wsLinkPanel" hidden>
@@ -125,6 +139,14 @@ export const WS_HTML = String.raw`
     </div>
     <input id="wsTitle" type="text" maxlength="200" dir="auto">
     <div class="ws-page" id="wsPage" contenteditable="true" dir="auto"></div>
+    <div class="ws-files">
+      <div class="ws-files-hd">
+        <span id="wsFilesTitle"></span>
+        <button id="wsAddFile"></button>
+        <input id="wsFileIn" type="file" multiple hidden>
+      </div>
+      <div id="wsFileList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
   </div></div>
   <div class="ws-foot-bar"><span id="wsCounts"></span><span id="wsLinkLabel"></span></div>
 </div>
@@ -159,7 +181,10 @@ var WI={
   tag:'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01',
   save:'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8',
   print:'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
-  trash:'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6'
+  trash:'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
+  clip:'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48',
+  globe:'M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 0v20M2 12h20',
+  lock:'M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4'
 };
 
 function wt(a,f,e){return tr({ar:a,fr:f,en:e});}
@@ -176,6 +201,8 @@ function wsLang(){
   $('wsTitle').placeholder=wt('عنوان الدرس…','Titre du cours…','Lesson title…');
   $('wsPage').dataset.ph=wt('ابدأ كتابة درسك هنا…','Commencez à écrire votre cours ici…','Start writing your lesson here…');
   $('wsTheoryBtn').innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>'+wt('استيراد ملخص الدرس','Importer le résumé','Import lesson summary')+'</span>';
+  $('wsFilesTitle').textContent=wt('الملفات والوسائط المرفقة (حتى 5MB لكل ملف)','Fichiers et médias (max 5 Mo)','Attached files & media (max 5MB)');
+  $('wsAddFile').innerHTML=ic(WI.clip)+'<span>'+wt('رفع ملف / صوت / صورة','Ajouter un fichier','Upload file / audio / image')+'</span>';
   var b=document.querySelector('[data-p=ws]');
   if(b){b.innerHTML=ic('M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z')+'<span>Workspace</span>';b.title='Workspace';b.setAttribute('aria-label','Workspace');}
   wsDrawList();
@@ -206,7 +233,7 @@ function wsDrawList(){
   fb.innerHTML='';g.innerHTML='';
   var subjs={};
   WS.list.forEach(function(n){if(n.subject_name)subjs[n.subject_name]=1;});
-  var tabs=[['all',wt('الكل','Tout','All')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('مستقلة','Libres','Standalone')]];
+  var tabs=[['all',wt('الكل','Tout','All')],['linked',wt('مرتبطة بدروس','Liés aux cours','Linked')],['free',wt('حر','Libre','Free')]];
   Object.keys(subjs).sort().forEach(function(s){tabs.push(['subj:'+s,s]);});
   tabs.forEach(function(t){
     btn(fb,WS.filter===t[0]?'on':'',esc(t[1]),function(){WS.filter=t[0];wsDrawList();});
@@ -230,12 +257,14 @@ function wsDrawList(){
   }
   rows.forEach(function(n,i){
     var path=[n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
-    var badge=path?esc(path):wt('مستقل','Libre','Standalone');
+    var badge=path?esc(path):wt('حر','Libre','Free');
+    var vis=n.is_public?'🌍 ':'🔒 ';
+    var fs=Array.isArray(n.files)?n.files:[];
     var dt=new Date(Number(n.updated)||Date.now()).toLocaleDateString(lang==='ar'?'ar-DZ':lang);
     var c=btn(g,'ws-card'+(n.color?' col':''),
       '<span class="ws-bar-top"'+(n.color?' style="background:'+esc(n.color)+'"':'')+'></span>'+
-      '<div><b dir="auto">'+esc(n.title)+'</b><div class="ws-prev" dir="auto">'+esc(wsStrip(n.preview)||'—')+'</div></div>'+
-      '<div class="ws-foot"><span class="ws-tag" dir="auto">'+badge+'</span><span>'+esc(dt)+'</span></div>',
+      '<div><b dir="auto">'+vis+esc(n.title)+'</b><div class="ws-prev" dir="auto">'+esc(wsStrip(n.preview)||'—')+'</div></div>'+
+      '<div class="ws-foot"><span class="ws-tag" dir="auto">'+badge+(fs.length?' · 📎'+fs.length:'')+'</span><span>'+esc(dt)+'</span></div>',
       function(){hap('tap');wsOpen(n.id);});
     c.style.setProperty('--i',Math.min(i,12));
   });
@@ -255,7 +284,7 @@ function wsOpen(id){
   $('wsHome').hidden=true;$('wsEd').hidden=false;$('wsLinkPanel').hidden=true;
   WS.dirty=false;$('wsStat').textContent='';
   if(!id){
-    WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:''};
+    WS.cur={id:0,title:'',content:'',faculty_id:'',faculty_name:'',dept:'',subject_id:'',subject_name:'',lesson_id:'',lesson_name:'',color:'',is_public:0,files:[]};
     wsBindNote();
     $('wsTitle').focus();
     return;
@@ -270,15 +299,63 @@ function wsOpen(id){
 
 function wsBindNote(){
   var n=WS.cur;
+  n.files=Array.isArray(n.files)?n.files:[];
   $('wsTitle').value=n.title||'';
   $('wsPage').innerHTML=n.content||'';
   wsDrawColors();
+  wsDrawPub();
   wsDrawMode();
+  wsDrawFiles();
   wsUpdateCounts();
   wsSyncCheckboxes();
   if(n.faculty_id||n.subject_id||n.lesson_id)wsLoadFacs(true);
   wsUpdateLinkLabel();
 }
+
+function wsDrawPub(){
+  var b=$('wsPubBtn'),pub=!!WS.cur.is_public;
+  b.classList.toggle('on',pub);
+  b.innerHTML=ic(pub?WI.globe:WI.lock)+'<span>'+esc(pub?wt('عام (منشور في Feed)','Public (Feed)','Public (Feed)'):wt('خاص','Privé','Private'))+'</span>';
+}
+$('wsPubBtn').onclick=function(){
+  WS.cur.is_public=WS.cur.is_public?0:1;
+  wsDrawPub();hap('tap');wsMarkDirty();
+};
+
+function wsDrawFiles(){
+  var box=$('wsFileList');box.innerHTML='';
+  (WS.cur.files||[]).forEach(function(f,idx){
+    var item=el(box,'div','ws-fitem'),m=String(f.mime||''),url=esc(f.url),nm=esc(f.name||'file');
+    if(m.indexOf('image/')===0)item.insertAdjacentHTML('beforeend','<img src="'+url+'" alt="'+nm+'">');
+    else if(m.indexOf('audio/')===0)item.insertAdjacentHTML('beforeend','<audio controls src="'+url+'"></audio>');
+    else if(m.indexOf('video/')===0)item.insertAdjacentHTML('beforeend','<video controls src="'+url+'"></video>');
+    var row=el(item,'div','ws-frow','<a href="'+url+'" target="_blank" rel="noopener" download="'+nm+'">📎 '+nm+'</a>');
+    var del=btn(row,'ws-fdel',ic(I.x),function(){
+      WS.cur.files.splice(idx,1);wsDrawFiles();wsMarkDirty();
+    });
+    del.title=wt('إزالة','Supprimer','Remove');
+  });
+}
+
+$('wsAddFile').onclick=function(){$('wsFileIn').click();};
+$('wsFileIn').onchange=function(){
+  var files=Array.prototype.slice.call($('wsFileIn').files||[]);
+  $('wsFileIn').value='';
+  if(!files.length)return;
+  $('wsAddFile').disabled=true;
+  Promise.all(files.map(function(file){
+    var fd=new FormData();fd.append('file',file);
+    return fetch('/api/ws-upload',{method:'POST',headers:{authorization:'Bearer '+TOK},body:fd})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j.file;});});
+  })).then(function(added){
+    $('wsAddFile').disabled=false;
+    WS.cur.files=(WS.cur.files||[]).concat(added);
+    wsDrawFiles();wsMarkDirty();toast('✅');
+  }).catch(function(e){
+    $('wsAddFile').disabled=false;
+    toast((e&&e.msg)||T.fail);
+  });
+};
 
 function wsDrawColors(){
   var box=$('wsCols');box.innerHTML='';
@@ -294,7 +371,7 @@ function wsDrawColors(){
 function wsDrawMode(){
   var m=$('wsMode'),linked=!!(WS.cur.faculty_id||WS.cur.subject_id||WS.cur.lesson_id);
   m.innerHTML='';
-  btn(m,!linked?'on':'',esc(wt('بدون فلترة (بعنوان)','Sans filtre (libre)','Standalone')),function(){
+  btn(m,!linked?'on':'',esc(wt('حر (بعنوان)','Libre (sans cours)','Free')),function(){
     WS.cur.faculty_id='';WS.cur.faculty_name='';WS.cur.dept='';WS.cur.subject_id='';WS.cur.subject_name='';WS.cur.lesson_id='';WS.cur.lesson_name='';
     $('wsLinkBox').hidden=true;$('wsTheoryBtn').hidden=true;
     wsDrawMode();wsUpdateLinkLabel();wsMarkDirty();
@@ -309,9 +386,9 @@ function wsDrawMode(){
 
 function wsUpdateLinkLabel(){
   var n=WS.cur,p=[n.faculty_name,n.subject_name,n.lesson_name].filter(Boolean).join(' › ');
-  var lbl=p||wt('بدون ربط (اضغط للربط بدرس)','Sans lien (cliquer pour lier)','Standalone (click to link)');
+  var lbl=p||wt('حر (اضغط للربط بدرس)','Libre (cliquer pour lier)','Free (click to link)');
   $('wsLinkToggle').innerHTML=ic(WI.tag)+'<span dir="auto">'+esc(lbl)+'</span>';
-  $('wsLinkLabel').textContent=p||wt('درس مستقل','Cours indépendant','Standalone lesson');
+  $('wsLinkLabel').textContent=p||wt('مشروع حر','Projet libre','Free project');
 }
 
 /* ===== فلترة الكلية ← السنة ← المادة ← الدرس من Supabase ===== */
@@ -542,7 +619,8 @@ function wsSaveNow(quiet){
     act:'save',id:n.id||0,title:title,content:$('wsPage').innerHTML,
     faculty_id:n.faculty_id==='_pick'?'':n.faculty_id,faculty_name:n.faculty_name||'',
     dept:n.dept||'',subject_id:n.subject_id||'',subject_name:n.subject_name||'',
-    lesson_id:n.lesson_id||'',lesson_name:n.lesson_name||'',color:n.color||''
+    lesson_id:n.lesson_id||'',lesson_name:n.lesson_name||'',color:n.color||'',
+    is_public:n.is_public?1:0,files:n.files||[],photo:get('uphoto')
   }).then(function(r){
     WS.cur=r.note;WS.dirty=false;
     $('wsStat').textContent=wt('تم الحفظ ✓','Enregistré ✓','Saved ✓');
