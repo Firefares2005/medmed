@@ -200,6 +200,7 @@ function go(step){
   S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.wil='';S.sj='';S.q='';
   if(step==='mode'){S.eco=null;S.ey='';S.es='';S.gr='';draw();return;}
   if(step==='res'){draw();resLoad(id);return;}
+  if(RZ_STEPS.indexOf(step)>-1){rzGo(step,id);return;}
   if(step==='eco'){
     S.ey='';S.es='';
     if(S.eco&&S.eco.length){draw();return;}
@@ -208,9 +209,92 @@ function go(step){
   if(step==='ecosubj'){S.es='';draw();return;}
   if(step==='ecocase'){draw();return;}
   draw();
-  var req=step==='lesson'?{act:'overview',subj:S.subj}:{act:'items',step:step,fac:S.fac,dept:S.dept};
+  var req=step==='lesson'?{act:'overview',subj:S.subj,cc:S.cc}:{act:'items',step:step,fac:S.fac,dept:S.dept};
   post('/api/qb',req).then(function(r){if(id!==seq)return;if(step==='lesson')S.data=r;else S.items=r.items;draw();})
   .catch(function(){if(id!==seq)return;S.err=T.fail;draw();});
+}
+/* ===== الدولة + ريزيدانا ===== */
+var RZ_STEPS=['rz','rzsubj','rzlesson'];
+var CC=[{code:'DZ',name_ar:'الجزائر',name_fr:'Algérie',name_en:'Algeria'}];
+S.cc='DZ';
+XL.country={ar:'الدولة',fr:'Pays',en:'Country'};
+XL.rz={ar:'ريزيدانا',fr:'Résidanat',en:'Residency'};
+XL.rzD={ar:'أسئلة مسابقة الريزيدانا حسب المادة والدرس',fr:'QCM du résidanat par module et cours',en:'Residency MCQs by subject and lesson'};
+sb('countries?select=code,name_ar,name_fr,name_en&order=sort_order.asc').then(function(r){
+  if(r.length)CC=r;
+  if(S.step==='faculty'||S.step==='eco'||S.step==='rz')draw();
+}).catch(function(){});
+function inCc(r){return (r.country_code||'DZ')===S.cc;}
+function ccBar(par){
+  var f=el(par,'div','tools');
+  f.insertAdjacentHTML('beforeend','<span class="mut">'+esc(xt('country'))+':</span>');
+  CC.forEach(function(c){btn(f,S.cc===c.code?'on':'',esc(c['name_'+lang]||c.name_ar),function(){S.cc=c.code;draw();});});
+}
+function rzAll(path,out){
+  out=out||[];
+  return sb(path+'&limit=1000&offset='+out.length).then(function(r){
+    out=out.concat(r);
+    return r.length<1000?out:rzAll(path,out);
+  });
+}
+function rzGo(step,id){
+  draw();
+  var req;
+  if(step==='rz')req=sb('faculties?select=id,name_ar,name_fr&order=sort_order.asc');
+  else if(step==='rzsubj')req=sb('residency_subjects?select=id,name&faculty_id=eq.'+S.rzFac.id+'&order=sort_order.asc,name.asc');
+  else req=Promise.all([
+    sb('residency_lessons?select=id,name&subject_id=eq.'+S.rzSubj.id+'&order=sort_order.asc,name.asc'),
+    rzAll('residency_questions?select=*&subject_id=eq.'+S.rzSubj.id+'&country_code=eq.'+S.cc+'&order=question_order.asc.nullslast,id.asc')
+  ]);
+  req.then(function(r){
+    if(id!==seq)return;
+    if(step==='rzlesson')S.data={lessons:r[0],rows:r[1]};else S.items=r;
+    draw();
+  }).catch(function(){if(id!==seq)return;S.err=T.fail;draw();});
+}
+function rzStart(rows,name){
+  rows.forEach(function(q){
+    var opts=Array.isArray(q.options)?q.options:[],ans=q.answer_indices||[];
+    cache[q.id]={text:q.question_text,img:q.image_url,opts:opts,ans:ans,multi:ans.length>1||q.max_selections>1,ex:q.explanation||'',open:!opts.length,sol:''};
+  });
+  start(rows,name,S.rzSubj.name);
+}
+function drawRz(){
+  var h=$('home'),n=RZ_STEPS.indexOf(S.step);h.innerHTML='';
+  var fname=function(f){return lang==='ar'?f.name_ar:f.name_fr;};
+  var c=el(h,'div','chips crumbs');
+  btn(c,'',esc(xt('rz'))+' ✎',function(){go('mode');});
+  if(n>0)btn(c,'',esc(fname(S.rzFac))+' ✎',function(){go('rz');});
+  if(n>1)btn(c,'',esc(S.rzSubj.name)+' ✎',function(){go('rzsubj');});
+  h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+[T.faculty,T.subject,T.lesson][n]+'</h1><b class="mut" dir="ltr">'+(n+1)+' / 3</b></div>');
+  if(n===0)ccBar(h);
+  if(S.err){h.insertAdjacentHTML('beforeend','<p>'+esc(S.err)+'</p>');btn(h,'',xt('again'),function(){go(S.step);});return;}
+  var g=document.createElement('div');g.className='grid';
+  if(!(n===2?S.data:S.items)){
+    for(var k=0;k<8;k++)el(g,'div','sk');
+    h.appendChild(g);return;
+  }
+  if(n<2){
+    h.appendChild(g);
+    S.items.forEach(function(it){
+      card(g,n===0?fname(it):it.name,null,'',function(){
+        if(n===0){S.rzFac=it;go('rzsubj');}else{S.rzSubj=it;go('rzlesson');}
+      });
+    });
+    if(!S.items.length)el(g,'p','mut none',esc(T.empty));
+    return;
+  }
+  var filter=search(h,g),years={},wils={};h.appendChild(g);
+  S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;var w=wilOf(r);if(w)wils[w]=1;});
+  fchips(filter.bar,T.years,Object.keys(years).sort().reverse(),'yr',false,null,true);
+  fchips(filter.bar,xt('state'),Object.keys(wils).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true);
+  var rows=S.data.rows.filter(function(r){return (!S.yr||String(r.year)===S.yr)&&(!S.wil||wilOf(r)===S.wil);});
+  card(g,T.all,rows.length,'all',function(){rzStart(rows,T.all);});
+  S.data.lessons.forEach(function(l){
+    var x=rows.filter(function(r){return r.lesson_id===l.id;});
+    card(g,l.name,x.length,'',function(){rzStart(x,l.name);});
+  });
+  filter();
 }
 function yearName(d){var i=['first','second','third','fourth','fifth','sixth'].indexOf(d.dept);return lang==='ar'?d.name:(lang==='fr'?'Année ':'Year ')+(i+1);}
 function wilOf(r){return String(r.state||'').replace(/^ولاية\s+/,'').trim();}
@@ -221,7 +305,8 @@ function drawMode(){
   var modes=[
     ['qbank',xt('qbankD'),I.doc,'faculty'],
     ['res',rt('resD'),'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>','res'],
-    ['ecos',xt('ecosD'),I.steth,'eco']
+    ['ecos',xt('ecosD'),I.steth,'eco'],
+    ['rz',xt('rzD'),I.cup,'rz']
   ];
   modes.forEach(function(m,k){
     var lbl=m[0]==='res'?rt('res'):xt(m[0]);
@@ -230,7 +315,7 @@ function drawMode(){
   });
 }
 function ecoLoad(id){
-  sb('ecos?select=id,state,grade,year,subject,chapter,title,eco_text,eco_order,image_urls,eco_questions(count)&order=year.desc,subject.asc,eco_order.asc')
+  sb('ecos?select=id,country_code,state,grade,year,subject,chapter,title,eco_text,eco_order,image_urls,eco_questions(count)&order=year.desc,subject.asc,eco_order.asc')
   .then(function(r){if(id!==seq)return;S.eco=r;draw();})
   .catch(function(){if(id!==seq)return;S.err=T.fail;S.eco=[];draw();});
 }
@@ -245,10 +330,10 @@ function gradeName(g){
   return 'Year '+n;
 }
 function gradesOf(){
-  var m={};S.eco.forEach(function(e){var g=grOf(e);if(g)m[g]=1;});
+  var m={};S.eco.filter(inCc).forEach(function(e){var g=grOf(e);if(g)m[g]=1;});
   return Object.keys(m).sort(function(a,b){return a-b;});
 }
-function ecoList(){return S.eco.filter(function(e){return !S.gr||grOf(e)===S.gr;});}
+function ecoList(){return S.eco.filter(function(e){return inCc(e)&&(!S.gr||grOf(e)===S.gr);});}
 function gradeBar(par,full){fchips(par,xt('grade'),gradesOf(),'gr',full,gradeName,true);}
 /* ECOS خطوة بخطوة: سنة الامتحان ← المادة ← الحالة */
 function drawEco(){
@@ -265,6 +350,7 @@ function drawEco(){
   if(!S.eco.length){h.insertAdjacentHTML('beforeend','<p class="mut none">'+esc(xt('noEco'))+'</p>');return;}
   var u=xt('cases'),m={},filter,list=ecoList();
   if(n===0){
+    ccBar(h);
     gradeBar(el(h,'div','tools'),true);
     h.appendChild(g);
     list.forEach(function(e){var y=eyOf(e);m[y]=(m[y]||0)+1;});
@@ -311,6 +397,7 @@ function ecoStart(e){
 function draw(){
   if(S.step==='mode')return drawMode();
   if(S.step==='res')return drawRes();
+  if(RZ_STEPS.indexOf(S.step)>-1)return drawRz();
   if(ECOS.indexOf(S.step)>-1)return drawEco();
   var h=$('home'),n=ORDER.indexOf(S.step);h.innerHTML='';
   var c=el(h,'div','chips crumbs');
@@ -318,6 +405,7 @@ function draw(){
   ORDER.slice(0,n).forEach(function(s){var v=S[KEY[s]];btn(c,'',esc(s==='year'?yearName(v):v.name)+' ✎',function(){go(s);});});
   h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+T[S.step]+'</h1><b class="mut" dir="ltr">'+(n+1)+' / 4</b></div>');
   if(S.step==='lesson')h.insertAdjacentHTML('beforeend','<div class="mut sub">'+T.sub+'</div>');
+  if(n===0)ccBar(h);
   if(S.err){h.insertAdjacentHTML('beforeend','<p>'+S.err+'</p>');btn(h,'',T['new'],function(){ready=boot();ready.then(function(){go('mode');},function(){toast(T.fail);});});return;}
   var g=document.createElement('div'),filter;g.className='grid';
   if(!(S.step==='lesson'?S.data:S.items)){

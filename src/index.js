@@ -7925,7 +7925,8 @@ async function qbApi(req, env) {
       const lessons = await sb(env, `lessons?select=id,name&subject_id=eq.${b.subj.id}&order=sort_order.asc,name.asc`);
       const parts = [`subject.eq."${qbClean(b.subj.name)}"`];
       if (lessons.length) parts.push(`lesson_id.in.(${lessons.map((x) => x.id).join(",")})`);
-      const rows = await sbAll(env, `all_questions?select=id,lesson_id,state,year&or=${encodeURIComponent(`(${parts.join(",")})`)}&order=question_order.asc.nullslast,id.asc`);
+      const cc = /^[A-Z]{2}$/.test(b.cc) ? b.cc : "DZ";
+      const rows = await sbAll(env, `all_questions?select=id,lesson_id,state,year&country_code=eq.${cc}&or=${encodeURIComponent(`(${parts.join(",")})`)}&order=question_order.asc.nullslast,id.asc`);
       return mmJson({ lessons, rows });
     }
     if (b.act === "q") {
