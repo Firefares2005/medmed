@@ -103,7 +103,7 @@ var snowSync=(function(){
   var SOLID='.box,.opt,.card,.sk,.res-card,.res-top,.res-bar,.tools,.crumbs,.hd>*,.sub,.none,.col>p,#home>p,#home>button';
   var AROUND='.comp,.msg,.hero h1,.hero p,.hero .lg,.starts button';
   /* Feed: البطاقات + الرأس + البحث + الأزرار + الفلاتر + ورقة الدرس */
-  var FEEDS='.fd-card,.fdh>*,.sbox,.fd-modes button,.fd-fbar select,.none,.fd-rtop button,.fd-sheet';
+  var FEEDS='.ux-card,.ux-head>*,.ux-bar .sbox,.ux-bar select,.ux-bar .ux-btn,.fd-modes button,.none,.fd-rtop button,.fd-sheet';
   /* صفحة الأدوات: الثلج في إطار حول مربع الإدخال فقط */
   function box(target){
     if(target.id!=='p-tools')return target.getBoundingClientRect();
