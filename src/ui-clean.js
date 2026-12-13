@@ -37,6 +37,9 @@ export const UI_CSS = String.raw`
 #p-ws .ws-page{min-height:60vh}
 #p-ws .ws-tb{width:max-content;max-width:100%;margin:0 auto}
 .ws-callout>span:first-child{display:none}
+#p-ws .ws-page img{max-width:100%;border-radius:8px}
+#p-ws .ws-page table{display:block;overflow-x:auto}
+#p-ws .ws-page li{margin:3px 0}
 .ux-file{display:inline-flex;align-items:center;gap:7px;min-width:0;font-weight:600}
 .ux-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:700px){
@@ -207,4 +210,108 @@ function wsDrawFiles(){
 function fdFileBlock(f){
   return '<div class="fd-fitem">'+uxMedia(f)+'<div class="fd-fdoc">'+uxName(f)+uxDl(esc(f.url),esc(f.name||'file'))+'</div></div>';
 }
+
+/* ===== اللصق المنظم في المحرر ===== */
+function pzInline(s){return esc(s).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');}
+var PZ_UL=/^\s*(?:[•·▪●◦■□➢➤✓\uF0B7\uF0A7]\s*|[-–*o]\s+)/,PZ_OL=/^\s*(?:\d{1,3}|[٠-٩]{1,3})[.)\-]\s+/;
+
+/* نص عادي (PDF أو ملف نصي) ← عناوين وقوائم وجداول وفقرات */
+function pzText(text){
+  var out='',para='',list='',rows=[],prev=0;
+  function flushP(){if(para){out+='<p dir="auto">'+pzInline(para)+'</p>';para='';}}
+  function flushL(){if(list){out+='</'+list+'>';list='';}}
+  function flushT(){
+    if(rows.length>1)out+='<table><tbody>'+rows.map(function(r,i){var t=i?'td':'th';return '<tr>'+r.map(function(c){return '<'+t+' dir="auto">'+pzInline(c.trim())+'</'+t+'>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
+    else if(rows.length)out+='<p dir="auto">'+pzInline(rows[0].join(' '))+'</p>';
+    rows=[];
+  }
+  function flush(){flushP();flushL();flushT();}
+  text.replace(/\r/g,'').split('\n').forEach(function(raw){
+    var l=raw.trim(),m;
+    if(!l){flush();return;}
+    if(l.indexOf('\t')>0){flushP();flushL();rows.push(l.split('\t'));return;}
+    flushT();
+    if((m=l.match(/^(#{1,6})\s+(.*)/))){flush();var h=Math.min(m[1].length,3);out+='<h'+h+' dir="auto">'+pzInline(m[2])+'</h'+h+'>';return;}
+    var kind=PZ_UL.test(l)?'ul':PZ_OL.test(l)?'ol':'';
+    if(kind){flushP();if(list!==kind){flushL();out+='<'+kind+'>';list=kind;}out+='<li dir="auto">'+pzInline(l.replace(kind==='ul'?PZ_UL:PZ_OL,''))+'</li>';return;}
+    flushL();
+    if(l.length<60&&/[:：]$/.test(l)){flushP();out+='<h3 dir="auto">'+pzInline(l.slice(0,-1))+'</h3>';return;}
+    /* دمج الأسطر المقطوعة */
+    if(para&&(prev<45||/[.!?؟:]$/.test(para)))flushP();
+    para=para?para+' '+l:l;prev=l.length;
+  });
+  flush();return out;
+}
+
+/* محتوى منسق (Word / مواقع) ← وسوم نظيفة فقط */
+function pzHtml(html){
+  var doc=new DOMParser().parseFromString(html,'text/html');
+  function walk(node){
+    var out='';
+    Array.prototype.forEach.call(node.childNodes,function(n){
+      if(n.nodeType===3){out+=esc(n.nodeValue.replace(/\s+/g,' '));return;}
+      if(n.nodeType!==1)return;
+      var t=n.tagName.toLowerCase();
+      if(/^(script|style|meta|title|head|noscript|iframe|object|button|input|svg)$/.test(t))return;
+      var st=n.getAttribute('style')||'';
+      if(/mso-list:\s*ignore/i.test(st)){out+='• ';return;}
+      if(t==='br'){out+='<br>';return;}
+      if(t==='hr'){out+='<hr>';return;}
+      if(t==='img'){var s=n.getAttribute('src')||'';if(/^https:\/\//i.test(s))out+='<img src="'+esc(s)+'" alt="">';return;}
+      var inner=walk(n),text=inner.replace(/<[^>]+>|&nbsp;/g,'').trim();
+      if(!text&&!/<(img|hr|td|th)/.test(inner)&&!/^(td|th)$/.test(t)){out+=/^(span|b|i|em|strong)$/.test(t)?inner:'';return;}
+      if(/^h[1-6]$/.test(t)){var h=Math.min(Number(t[1]),3);out+='<h'+h+' dir="auto">'+inner+'</h'+h+'>';}
+      else if(/^(ul|ol|li|table|tbody|thead|tr|blockquote)$/.test(t))out+='<'+t+(t==='li'?' dir="auto"':'')+'>'+inner+'</'+t+'>';
+      else if(t==='td'||t==='th')out+='<'+t+' dir="auto">'+inner.replace(/<\/?p[^>]*>/g,' ').trim()+'</'+t+'>';
+      else if(t==='a'){var u=n.getAttribute('href')||'';out+=/^https?:\/\//i.test(u)?'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+inner+'</a>':inner;}
+      else if(t==='strong'||(t==='b'&&!/font-weight:\s*normal/i.test(st))||(t==='span'&&/font-weight:\s*(bold|[6-9]00)/i.test(st)))out+='<strong>'+inner+'</strong>';
+      else if(t==='em'||t==='i')out+='<em>'+inner+'</em>';
+      else if(t==='u'||t==='code')out+='<'+t+'>'+inner+'</'+t+'>';
+      else if(t==='pre')out+='<p><code>'+inner+'</code></p>';
+      else if(t==='p'||t==='div')out+=/<(p|div|h\d|ul|ol|table|blockquote)[ >]/.test(inner)?inner:'<p dir="auto">'+inner.trim()+'</p>';
+      else out+=inner;
+    });
+    return out;
+  }
+  var box=document.createElement('div');box.innerHTML=walk(doc.body);
+  /* فقرات Word النقطية ← قوائم حقيقية، والسطر العريض القصير ← عنوان */
+  var list=null;
+  Array.prototype.slice.call(box.querySelectorAll('p')).forEach(function(p){
+    if(p.closest('li'))return;
+    var tx=p.textContent.trim(),kind=PZ_UL.test(tx)?'UL':PZ_OL.test(tx)?'OL':'';
+    if(kind){
+      if(!list||list.tagName!==kind||p.previousElementSibling!==list){list=document.createElement(kind);p.parentNode.insertBefore(list,p);}
+      var li=el(list,'li','',p.innerHTML.replace(/^(\s|&nbsp;|<[^>]+>)*(?:[•·▪●◦■□➢➤✓\uF0B7\uF0A7o*–-]|[\d٠-٩]{1,3}[.)-])(\s|&nbsp;)*/,'$1'));li.dir='auto';p.remove();return;
+    }
+    var f=p.firstElementChild;
+    if(tx.length<70&&f&&f.tagName==='STRONG'&&f.textContent.trim()===tx){var h=document.createElement('h3');h.dir='auto';h.textContent=tx;p.replaceWith(h);}
+  });
+  return box.innerHTML;
+}
+
+/* ملف أو صورة منسوخة ← مرفق */
+function pzUpload(files){
+  toast(wt('جارٍ الرفع…','Envoi…','Uploading…'));
+  var note=WS.cur;
+  Promise.all(files.map(function(file){
+    var fd=new FormData();fd.append('file',file);
+    return fetch('/api/ws-upload',{method:'POST',headers:{authorization:'Bearer '+TOK},body:fd})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j.file;});});
+  })).then(function(added){
+    if(WS.cur!==note)return;
+    note.files=(note.files||[]).concat(added);wsDrawFiles();wsMarkDirty();toast(wt('أُضيف إلى المرفقات','Ajouté aux pièces jointes','Added to attachments'));
+  }).catch(function(e){toast((e&&e.msg)||T.fail);});
+}
+
+$('wsPage').addEventListener('paste',function(e){
+  var cd=e.clipboardData;if(!cd)return;
+  var html=cd.getData('text/html'),text=cd.getData('text/plain'),files=Array.prototype.slice.call(cd.files||[]);
+  if(files.length&&!html){e.preventDefault();pzUpload(files);return;}
+  var clean=html?pzHtml(html):'';
+  if(!clean&&text)clean=text.indexOf('\n')<0&&text.indexOf('\t')<0?esc(text):pzText(text);
+  if(!clean)return;
+  e.preventDefault();
+  document.execCommand('insertHTML',false,clean);
+  wsSyncCheckboxes();wsMarkDirty();
+});
 `;
