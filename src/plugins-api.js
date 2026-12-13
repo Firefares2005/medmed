@@ -1,5 +1,5 @@
 /* plugins-api.js : مسار /api/plg */
-const MAX_CODE = 500000, MAX_TOTAL = 1900000;
+const MAX_CODE = 700000, MAX_TOTAL = 1900000;
 // توكنز الذكاء اليومية (تقدير: كل 3 أحرف ≈ توكن). 0 = بلا حد
 const AI_TOK_FREE = 40000, AI_TOK_SUB = 300000, AI_MAX_INPUT = 40000;
 const tokOf = (...s) => Math.ceil(s.reduce((n, x) => n + String(x || "").length, 0) / 3);
