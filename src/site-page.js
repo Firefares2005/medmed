@@ -1,5 +1,6 @@
 import { ICON } from './icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
+import { TOOLS_CLEAN_CSS } from './tools-clean.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
 import { DRUGS_CSS, DRUGS_JS } from './drugs-page.js';
@@ -126,6 +127,7 @@ input:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 4px var(--soft)}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.2}}
 ${SESSION_CSS}
 ${TOOLS_CSS}
+${TOOLS_CLEAN_CSS}
 ${ACCOUNT_CSS}
 ${ECG_CSS}
 ${DRUGS_CSS}
