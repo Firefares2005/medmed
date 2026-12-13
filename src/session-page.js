@@ -398,6 +398,39 @@ function ecoStart(e){
   })
   .catch(function(){toast(T.fail);});
 }
+/* ===== إحصائية الأسئلة المكررة داخل المادة ===== */
+var DS={};
+function dsNorm(s){return norm(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+function dsLoad(){
+  var key=S.cc+':'+S.subj.id;
+  if(DS[key])return DS[key];
+  var parts=['subject.eq."'+String(S.subj.name).replace(/[,()"'*\\%]/g,' ')+'"'];
+  if(S.data.lessons.length)parts.push('lesson_id.in.('+S.data.lessons.map(function(l){return l.id;}).join(',')+')');
+  var path='all_questions?select=id,question_text&country_code=eq.'+S.cc+'&or='+encodeURIComponent('('+parts.join(',')+')')+'&order=id.asc';
+  return DS[key]=rzAll(path).then(function(rows){
+    var m={};
+    rows.forEach(function(r){
+      var k=dsNorm(r.question_text);
+      if(k.length<12)return;
+      m[k]=(m[k]||0)+1;
+    });
+    var extra=0;
+    Object.keys(m).forEach(function(k){if(m[k]>1)extra+=m[k]-1;});
+    return {extra:extra,total:rows.length};
+  }).catch(function(){delete DS[key];return null;});
+}
+function dupStat(box){
+  box.textContent=tr({ar:'جاري حساب الأسئلة المكررة…',fr:'Calcul des doublons…',en:'Counting duplicates…'});
+  dsLoad().then(function(r){
+    if(!box.isConnected)return;
+    if(!r){box.textContent='';return;}
+    if(!r.extra){
+      box.textContent='✓ '+tr({ar:'لا توجد أسئلة مكررة في هذه المادة',fr:'Aucun doublon dans ce module',en:'No duplicate questions in this subject'});
+      return;
+    }
+    box.innerHTML='⚠️ <b>'+r.extra+'</b> '+esc(tr({ar:'سؤال مكرر في هذه المادة (من أصل',fr:'question(s) en double dans ce module (sur',en:'duplicate question(s) in this subject (out of'}))+' '+r.total+')';
+  });
+}
 function draw(){
   if(S.step==='mode')return drawMode();
   if(S.step==='res')return drawRes();
@@ -425,6 +458,9 @@ function draw(){
   }
   var years={},wils={};
   filter=search(h,g);h.appendChild(g);
+  var dsBox=el(filter.bar,'div','mut');
+  dsBox.style.cssText='flex-basis:100%;font-size:13px;order:-1';
+  dupStat(dsBox);
   S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;var w=wilOf(r);if(w)wils[w]=1;});
   var f=el(filter.bar,'div','yrs');
   f.insertAdjacentHTML('beforeend','<span class="mut">'+T.years+':</span>');
