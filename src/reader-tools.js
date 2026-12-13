@@ -8,7 +8,7 @@ export const RT_CSS = String.raw`
 .rt-c4{background:rgba(244,114,182,.4)}
 .rt-u{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:#ef4444}
 #fdView.rr-on .rt-hl{cursor:pointer}
-#rr{position:fixed;z-index:30;inset-inline-end:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px;max-height:calc(100dvh - 150px);overflow-y:auto;scrollbar-width:none;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 28px -12px rgba(0,0,0,.28);animation:fade .25s}
+#rr{position:fixed;z-index:30;inset-inline-start:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px;max-height:calc(100dvh - 150px);overflow-y:auto;scrollbar-width:none;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 28px -12px rgba(0,0,0,.28);animation:fade .25s}
 #rr::-webkit-scrollbar{display:none}
 #rr button{position:relative;overflow:visible;width:38px;height:38px;min-height:38px;flex:none;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;color:var(--mut);border-radius:50%;font-weight:700;font-size:14px}
 #rr button:hover{background:var(--soft);color:var(--ink)}
@@ -24,18 +24,18 @@ export const RT_CSS = String.raw`
 #rr .ul{text-decoration:underline;text-decoration-color:#ef4444;text-decoration-thickness:2px;text-underline-offset:3px}
 #rr .ul.sel{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 #rr .rrtl{position:absolute;top:-2px;inset-inline-end:-2px;padding:0 4px;height:15px;border-radius:999px;background:var(--ok);color:#fff;font-size:9px;font-weight:700;line-height:15px;text-transform:uppercase;border:1.5px solid var(--card)}
-.rr-pop{position:fixed;z-index:31;inset-inline-end:56px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.28);animation:up .18s var(--ease) backwards}
+.rr-pop{position:fixed;z-index:31;inset-inline-start:56px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.28);animation:up .18s var(--ease) backwards}
 .rr-pop button{border:0;background:transparent;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;text-align:center;white-space:nowrap}
 .rr-pop button:hover{background:var(--soft)}
 .rr-pop button.on{background:var(--ink);color:var(--bg)}
 .rr-pop .pct{text-align:center;font-size:12px;color:var(--mut);padding:2px 0}
 @keyframes rrspin{to{transform:rotate(360deg)}}
-@media(max-width:1000px){#fdView .fd-read{padding-inline-end:58px}}
+@media(max-width:1000px){#fdView .fd-read{padding-inline-start:58px}}
 @media(max-width:700px){
-  #rr{inset-inline-end:6px;padding:5px}
+  #rr{inset-inline-start:6px;padding:5px}
   #rr button{width:36px;height:36px;min-height:36px}
-  .rr-pop{inset-inline-end:54px}
-  #fdView .fd-read{padding-inline:12px 58px}
+  .rr-pop{inset-inline-start:54px}
+  #fdView .fd-read{padding-inline:58px 12px}
 }
 `;
 
@@ -49,8 +49,8 @@ var RI={
 };
 var TRL=[['ar','العربية'],['fr','Français'],['en','English']];
 
-var rr=document.createElement('div');rr.id='rr';rr.hidden=true;rr.dir='ltr';document.body.appendChild(rr);
-var rrPop=document.createElement('div');rrPop.className='rr-pop';rrPop.hidden=true;rrPop.dir='ltr';document.body.appendChild(rrPop);
+var rr=document.createElement('div');rr.id='rr';rr.hidden=true;document.body.appendChild(rr);
+var rrPop=document.createElement('div');rrPop.className='rr-pop';rrPop.hidden=true;document.body.appendChild(rrPop);
 rr.addEventListener('mousedown',function(e){e.preventDefault();});
 
 /* ---------- الترجمة ---------- */
