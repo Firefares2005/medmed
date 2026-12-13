@@ -1,4 +1,4 @@
-/* snow-page.js : ثلج الكريسماس لصفحة الجلسات وصفحة حل السؤال. site-page.js يستورده ويدمجه. */
+/* snow-page.js : ثلج الكريسماس لصفحة الجلسات وصفحة حل السؤال وصفحة Feed. site-page.js يستورده ويدمجه. */
 
 export const SNOW_CSS = String.raw`
 /* فوق الاختبار (20) وتحت القوائم والإعدادات (35+). لا يمنع اللمس أبداً */
@@ -77,13 +77,14 @@ var snowSync=(function(){
     }
   }
 
-  /* أين نعرض الثلج؟ داخل منطقة السؤال، أو صفحة الجلسات */
+  /* أين نعرض الثلج؟ داخل منطقة السؤال، أو صفحة الجلسات، أو Feed */
   function area(){
     var sub=$('subx');
     if(sub&&!sub.hidden)return null;
     if(!$('quiz').hidden)return $('quiz').classList.contains('out')?null:$('qb');
     if($('p-qb').classList.contains('on'))return $('p-qb');
     if($('p-lab').classList.contains('on'))return $('p-lab');
+    if($('p-feed')&&$('p-feed').classList.contains('on'))return $('p-feed');
     return $('p-tools').classList.contains('on')?$('p-tools'):null;
   }
   function fit(r){
@@ -101,6 +102,8 @@ var snowSync=(function(){
   /* نمسح الثلج من فوق البطاقات والمحتوى فيظهر في الفراغات فقط */
   var SOLID='.box,.opt,.card,.sk,.res-card,.res-top,.res-bar,.tools,.crumbs,.hd>*,.sub,.none,.col>p,#home>p,#home>button';
   var AROUND='.comp,.msg,.hero h1,.hero p,.hero .lg,.starts button';
+  /* Feed: البطاقات + الرأس + البحث + الأزرار + الفلاتر + ورقة الدرس */
+  var FEEDS='.fd-card,.fdh>*,.sbox,.fd-modes button,.fd-fbar select,.none,.fd-rtop button,.fd-sheet';
   /* صفحة الأدوات: الثلج في إطار حول مربع الإدخال فقط */
   function box(target){
     if(target.id!=='p-tools')return target.getBoundingClientRect();
@@ -111,7 +114,7 @@ var snowSync=(function(){
   }
   var LABS='.lab-hist button,.lab-tools button,.lab-q,.lab-head,.lab-pane>div:not(.lab-head),.lab-pane>p,.lab-pane>button,.lab-pane>textarea,.lab-note';
   function cutContent(){
-    var root=area(),tools=root.id==='p-tools',list=root.querySelectorAll(tools?AROUND:root.id==='p-lab'?LABS:SOLID);
+    var root=area(),tools=root.id==='p-tools',list=root.querySelectorAll(tools?AROUND:root.id==='p-lab'?LABS:root.id==='p-feed'?FEEDS:SOLID);
     var limit=tools?$('tbody').getBoundingClientRect().bottom:1e9;
     cx.globalCompositeOperation='destination-out';cx.fillStyle='#000';
     for(var i=0;i<list.length;i++){
@@ -153,7 +156,7 @@ var snowSync=(function(){
   }
 
   var watch=new MutationObserver(sync);
-  ['quiz','p-qb','p-tools','p-lab','subx'].forEach(function(id){if($(id))watch.observe($(id),{attributes:true,attributeFilter:['hidden','class']});});
+  ['quiz','p-qb','p-tools','p-lab','p-feed','fdList','fdView','subx'].forEach(function(id){if($(id))watch.observe($(id),{attributes:true,attributeFilter:['hidden','class']});});
   watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-calm']});
   new MutationObserver(build).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   if($('tSnow'))$('tSnow').addEventListener('click',function(){setTimeout(sync,0);});
