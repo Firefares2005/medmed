@@ -16,6 +16,7 @@ import { WS_CSS, WS_HTML, WS_JS } from './workspace-page.js';
 import { FEED_CSS, FEED_HTML, FEED_JS } from './feed-page.js';
 import { UI_CSS, UI_JS } from './ui-clean.js';
 import { TR_CSS, TR_JS } from './translate-page.js';
+import { RT_CSS, RT_JS } from './reader-tools.js';
 import { SNOW_CSS, SNOW_JS } from './snow-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
@@ -142,6 +143,7 @@ ${WS_CSS}
 ${FEED_CSS}
 ${UI_CSS}
 ${TR_CSS}
+${RT_CSS}
 ${SNOW_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
@@ -416,6 +418,7 @@ ${WS_JS}
 ${FEED_JS}
 ${UI_JS}
 ${TR_JS}
+${RT_JS}
 ${SNOW_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';

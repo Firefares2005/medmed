@@ -73,10 +73,11 @@ function trMount(v){
   }
   function run(l){
     if(S.cur===l)return apply('');
-    if(!S.nodes){
-      S.nodes=trNodes([title,page]);
-      S.orig=S.nodes.map(function(n){return n.nodeValue;});
-    }
+    if(!S.nodes||S.ver!==page.dataset.ver){
+  S.nodes=trNodes([title,page]);
+  S.orig=S.nodes.map(function(n){return n.nodeValue;});
+  S.cache={};S.ver=page.dataset.ver;
+}
     if(S.cache[l])return apply(l);
     g.classList.add('busy');bs[l].classList.add('on','ld');
     var out=new Array(S.nodes.length);
