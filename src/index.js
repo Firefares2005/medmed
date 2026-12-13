@@ -3695,12 +3695,12 @@ async function qbNext(env, cb, sid, s) {
   for (;;) {
     s.items = await qbItems(env, s);
     const real = s.items.filter((x) => !x.all).length;
-    if (s.step === "wilaya" && real < 2) {
+    if (s.step === "wilaya" && real < 1) {
       s.wil = null;
       s.step = "yr";
       continue;
     }
-    if (s.step === "yr" && real < 2) {
+    if (s.step === "yr" && real < 1) {
       s.yr = null;
       const ids = s.rows
         .filter((r) => (!s.wil || r.w === s.wil) && (!s.yr || r.y === s.yr))
@@ -4026,7 +4026,7 @@ async function qbMenuAction(env, cb, sid, s, act) {
     s.step = prev;
     if (s.step === "wilaya") {
       s.items = await qbItems(env, s);
-      if (s.items.filter((x) => !x.all).length < 2) s.step = "lesson"; // الولاية كانت متخطاة
+      if (s.items.filter((x) => !x.all).length < 1) s.step = "lesson"; // الولاية كانت متخطاة
     }
     s.page = 0;
     s.items = await qbItems(env, s);
@@ -8244,7 +8244,7 @@ async function chCallback(env, cb) {
   const move = async (step) => {
     s.step = step; s.page = 0; s.items = await chItems(env, s);
     if (step === "wilaya") {
-      s.skipWil = s.items.filter((x) => !x.all).length < 2;
+      s.skipWil = s.items.filter((x) => !x.all).length < 1;
       if (s.skipWil) {
         s.wil = null; s.step = "time"; s.items = await chItems(env, s);
       }

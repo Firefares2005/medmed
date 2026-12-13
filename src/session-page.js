@@ -43,6 +43,10 @@ export const SESSION_CSS = String.raw`
 .fx .opt.no{animation:shake .45s}
 .fx .why{animation:up .5s .15s var(--ease) backwards}
 .why{margin-top:10px;white-space:pre-wrap;font-size:14px}
+.box.dup{margin-top:10px;font-size:13px;padding:10px 14px}
+.box.dup.has{border-color:var(--no)}
+.box.dup ul{margin:6px 0 0;padding-inline-start:18px}
+.box.dup li{margin:2px 0}
 .end{text-align:center;animation:rise .5s var(--ease) backwards}
 .ring{position:relative;width:150px;height:150px;margin:12px auto}
 .ring svg{width:150px;height:150px;transform:rotate(-90deg);stroke-width:9}
@@ -287,7 +291,7 @@ function drawRz(){
   var filter=search(h,g),years={},wils={};h.appendChild(g);
   S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;var w=wilOf(r);if(w)wils[w]=1;});
   fchips(filter.bar,T.years,Object.keys(years).sort().reverse(),'yr',false,null,true);
-  fchips(filter.bar,xt('state'),Object.keys(wils).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true);
+  fchips(filter.bar,xt('state'),Object.keys(wils).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true,null,true);
   var rows=S.data.rows.filter(function(r){return (!S.yr||String(r.year)===S.yr)&&(!S.wil||wilOf(r)===S.wil);});
   card(g,T.all,rows.length,'all',function(){rzStart(rows,T.all);});
   S.data.lessons.forEach(function(l){
@@ -368,7 +372,7 @@ function drawEco(){
   filter=search(h,g);gradeBar(filter.bar,true);h.appendChild(g);
   var base=list.filter(function(e){return eyOf(e)===S.ey&&esOf(e)===S.es;}),wls={};
   base.forEach(function(e){var w=wilOf(e);if(w)wls[w]=1;});
-  fchips(filter.bar,xt('state'),Object.keys(wls).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true);
+  fchips(filter.bar,xt('state'),Object.keys(wls).sort(function(a,b){return a.localeCompare(b,'ar');}),'wil',true,null,true);
   var rows=base.filter(function(e){return !S.wil||wilOf(e)===S.wil;});
   rows.forEach(function(e,k){
     var q=(e.eco_questions&&e.eco_questions[0]&&e.eco_questions[0].count)||0;
@@ -426,7 +430,7 @@ function draw(){
   f.insertAdjacentHTML('beforeend','<span class="mut">'+T.years+':</span>');
   [''].concat(Object.keys(years).sort().reverse()).forEach(function(y){btn(f,S.yr===y?'on':'',y?esc(y):'∗',function(){S.yr=y;draw();});});
   var wk=Object.keys(wils).sort(function(a,b){return a.localeCompare(b,'ar');});
-  if(wk.length>1){
+  if(wk.length>0){
     var fw=el(filter.bar,'div','yrs');
     fw.style.cssText='margin-inline-start:0;flex-basis:100%';
     fw.insertAdjacentHTML('beforeend','<span class="mut">'+tr({ar:'الولاية',fr:'Wilaya',en:'State'})+':</span>');
@@ -477,6 +481,77 @@ function nav(){
   var p=$('pal');p.innerHTML='';
   Z.rows.forEach(function(r,k){var a=Z.a[r.id],done=a&&a.done;btn(p,(done?(a.ok?'ok':'no'):'')+(k===Z.i?' on':''),(k+1)+(done?(a.ok?' ✓':' ✗'):''),function(){p.hidden=true;show(k);});});
 }
+
+/* ===== كشف تكرار السؤال في كل قاعدة البيانات ===== */
+var DUPX={
+  chk:{ar:'جاري البحث عن تكرار…',fr:'Recherche de doublons…',en:'Checking duplicates…'},
+  none:{ar:'لا يوجد تكرار لهذا السؤال',fr:'Aucun doublon',en:'No duplicates found'},
+  yes:{ar:'سؤال مكرر في',fr:'Question en double dans',en:'Duplicate question in'},
+  pl:{ar:'موضع',fr:'endroit(s)',en:'place(s)'}
+};
+var DUPL={
+  qb:{ar:'بنك الأسئلة',fr:'Banque',en:'Question bank'},
+  rz:{ar:'ريزيدانا',fr:'Résidanat',en:'Residency'},
+  eco:{ar:'ECOS',fr:'ECOS',en:'ECOS'}
+};
+var dupC={};
+function dupTbl(){return S.step==='rzlesson'?'rz':(ECOS.indexOf(S.step)>-1?'eco':'qb');}
+function dupWords(s){return norm(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+function dupSame(a,b){
+  if(a===b)return true;
+  var A=a.split(' '),B=b.split(' '),m={},seen={},inter=0;
+  A.forEach(function(w){m[w]=1;});
+  B.forEach(function(w){if(m[w]&&!seen[w]){inter++;seen[w]=1;}});
+  var uni=Object.keys(m).length+B.filter(function(w){return !m[w];}).length;
+  return uni>0&&inter/uni>=0.9;
+}
+function dupSnip(t){
+  var best='';
+  String(t||'').split(/[%,()*"'\\_\n\r]/).forEach(function(p){
+    p=p.trim();if(p.length>best.length)best=p;
+  });
+  return best.slice(0,60).trim();
+}
+function dupFind(q,r){
+  var t=dupTbl(),k=t+':'+r.id;
+  if(dupC[k])return dupC[k];
+  var snip=dupSnip(q.text);
+  if(snip.length<12)return dupC[k]=Promise.resolve([]);
+  var me=dupWords(q.text),enc=encodeURIComponent('*'+snip+'*');
+  var jobs=[
+    sb('all_questions?select=id,question_text,subject,chapter,year,state&question_text=ilike.'+enc+'&limit=50'),
+    sb('residency_questions?select=id,question_text,year,state&question_text=ilike.'+enc+'&limit=50'),
+    sb('eco_questions?select=id,question_text&question_text=ilike.'+enc+'&limit=50')
+  ].map(function(p,i){
+    var tt=['qb','rz','eco'][i];
+    return p.then(function(rows){return rows.map(function(x){x._t=tt;return x;});}).catch(function(){return [];});
+  });
+  return dupC[k]=Promise.all(jobs).then(function(a){
+    return [].concat.apply([],a).filter(function(x){
+      return !(x._t===t&&String(x.id)===String(r.id))&&dupSame(me,dupWords(x.question_text));
+    });
+  });
+}
+function dupMount(col,q,r){
+  var anchor=col.querySelector('.box:not(.case)');
+  if(!anchor)return;
+  var d=document.createElement('div'),id=r.id;
+  d.className='box dup';
+  d.innerHTML='<span class="mut">'+esc(tr(DUPX.chk))+'</span>';
+  anchor.parentNode.insertBefore(d,anchor.nextSibling);
+  dupFind(q,r).then(function(list){
+    if(!d.isConnected||!Z||!Z.rows[Z.i]||Z.rows[Z.i].id!==id)return;
+    window.QDUP={id:id,list:list};
+    try{window.dispatchEvent(new CustomEvent('qdup',{detail:{id:id,list:list}}));}catch(e){}
+    if(!list.length){d.innerHTML='<span class="mut">✓ '+esc(tr(DUPX.none))+'</span>';return;}
+    d.classList.add('has');
+    d.innerHTML='⚠️ <b>'+esc(tr(DUPX.yes))+' '+list.length+' '+esc(tr(DUPX.pl))+'</b><ul>'+list.map(function(x){
+      var meta=[x.subject,x.chapter,x.year,wilOf(x)].filter(Boolean).join(' · ');
+      return '<li dir="auto"><b>'+esc(tr(DUPL[x._t]))+'</b>'+(meta?' — '+esc(meta):'')+'</li>';
+    }).join('')+'</ul>';
+  });
+}
+
 function paint(q,d,fx){
   var r=Z.rows[Z.i],a=Z.a[r.id]||(Z.a[r.id]={sel:[]}),box=$('qb');
   var lim=q.multi?q.ans.length:0;
