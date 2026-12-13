@@ -12,6 +12,7 @@ import { MONACO_CSS, MONACO_JS } from './plugins-monaco.js';
 import { ICONS_JS } from './plugins-icons.js';
 import { WS_CSS, WS_HTML, WS_JS } from './workspace-page.js';
 import { FEED_CSS, FEED_HTML, FEED_JS } from './feed-page.js';
+import { SNOW_CSS, SNOW_JS } from './snow-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -134,6 +135,7 @@ ${LAB_CSS}
 ${SUB_CSS}
 ${WS_CSS}
 ${FEED_CSS}
+${SNOW_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -404,6 +406,7 @@ ${LAB_JS}
 ${SUB_JS}
 ${WS_JS}
 ${FEED_JS}
+${SNOW_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});

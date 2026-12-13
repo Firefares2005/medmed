@@ -103,6 +103,7 @@ export const ACCOUNT_HTML = String.raw`
           <h2 id="sLookH"></h2>
           <div class="srow"><div><b id="lTheme"></b></div><div class="group" id="sTheme"></div></div>
           <div class="srow"><div><b id="lLang"></b></div><div class="group" id="sLang" dir="ltr"></div></div>
+<div class="srow"><div><b id="lSnow"></b><div class="mut" id="dSnow"></div></div><button class="tg" id="tSnow" type="button" role="switch"></button></div>
         </section>
 
         <section class="ss" id="s-quiz" hidden>
@@ -218,7 +219,7 @@ var setCur='acc';
 function SECS(){return [
   ['acc',I.user,sl('الحساب','Compte','Account'),'name photo login logout telegram id حساب اسم صورة دخول خروج'],
   ['plan',I.card,sl('الاشتراك','Abonnement','Plan'),'plan subscribe quota bonus اشتراك رصيد حصة'],
-  ['look',I.palette,sl('المظهر','Apparence','Appearance'),'theme dark light language مظهر ثيم لغة'],
+  ['look',I.palette,sl('المظهر','Apparence','Appearance'),'theme dark light language snow christmas مظهر ثيم لغة ثلج كريسماس'],
   ['quiz',I.doc,sl('الاختبارات','Quiz','Quiz'),'haptic confetti motion اهتزاز حركة'],
   ['priv',I.shield,sl('الخصوصية','Confidentialité','Privacy'),'cache draft clear خصوصية مسح']
 ];}
@@ -270,7 +271,9 @@ function setLabels(){
   $('dConf').textContent=sl('قصاصات ملونة عند نتيجة 80% فأكثر','Pour un score ≥ 80 %','On a score of 80% or more');
   $('lCalm').textContent=sl('تقليل الحركة','Réduire les animations','Reduce motion');
   $('dCalm').textContent=sl('إيقاف الحركات والانتقالات','Désactive animations et transitions','Turn off animations and transitions');
-  setToggle('tHap','pf_hap',true);setToggle('tConf','pf_conf',true);setToggle('tCalm','pf_calm',false);
+  $('lSnow').textContent=sl('ثلج الكريسماس','Neige de Noël','Christmas snow');
+  $('dSnow').textContent=sl('الثلج والزينة في الجلسات وأثناء حل الأسئلة','Neige et décorations pendant les sessions','Snow and decorations in sessions and quizzes');
+  setToggle('tHap','pf_hap',true);setToggle('tConf','pf_conf',true);setToggle('tCalm','pf_calm',false);setToggle('tSnow','pf_snow',true);
   $('sPrivH').textContent=sl('الخصوصية','Confidentialité','Privacy');
   $('lCache').textContent=sl('ذاكرة الأسئلة المؤقتة','Cache des questions','Question cache');
   $('dCache').textContent=sl('الأسئلة المحمّلة في هذه الجلسة','Questions chargées pendant cette session','Questions loaded in this session');
