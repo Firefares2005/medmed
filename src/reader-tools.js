@@ -54,18 +54,11 @@ var rrPop=document.createElement('div');rrPop.className='rr-pop';rrPop.hidden=tr
 rr.addEventListener('mousedown',function(e){e.preventDefault();});
 
 /* ---------- الترجمة ---------- */
-function trCall(lines,tl){
-  return fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl='+tl,
-    {method:'POST',headers:{'content-type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'q='+encodeURIComponent(lines.join('\n'))})
-  .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-  .then(function(j){return (j[0]||[]).map(function(s){return s[0]||'';}).join('');});
-}
 function trClean(t){return t.replace(/\s+/g,' ').trim();}
 function trBatch(texts,tl){
-  return trCall(texts,tl).then(function(res){
-    var parts=res.split('\n').map(function(s){return s.trim();});
-    if(parts.length===texts.length)return parts;
-    return Promise.all(texts.map(function(l){return trCall([l],tl).then(function(r){return r.replace(/\n/g,' ').trim();});}));
+  return post('/api/qb',{act:'trlines',lang:tl,lines:texts}).then(function(r){
+    if(!r.lines||r.lines.length!==texts.length)throw new Error('bad response');
+    return r.lines;
   });
 }
 function trPool(items,fn,lim){
@@ -108,7 +101,7 @@ function trAll(orig,tl,store){
   if(cur.length)batches.push(cur);
   return trPool(batches,function(b){
     return trBatch(b,tl).then(function(r){b.forEach(function(c,k){store[c]=r[k]||c;});});
-  },3);
+  },2);
 }
 function rrTx(X,l,i){
   var t=X.orig[i],v=X.cache[l][trClean(t)];

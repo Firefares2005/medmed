@@ -119,6 +119,31 @@ export async function handleQuizExtra(b, env, { user, owner, ai }) {
     return json({ tr });
   }
 
+  if (b.act === "trlines") {
+    const lang = LANG_NAME[b.lang] ? b.lang : "ar";
+    const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 60).map((x) => cut(x, 4000));
+    if (!lines.length) return json({ err: "bad" }, 400);
+    const one = async (text) => {
+      const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=${lang}`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: "q=" + encodeURIComponent(text),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) throw new Error("gtx " + r.status);
+      const d = await r.json();
+      return (Array.isArray(d?.[0]) ? d[0] : []).map((x) => x?.[0] || "").join("");
+    };
+    try {
+      const parts = (await one(lines.join("\n"))).split("\n").map((s) => s.trim());
+      if (parts.length === lines.length) return json({ lines: parts });
+      const each = await Promise.all(lines.map((l) => one(l).then((s) => s.replace(/\n/g, " ").trim())));
+      return json({ lines: each });
+    } catch (e) {
+      return json({ err: "fail", detail: String(e?.message || e) }, 502);
+    }
+  }
+
   const db = env.DB;
   await ensureQc(db);
 
