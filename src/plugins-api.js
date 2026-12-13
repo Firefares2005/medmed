@@ -15,12 +15,14 @@ OUTPUT:
 === index.html ===
 === style.css ===
 === app.js ===
+=== main.py ===
 FILES:
 - index.html: body markup only. No <!doctype>, <html>, <head>, <body>, <style> or <script> tags, and no links to the other files: they are loaded automatically.
-- Put ALL CSS in .css files and ALL JavaScript in .js files. Split into extra files when it helps (e.g. data.js for data, ui.js for rendering). Max 5 css/js files. Names: letters, digits, - or _, ending in .css or .js.
+- Put ALL CSS in .css files, ALL JavaScript in .js files and Python in .py files. Split into extra files when it helps (e.g. data.js for data, ui.js for rendering). Max 5 css/js/py files in total. Names: letters, digits, - or _, ending in .css, .js or .py.
 - JS files run in the listed order after the markup and share the global scope: no import/export, no modules.
+- PYTHON: use .py files ONLY if the student asks for Python or needs heavy numeric/statistical computing. Python runs in the browser with Pyodide and is loaded automatically. The FIRST .py file is the entry point; other .py files are modules importable with a normal import. Show results with print(): it appears in an element with id py-out (put <pre id="py-out"></pre> in index.html to control its place). To touch the page use: from js import document. Available: standard library, numpy, pandas, scipy, sympy, matplotlib (loaded automatically from imports). input() is NOT supported. Do not use requests/urllib or open sockets.
 RULES:
-- No external files, libraries, fonts or network requests. No localStorage, alert, confirm, prompt or <form> (the sandbox blocks them: use buttons with click handlers). Mobile first.
+- No external files, libraries, fonts or network requests, except the automatic Python runtime. No localStorage, alert, confirm, prompt or <form> (the sandbox blocks them: use buttons with click handlers). Mobile first.
 - Colors: CSS variables --bg, --card, --ink, --line. Write the UI in the language of the request.
 - Never invent medical thresholds: if unsure, let the user edit the value.
 - When CURRENT FILES are given, return the COMPLETE updated project (every file, even unchanged ones).
@@ -28,12 +30,14 @@ RULES:
 No Markdown fences.`;
 
 // ---------- الملفات المتعددة: نفس صيغة data-f التي يستعملها المحرر ----------
-const FILE_RE = /^[\w-]{1,30}\.(css|js)$/i;
+const FILE_RE = /^[\w-]{1,30}\.(css|js|py)$/i;
 
 function splitBundle(code) {
   const files = [];
   let h = String(code || "");
   h = h.replace(/<style data-f="([^"]+)">\n?([\s\S]*?)\n?<\/style>\n?/g, (m, n, c) => (files.push({ n, c }), ""));
+  h = h.replace(/\n?<script type="text\/x-python" data-f="([^"]+)">\n?([\s\S]*?)\n?<\/script>/g, (m, n, c) =>
+    (files.push({ n, c: c.replace(/<\\\/script/gi, "</script") }), ""));
   h = h.replace(/\n?<script data-f="([^"]+)">\n?([\s\S]*?)\n?<\/script>/g, (m, n, c) =>
     (files.push({ n, c: c.replace(/<\\\/script/gi, "</script") }), ""));
   return [{ n: "index.html", c: h.trim() }, ...files];
@@ -44,7 +48,7 @@ const filesText = (fs) => fs.map((f) => `=== ${f.n} ===\n${f.c}`).join("\n\n");
 function parseFiles(out) {
   const s = String(out || "").replace(/\r/g, "");
   const clean = (c) => c.trim().replace(/^```[\w-]*\n?/, "").replace(/\n?```$/, "").trim();
-  const marks = [...s.matchAll(/^\s*={3,}\s*([\w.-]+\.(?:html?|css|js))\s*={3,}\s*$/gim)];
+  const marks = [...s.matchAll(/^\s*={3,}\s*([\w.-]+\.(?:html?|css|js|py))\s*={3,}\s*$/gim)];
   if (!marks.length) return [{ n: "index.html", c: clean(s) }];
   return marks.map((m, i) => ({
     n: m[1],
@@ -55,7 +59,7 @@ function parseFiles(out) {
 // النص قبل أول ملف = رد الذكاء للطالب. بدون ملفات = إجابة فقط (لا تعديل)
 function parseReply(out) {
   const s = String(out || "").replace(/\r/g, "");
-  const first = s.search(/^\s*={3,}\s*[\w.-]+\.(?:html?|css|js)\s*={3,}\s*$/im);
+  const first = s.search(/^\s*={3,}\s*[\w.-]+\.(?:html?|css|js|py)\s*={3,}\s*$/im);
   if (first < 0) {
     return /<[a-z][\s\S]*>/i.test(s)
       ? { reply: "", files: parseFiles(s) }
@@ -65,7 +69,7 @@ function parseReply(out) {
 }
 
 function bundle(files) {
-  let html = "", css = "", js = "";
+  let html = "", css = "", js = "", py = "";
   const seen = new Set();
   for (const f of files) {
     if (/\.html?$/i.test(f.n)) {
@@ -75,10 +79,12 @@ function bundle(files) {
     const k = f.n.toLowerCase();
     if (!FILE_RE.test(f.n) || seen.has(k) || seen.size >= 5 || !f.c) continue;
     seen.add(k);
+    const safe = f.c.replace(/<\/script/gi, "<\\/script");
     if (k.endsWith(".css")) css += `<style data-f="${f.n}">\n${f.c}\n</style>\n`;
-    else js += `\n<script data-f="${f.n}">\n${f.c.replace(/<\/script/gi, "<\\/script")}\n</script>`;
+    else if (k.endsWith(".py")) py += `\n<script type="text/x-python" data-f="${f.n}">\n${safe}\n</script>`;
+    else js += `\n<script data-f="${f.n}">\n${safe}\n</script>`;
   }
-  return css + html + js;
+  return css + html + js + py;
 }
 
 // صورة حساب تلجرام تُحفظ كـ data URL (بدون كشف توكن البوت)

@@ -34,7 +34,7 @@ function mcSet(){
   return mcS;
 }
 function mcStore(){set('mcset',JSON.stringify(mcS));}
-function mcLang(n){var e=plgExt(n);return e==='css'?'css':e==='js'?'javascript':e==='json'?'json':'html';}
+function mcLang(n){var e=plgExt(n);return e==='css'?'css':e==='js'?'javascript':e==='py'?'python':e==='json'?'json':'html';}
 function plgEdKill(){
   if(mcObs){mcObs.disconnect();mcObs=null;}
   if(mcI){try{mcI.dispose();}catch(e){}mcI=null;}
@@ -91,7 +91,7 @@ function mcTabs(){
     }
   });
   var add=btn(bar,'pl',pic('filep'),function(){mcAsk('',function(v){mcAdd(v);});});
-  add.title=pl('ملف جديد (css أو js)','Nouveau fichier (css/js)','New file (css or js)');
+  add.title=pl('ملف جديد (css أو js أو py)','Nouveau fichier (css/js/py)','New file (css, js or py)');
 }
 function mcAsk(init,cb){
   var bar=$('stuTabs');if(!bar)return;
@@ -105,7 +105,7 @@ function mcAsk(init,cb){
   i.onblur=function(){setTimeout(function(){if(!done&&i.isConnected)mcTabs();},150);};
 }
 function mcValid(n,skip){
-  if(!/^[\w\-]{1,30}\.(css|js)$/i.test(n)){toast(pl('اسم غير صالح (name.css أو name.js)','Nom invalide (x.css / x.js)','Invalid name (x.css or x.js)'));return false;}
+  if(!/^[\w\-]{1,30}\.(css|js|py)$/i.test(n)){toast(pl('اسم غير صالح (name.css / name.js / name.py)','Nom invalide (x.css / x.js / x.py)','Invalid name (x.css, x.js or x.py)'));return false;}
   var dup=plgD.files.some(function(f,i){return i!==skip&&f.n.toLowerCase()===n.toLowerCase();});
   if(dup){toast(pl('الاسم مستعمل','Nom déjà utilisé','Name already used'));return false;}
   return true;
@@ -278,7 +278,7 @@ function mcPanel(sd){
       });
     }
   });
-  btn(fl,'',pic('filep')+'<span>'+esc(pl('ملف جديد (css / js)','Nouveau fichier','New file'))+'</span>',function(){stuDrawer();mcAsk('',function(v){mcAdd(v);});});
+  btn(fl,'',pic('filep')+'<span>'+esc(pl('ملف جديد (css / js / py)','Nouveau fichier','New file'))+'</span>',function(){stuDrawer();mcAsk('',function(v){mcAdd(v);});});
 
   H(pl('الصور','Images','Images'));
   var il=el(sd,'div','stlist');

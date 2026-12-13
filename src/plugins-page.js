@@ -237,19 +237,21 @@ function plgErr(j){
 /* ---------- الملفات المتعددة: تُدمج في ملف HTML واحد عند الحفظ وتُفصل عند التعديل ---------- */
 function plgExt(n){return (String(n).split('.').pop()||'').toLowerCase();}
 function plgBundle(fs){
-  var html='',css='',js='';
+  var html='',css='',js='',py='';
   fs.forEach(function(f,i){
     var e=plgExt(f.n),c=String(f.c||'');
     if(i===0)html=c;
     else if(e==='css')css+='<style data-f="'+f.n+'">\n'+c+'\n</style>\n';
     else if(e==='js')js+='\n<script data-f="'+f.n+'">\n'+c.replace(/<\/script/gi,'<\\/script')+'\n<\/script>';
+    else if(e==='py')py+='\n<script type="text/x-python" data-f="'+f.n+'">\n'+c.replace(/<\/script/gi,'<\\/script')+'\n<\/script>';
   });
-  if(!html.trim()&&!css&&!js)return '';
-  return css+html+js;
+  if(!html.trim()&&!css&&!js&&!py)return '';
+  return css+html+js+py;
 }
 function plgSplit(code){
   var fs=[],h=String(code||'');
   h=h.replace(/<style data-f="([^"]+)">\n?([\s\S]*?)\n?<\/style>\n?/g,function(m,n,c){fs.push({n:n,c:c});return '';});
+  h=h.replace(/\n?<script type="text\/x-python" data-f="([^"]+)">\n?([\s\S]*?)\n?<\/script>/g,function(m,n,c){fs.push({n:n,c:c.replace(/<\\\/script/gi,'</script')});return '';});
   h=h.replace(/\n?<script data-f="([^"]+)">\n?([\s\S]*?)\n?<\/script>/g,function(m,n,c){fs.push({n:n,c:c});return '';});
   fs.unshift({n:'index.html',c:h.replace(/^\n+/,'')});
   return fs;
