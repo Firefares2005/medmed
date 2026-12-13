@@ -6,6 +6,7 @@ browser = { binding = "BROWSER" }
 
 [vars]
 DZ_MODE = "live"
+BOT_USERNAME = "tagemperor_bot"
 
 [[kv_namespaces]]
 binding = "CASES"

@@ -167,6 +167,7 @@ async function tg(env, method, body) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
   });
   return res.json();
 }
@@ -6152,8 +6153,11 @@ async function botUrl(env) {
   let u = await env.CASES.get("bot:username").catch(() => null);
   if (!u) {
     try {
-      const r = await tg(env, "getMe", {});
-      u = r?.result?.username || "";
+      u = env.BOT_USERNAME || "";
+      if (!u) {
+        const r = await tg(env, "getMe", {});
+        u = r?.result?.username || "";
+      }
       if (u) await env.CASES.put("bot:username", u).catch(() => {});
     } catch {}
   }
@@ -10098,9 +10102,14 @@ export default {
     }
     if (req.method === "POST" && path === "/api/ch") return chApi(req, env0);
     if (req.method === "GET" && (path === "/" || path === "/app")) {
-      const bot = (await botUrl(env0).catch(() => "")).split("/").pop() || "";
-      return new Response(SITE_HTML.replace("__BOT__", bot), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-    }
+  const bot = env0.BOT_USERNAME || "";
+  return new Response(SITE_HTML.replace("__BOT__", bot), {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "public, max-age=300",
+    },
+  });
+}
     if (req.method === "GET" && path === "/mind") {
       return new Response(MINDMAP_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
