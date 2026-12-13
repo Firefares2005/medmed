@@ -8,7 +8,7 @@ export const RT_CSS = String.raw`
 .rt-c4{background:rgba(244,114,182,.4)}
 .rt-u{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:#ef4444}
 #fdView.rr-on .rt-hl{cursor:pointer}
-#rr{position:fixed;z-index:30;inset-inline-start:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px;max-height:calc(100dvh - 150px);overflow-y:auto;scrollbar-width:none;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 28px -12px rgba(0,0,0,.28);animation:fade .25s}
+#rr{position:fixed;z-index:30;inset-inline-start:var(--rro,8px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px;max-height:calc(100dvh - 150px);overflow-y:auto;scrollbar-width:none;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 10px 28px -12px rgba(0,0,0,.28);animation:fade .25s}
 #rr::-webkit-scrollbar{display:none}
 #rr button{position:relative;overflow:visible;width:38px;height:38px;min-height:38px;flex:none;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;color:var(--mut);border-radius:50%;font-weight:700;font-size:14px}
 #rr button:hover{background:var(--soft);color:var(--ink)}
@@ -24,7 +24,7 @@ export const RT_CSS = String.raw`
 #rr .ul{text-decoration:underline;text-decoration-color:#ef4444;text-decoration-thickness:2px;text-underline-offset:3px}
 #rr .ul.sel{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 #rr .rrtl{position:absolute;top:-2px;inset-inline-end:-2px;padding:0 4px;height:15px;border-radius:999px;background:var(--ok);color:#fff;font-size:9px;font-weight:700;line-height:15px;text-transform:uppercase;border:1.5px solid var(--card)}
-.rr-pop{position:fixed;z-index:31;inset-inline-start:56px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.28);animation:up .18s var(--ease) backwards}
+.rr-pop{position:fixed;z-index:31;inset-inline-start:calc(var(--rro,8px) + 48px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.28);animation:up .18s var(--ease) backwards}
 .rr-pop button{border:0;background:transparent;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;text-align:center;white-space:nowrap}
 .rr-pop button:hover{background:var(--soft)}
 .rr-pop button.on{background:var(--ink);color:var(--bg)}
@@ -32,9 +32,9 @@ export const RT_CSS = String.raw`
 @keyframes rrspin{to{transform:rotate(360deg)}}
 @media(max-width:1000px){#fdView .fd-read{padding-inline-start:58px}}
 @media(max-width:700px){
-  #rr{inset-inline-start:6px;padding:5px}
+  #rr{inset-inline-start:var(--rro,6px);padding:5px}
   #rr button{width:36px;height:36px;min-height:36px}
-  .rr-pop{inset-inline-start:54px}
+  .rr-pop{inset-inline-start:calc(var(--rro,6px) + 46px)}
   #fdView .fd-read{padding-inline:58px 12px}
 }
 `;
@@ -245,9 +245,19 @@ function rrPopDraw(){
     btn(rrPop,'','A−',function(e){e.stopPropagation();rrFs(RT.fs-10);});
   }
 }
+function rrPlace(){
+  var pane=$('fdView');if(!pane||pane.hidden)return;
+  var r=pane.getBoundingClientRect();
+  var rtl=getComputedStyle(pane).direction==='rtl';
+  var off=rtl?(window.innerWidth-r.right):r.left;
+  var v=Math.max(0,Math.round(off))+8+'px';
+  rr.style.setProperty('--rro',v);
+  rrPop.style.setProperty('--rro',v);
+}
 function rrSync(){
   var show=!!RT.page&&RT.page.isConnected&&!$('fdView').hidden&&$('p-feed').classList.contains('on');
   rr.hidden=!show;
+  if(show)rrPlace();
   if(!show){RT.pop='';rrPop.hidden=true;}
 }
 function rrMount(){
@@ -280,5 +290,7 @@ function rrMount(){
   });
   new MutationObserver(rrMount).observe($('fdView'),{childList:true,attributes:true,attributeFilter:['hidden']});
   new MutationObserver(rrSync).observe($('p-feed'),{attributes:true,attributeFilter:['class']});
+  new MutationObserver(function(){setTimeout(rrPlace,60);}).observe(document.documentElement,{attributes:true,attributeFilter:['dir','lang','data-theme']});
+  window.addEventListener('resize',rrPlace);
 })();
 `;
