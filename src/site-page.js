@@ -11,6 +11,7 @@ import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
 import { SESSION_CSS, SESSION_HTML, SESSION_JS } from './session-page.js';
 import { MONACO_CSS, MONACO_JS } from './plugins-monaco.js';
 import { ICONS_JS } from './plugins-icons.js';
+import { SANDBOX_JS } from './plugins-sandbox.js';
 import { WS_CSS, WS_HTML, WS_JS } from './workspace-page.js';
 import { FEED_CSS, FEED_HTML, FEED_JS } from './feed-page.js';
 import { UI_CSS, UI_JS } from './ui-clean.js';
@@ -404,6 +405,7 @@ ${ECG_JS}
 ${DRUGS_JS}
 ${ICONS_JS}
 ${PLG_JS}
+${SANDBOX_JS}
 ${MONACO_JS}
 ${QX_JS}
 ${LAB_JS}
