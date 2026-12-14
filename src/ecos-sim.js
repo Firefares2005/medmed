@@ -20,6 +20,7 @@ export const SIM_CSS = String.raw`
 .smdz svg{width:26px;height:26px;margin-bottom:6px;color:var(--mut)}
 .smdz b{display:block;font-size:14px}
 .smdz span{font-size:12px;color:var(--mut)}
+.smprompt{width:100%;box-sizing:border-box;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:inherit;font:inherit;font-size:13px;line-height:1.5;margin:0;max-width:none}
 .smfile{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
 .smfile svg{width:20px;height:20px;flex:none}
 .smfile div{min-width:0;flex:1}
@@ -100,7 +101,7 @@ export const SIM_CSS = String.raw`
 
 export const SIM_JS = String.raw`
 /* ===== محاكاة ECOS ===== */
-var SIM={mode:'ecg',min:10,extra:false,fileKey:'',fileName:'',fileSize:0,up:0,busy:false,rec:null,iv:0,id:'',sub:0,prev:'',total:0};
+var SIM={mode:'ecg',min:10,extra:false,fileKey:'',fileName:'',fileSize:0,focus:'',up:0,busy:false,rec:null,iv:0,id:'',sub:0,prev:'',total:0};
 var SX={
  back:{ar:'الجلسات',fr:'Sessions',en:'Sessions'},
  src:{ar:'المصدر',fr:'Source',en:'Source'},
@@ -112,6 +113,8 @@ var SX={
  fileD:{ar:'ارفع الدرس أو الملف المرجعي، وسيكتب الذكاء الاصطناعي حالة وأسئلة منه.',fr:'Importez le cours : l’IA rédige un cas et des questions.',en:'Upload the lesson: AI writes a case and questions from it.'},
  drop:{ar:'اسحب الملف هنا أو اضغط للاختيار',fr:'Glissez le fichier ou cliquez',en:'Drop the file or click'},
  dropS:{ar:'PDF · Word · PowerPoint · صورة · نص',fr:'PDF · Word · PowerPoint · image · texte',en:'PDF · Word · PowerPoint · image · text'},
+ focusL:{ar:'توجيه الذكاء الاصطناعي (اختياري)',fr:'Focus IA (optionnel)',en:'AI focus (optional)'},
+ focusP:{ar:'مثال: ركّز على العلاج والمضاعفات، أو التشخيص التفريقي…',fr:'Ex : traitement et complications, diagnostic différentiel…',en:'e.g. focus on treatment and complications, differential…'},
  time:{ar:'مدة الامتحان (دقيقة)',fr:'Durée (minutes)',en:'Duration (minutes)'},
  extra:{ar:'أضف أسئلة جديدة من الذكاء الاصطناعي',fr:'Ajouter des questions IA',en:'Add AI questions'},
  grid:{ar:'شبكة التنقيط',fr:'Grille de notation',en:'Scoring grid'},
@@ -200,6 +203,13 @@ function drawSim(){
     dz.ondragover=function(e){e.preventDefault();dz.classList.add('drag');};
     dz.ondragleave=function(){dz.classList.remove('drag');};
     dz.ondrop=function(e){e.preventDefault();dz.classList.remove('drag');var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)smFile(f);};
+    var fw=el(a,'div','');
+    el(fw,'div','smlab',esc(smx('focusL')));
+    var fp=document.createElement('textarea');
+    fp.className='smprompt';fp.dir='auto';fp.maxLength=500;
+    fp.placeholder=smx('focusP');fp.value=SIM.focus||'';
+    fp.oninput=function(){SIM.focus=fp.value;};
+    fw.appendChild(fp);
   }
 
   /* لوحة المحطة */
@@ -274,7 +284,7 @@ function simStart(){
     P.id='ECOS-'+(1000+Math.floor(Math.random()*9000));
     var d=new Date();P.date=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear();
     req={act:'gen',mode:'ecg',dx:ecgPN[k][1],dxEn:ecgPN[k][2],params:JSON.stringify(P),extra:SIM.extra,lang:lang};
-  }else req={act:'gen',mode:'file',key:SIM.fileKey,lang:lang};
+  }else req={act:'gen',mode:'file',key:SIM.fileKey,focus:(SIM.focus||'').trim(),lang:lang};
   post('/api/sim',req).then(function(r){SIM.busy=false;smRedraw();r.ecg=P;simExam(r);})
   .catch(function(e){SIM.busy=false;smRedraw();toast(e&&e.err==='quota'?smx('quota'):((e&&e.msg)||T.fail));});
 }

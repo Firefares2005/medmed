@@ -10185,13 +10185,17 @@ Reply ONLY JSON: {"extra":[{"q":"...","answer":"...","pts":1}]}`;
         const full = await getPdfFull(env, {
           file_id: "web:" + b.key, file_unique_id: b.key, name: m.name, mime: m.mime, size: m.size, kind: m.kind,
         });
+        const focus = trunc(String(b.focus || "").trim(), 500);
+        const focusLine = focus
+          ? `\nUSER FOCUS INSTRUCTION (prioritize this when choosing the clinical angle and questions, still strictly from the document):\n${focus}\n`
+          : "";
         const prompt = `You are a senior medical examiner writing ONE ECOS station (clinical case + open questions) strictly from the DOCUMENT.
 Language of everything you write: the language of the document; if mixed, use ${L}.
 - "case": realistic clinical vignette, 400 to 800 characters, raw data only, never naming the diagnosis.
 - 4 to 7 open questions in a logical order (interpretation, diagnosis with arguments, investigations, treatment, complications). Each: "q" (max 180 chars), "answer" = the expected answer drawn ONLY from the document (max 300 chars), "pts" (multiples of 0.25). Points must sum to 10.
 - Never invent doses, values or facts absent from the document.
 Reply ONLY JSON: {"title":"...","case":"...","items":[{"q":"...","answer":"...","pts":1}]}
-
+${focusLine}
 DOCUMENT:
 ${spreadSample(full, 10000)}`;
         const out = parseJson(await askGroq(env, SYSTEM, prompt, 4500, true, 45000, { temperature: 0.4, effort: "medium" }));
