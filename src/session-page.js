@@ -683,10 +683,10 @@ $('back').onclick=closeQuiz;
 $('prev').onclick=backward;
 $('next').onclick=forward;
 $('grid').onclick=function(){$('pal').hidden=!$('pal').hidden;};
-var sx=0,sy=0;
-$('qb').addEventListener('touchstart',function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY;},{passive:true});
+var tsx=0,tsy=0;
+$('qb').addEventListener('touchstart',function(e){tsx=e.touches[0].clientX;tsy=e.touches[0].clientY;},{passive:true});
 $('qb').addEventListener('touchend',function(e){
-  var dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+  var dx=e.changedTouches[0].clientX-tsx,dy=e.changedTouches[0].clientY-tsy;
   if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.5)return;
   if((dx>0)===rtl())forward();else backward();
 },{passive:true});
