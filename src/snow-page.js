@@ -4,6 +4,10 @@ export const SNOW_CSS = String.raw`
 /* فوق الاختبار (20) وتحت القوائم والإعدادات (35+). لا يمنع اللمس أبداً */
 #snow{position:fixed;left:0;top:0;z-index:22;pointer-events:none;display:none;opacity:0;transition:opacity .8s}
 #snow.on{opacity:1}
+/* المحاكاة: الثلج خلف المحتوى، فيظهر في الفراغات فقط */
+#snow.under{z-index:0}
+#p-qb>.wrap,#simx>.simh,#simx>.simbar,#simx>.simb,#simx>.simd{position:relative;z-index:1}
+#simx>.simh{background:var(--bg)}
 `;
 
 export const SNOW_JS = String.raw`
@@ -88,6 +92,13 @@ var snowSync=(function(){
     if($('p-feed')&&$('p-feed').classList.contains('on'))return $('p-feed');
     return $('p-tools').classList.contains('on')?$('p-tools'):null;
   }
+  /* في المحاكاة ننقل اللوحة إلى داخل الشاشة نفسها وخلف محتواها */
+  function place(root){
+    var sim=root.id==='simx'||(root.id==='p-qb'&&!!root.querySelector('.smw'));
+    var host=sim?root:document.body;
+    if(cv.parentNode!==host)host.appendChild(cv);
+    cv.classList.toggle('under',sim);
+  }
   function fit(r){
     var w=Math.round(r.width),h=Math.round(r.height);
     if(r.left!==X||r.top!==Y){X=r.left;Y=r.top;cv.style.transform='translate('+X+'px,'+Y+'px)';}
@@ -137,12 +148,10 @@ var snowSync=(function(){
   function frame(now){
     var el_=area();
     if(!el_)return stop();
+    place(el_);
     var r=box(el_);
     var mask=el_.id==='p-tools'?'radial-gradient(ellipse 58% 70% at 50% 55%,#000 62%,transparent 100%)':'';
     if(cv._m!==mask){cv._m=mask;cv.style.webkitMaskImage=cv.style.maskImage=mask;}
-    /* شاشة المحاكاة z-index:25 فنرفع الثلج فوقها */
-    var z=el_.id==='simx'?'26':'';
-    if(cv.style.zIndex!==z)cv.style.zIndex=z;
     var dt=Math.min((now-(last||now))/1000,.05);last=now;time+=dt;
     if(r.width>1&&r.height>1){
       fit(r);
