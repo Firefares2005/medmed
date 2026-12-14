@@ -246,7 +246,7 @@ mode:{ar:'اختر نوع الجلسة',fr:'Choisir le type de session',en:'Choo
 modeSub:{ar:'ابدأ ببنك الأسئلة أو بالامتحان التطبيقي',fr:'Banque de questions ou examen pratique',en:'Question bank or practical exam'},
 qbank:{ar:'بنك الأسئلة',fr:'Banque de questions',en:'Question bank'},
 qbankD:{ar:'أسئلة QCM حسب الكلية والسنة والمادة والدرس',fr:'QCM par faculté, année, module et cours',en:'MCQs by faculty, year, subject and lesson'},
-ecos:{ar:'الامتحان التطبيقي (ECOS)',fr:'Examen pratique (ECOS)',en:'Practical exam (ECOS)'},
+ecos:{ar:'بنك الامتحان التطبيقي(ECOS)',fr:'banque d’examen pratique (ECOS)',en:'bank of Practical exam (ECOS)'},
 ecosD:{ar:'حالات سريرية بأسئلة متعددة وإجاباتها',fr:'Cas cliniques avec questions et réponses',en:'Clinical cases with questions and answers'},
 ecoYear:{ar:'اختر سنة الامتحان',fr:'Choisir l’année de l’examen',en:'Select exam year'},
 ecoCase:{ar:'اختر الحالة',fr:'Choisir le cas',en:'Select a case'},
