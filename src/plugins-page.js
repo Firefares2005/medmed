@@ -350,6 +350,9 @@ function plgCard(g,p,mine){
     var u=b.querySelector('.pcu');u.classList.add('lnk');
     u.onclick=function(e){e.stopPropagation();hap('tap');plgProfile(p);};
   }
+  if(typeof libMakeBtn==='function'&&(!mine||p.status==='approved')){
+    b.querySelector('.pcf').appendChild(libMakeBtn({kind:'plugin',ref_id:String(p.id),title:nm,sub:ds,meta:{icon:p.icon||'puzzle',tag:tg,uid:p.uid||0,author:who,photo:photo}},false));
+  }
 }
 function plgSection(par,title,items,mine){
   if(!items.length)return;
@@ -416,6 +419,7 @@ function plgOpen(p,mine){
   if(p.pane){
     plgCur=p.id;plgView('p-'+p.pane,tr(p.name));
     if(p.pane==='drugs'&&typeof drgInit==='function')drgInit();
+    if(typeof libMakeBtn==='function')$('plgActs').appendChild(libMakeBtn({kind:'plugin',ref_id:String(p.id),title:tr(p.name),sub:tr(p.desc),meta:{icon:p.icon||'puzzle',tag:tr(p.tag),author:'sinusale'}},true));
     btn($('plgActs'),'',ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>',function(){plgDoShare(p);});
     return;
   }
@@ -427,6 +431,7 @@ function plgOpen(p,mine){
     var run=$('plgRun'),a=$('plgActs');run.innerHTML='';a.innerHTML='';plgFrame(run,r.code);
     function done(){toast('✅');plgClose();}
     if(p.status==='approved'||!mine){
+      if(typeof libMakeBtn==='function')a.appendChild(libMakeBtn({kind:'plugin',ref_id:String(p.id),title:p.name,sub:p.descr||'',meta:{icon:p.icon||'puzzle',tag:p.tag||'',uid:p.uid||0,author:p.author||'',photo:p.photo||''}},true));
       btn(a,'',ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>',function(){plgDoShare(p);});
     }
     var link=plgLink(r.code);

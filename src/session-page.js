@@ -1033,6 +1033,9 @@ function resRenderGrid(){
     a.rel='noopener noreferrer';
     a.innerHTML=rSvg(isD?RI.ext:RI.dl)+'<span>'+esc(isD?rt('openD'):rt('openL'))+'</span>';
     ft.appendChild(a);
+    if(typeof libMakeBtn==='function'){
+      ft.appendChild(libMakeBtn({kind:'resource',ref_id:String(it.id),title:it.title,sub:metas.join(' › '),cover:it.cover_url||'',url:it.url||''},false));
+    }
 
     if(RES.owner){
       var adm=el(ft,'div','res-adm');

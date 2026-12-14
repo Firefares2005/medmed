@@ -258,6 +258,15 @@ function fdOpen(id){
       '</div></div>';
     $('fdBack').innerHTML=ic('M19 12H5M12 19l-7-7 7-7')+'<span>'+esc(wt('رجوع','Retour','Back'))+'</span>';
     $('fdBack').onclick=function(){v.hidden=true;$('fdList').hidden=false;};
+    if(typeof libMakeBtn==='function'){
+      var fk=n.kind==='mindmap'?'mindmap':n.kind==='media'?'media':'note';
+      var fsub=[n.subject_name,n.lesson_name].filter(Boolean).join(' › ')||n.author||'';
+      $('fdPrint').parentNode.insertBefore(libMakeBtn({kind:fk,ref_id:String(n.id),title:n.title,sub:fsub,cover:n.cover||''},true),$('fdPrint'));
+      var fdocs=v.querySelectorAll('.fd-fdoc');
+      (Array.isArray(n.files)?n.files:[]).forEach(function(f,idx){
+        if(fdocs[idx]&&f.url)fdocs[idx].appendChild(libMakeBtn({kind:'file',ref_id:f.url,title:f.name||'file',sub:n.title||'',url:f.url,cover:String(f.mime||'').indexOf('image/')===0?f.url:''},false));
+      });
+    }
     $('fdPrint').innerHTML=ic(WI.print)+'<span>'+esc(wt('طباعة','Imprimer','Print'))+'</span>';
     $('fdPrint').onclick=function(){
       var w=window.open('','_blank');if(!w)return;

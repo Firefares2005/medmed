@@ -135,6 +135,7 @@ function uxCard(g,n,i,sub,who,end,fn){
     '<div class="ux-sub" dir="auto">'+esc(sub)+'</div><div class="ux-meta">'+who+'<span class="end">'+end+'</span></div></div>',
     function(){hap('tap');fn();});
   c.style.setProperty('--i',Math.min(i,12));
+  return c;
 }
 function uxDate(n){return new Date(Number(n.updated)||Date.now()).toLocaleDateString(lang==='ar'?'ar-DZ':lang);}
 function uxFiles(n){var c=Array.isArray(n.files)?n.files.length:0;return c?ic(WI.clip)+c:'';}
@@ -176,7 +177,9 @@ function fdDrawGrid(){
   if(!rows.length){el(g,'p','mut none',esc(wt('لا توجد منشورات مطابقة','Aucune publication','No matching posts')));return;}
   rows.forEach(function(n,i){
     var sub=n.subject_name||n.lesson_name||wt('حر','Libre','Free');
-    uxCard(g,n,i,sub,fdAv(n.author,n.photo)+'<span dir="auto">'+esc(n.author||'?')+'</span>',uxFiles(n),function(){fdOpen(n.id);});
+    var c=uxCard(g,n,i,sub,fdAv(n.author,n.photo)+'<span dir="auto">'+esc(n.author||'?')+'</span>',uxFiles(n),function(){fdOpen(n.id);});
+    var k=n.kind==='mindmap'?'mindmap':n.kind==='media'?'media':'note';
+    if(typeof libMakeBtn==='function')c.querySelector('.end').appendChild(libMakeBtn({kind:k,ref_id:String(n.id),title:n.title,sub:sub,cover:n.cover||''},false));
   });
 }
 
