@@ -273,7 +273,7 @@ function simStart(){
     P.seed=1+Math.floor(Math.random()*9999);
     P.id='ECOS-'+(1000+Math.floor(Math.random()*9000));
     var d=new Date();P.date=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear();
-    req={act:'gen',mode:'ecg',dx:ecgPN[k][1],dxEn:ecgPN[k][2],params:JSON.stringify(P).slice(0,2500),extra:SIM.extra,lang:lang};
+    req={act:'gen',mode:'ecg',dx:ecgPN[k][1],dxEn:ecgPN[k][2],params:JSON.stringify(P),extra:SIM.extra,lang:lang};
   }else req={act:'gen',mode:'file',key:SIM.fileKey,lang:lang};
   post('/api/sim',req).then(function(r){SIM.busy=false;smRedraw();r.ecg=P;simExam(r);})
   .catch(function(e){SIM.busy=false;smRedraw();toast(e&&e.err==='quota'?smx('quota'):((e&&e.msg)||T.fail));});

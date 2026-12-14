@@ -16,6 +16,7 @@ import { handlePlugins } from './plugins-api.js';
 import { handleQuizExtra } from './quiz-api.js';
 import { handleWorkspace, handleWsUpload, handleWsFile } from './workspace-api.js';
 import { handleResources } from './resources-api.js';
+import { ecgAnswers } from './ecg-answers.js';
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [
@@ -10152,23 +10153,26 @@ async function simApi(req, env) {
 
       if (b.mode === "ecg") {
         const extra = !!b.extra;
-        const prompt = `You are an ECOS cardiology examiner. A synthetic ECG was generated from these EXACT parameters (ground truth; rate in bpm, pr ms, qrs ms, axis in degrees, rhythm, block, bbb, hyp, lead lists st/sl/sd/dp/q/ti/hr, id, date; calibration is standard 25 mm/s and 10 mm/mV).
-INTENDED DIAGNOSIS: ${trunc(b.dx, 80)} (${trunc(b.dxEn, 80)})
-PARAMETERS: ${trunc(b.params, 2500)}
-For each of the ${SIM_ECG_ITEMS.length} criteria below, write the expected model answer for THIS ECG in French (max 200 chars), using the exact values from the parameters (rate, PR, axis, QRS width, affected leads, mirror images, final diagnosis). Stay consistent with the diagnosis; if a classic sign does not match the parameters, do not claim it.
-CRITERIA:
-${SIM_ECG_ITEMS.map((x, i) => `${i + 1}. ${x.q}`).join("\n")}
-${extra ? `ALSO add exactly 2 extra questions in "extra" that follow from this diagnosis (complication to look for, first-line management or differential), each with "q", "answer" (French) and "pts": 1.` : ""}
-Reply ONLY JSON: {"answers":["..."]${extra ? `,"extra":[{"q":"...","answer":"...","pts":1}]` : ""}}`;
-        const out = parseJson(await askGroq(env, TEXT_SYSTEM, prompt, 3500, true, 40000, { temperature: 0.2, effort: "low" }));
-        if (!Array.isArray(out?.answers) || out.answers.length < SIM_ECG_ITEMS.length) {
+        let P;
+        try { P = JSON.parse(String(b.params || "")); } catch {}
+        if (!P || typeof P !== "object") throw new Error("معاملات التخطيط غير صالحة، أعد المحاولة");
+        let answers;
+        try { answers = ecgAnswers(P, trunc(b.dx, 80)); } catch { answers = null; }
+        if (!Array.isArray(answers) || answers.length < SIM_ECG_ITEMS.length) {
           throw new Error("فشل توليد المحطة، أعد المحاولة");
         }
-        items = SIM_ECG_ITEMS.map((x, i) => ({ q: ar ? x.qa : x.q, pts: x.pts, answer: trunc(out.answers[i], 300) }));
-        if (extra && Array.isArray(out.extra)) {
-          for (const x of out.extra.slice(0, 2)) {
-            if (x?.q && x?.answer) items.push({ q: trunc(x.q, 200), pts: 1, answer: trunc(x.answer, 300) });
-          }
+        items = SIM_ECG_ITEMS.map((x, i) => ({ q: ar ? x.qa : x.q, pts: x.pts, answer: trunc(answers[i], 300) }));
+        if (extra) {
+          // الأسئلة الإضافية تبقى بالذكاء الاصطناعي (اختيارية)
+          try {
+            const prompt = `You are an ECOS cardiology examiner. Diagnosis of the ECG: ${trunc(b.dx, 80)} (${trunc(b.dxEn, 80)}).
+Add exactly 2 extra questions that follow from this diagnosis (complication to look for, first-line management or differential), each with "q", "answer" (French, max 250 chars) and "pts": 1. Never invent doses.
+Reply ONLY JSON: {"extra":[{"q":"...","answer":"...","pts":1}]}`;
+            const o2 = parseJson(await askGroq(env, TEXT_SYSTEM, prompt, 1200, true, 25000, { temperature: 0.2, effort: "low" }));
+            for (const x of (Array.isArray(o2?.extra) ? o2.extra : []).slice(0, 2)) {
+              if (x?.q && x?.answer) items.push({ q: trunc(x.q, 200), pts: 1, answer: trunc(x.answer, 300) });
+            }
+          } catch {}
         }
         items = simScale(items);
         title = "ECOS — ECG";
