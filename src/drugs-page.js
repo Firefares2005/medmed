@@ -155,8 +155,7 @@ export const DRUGS_HTML = String.raw`
 
 export const DRUGS_JS = String.raw`
 /* ========== دليل الأدوية (إضافة خاصة بالمنصة) ========== */
-var DRG_URL='https://ovgwhbetrrkmizfcjstg.supabase.co';
-var DRG_KEY='sb_publishable_zNeKu8jZBPnISxaBoi06dA_pkAMzmcg';
+var DRG_API='/api/drg/';
 var drgInited=false,drgSeq=0,drgTotal=0,drgS={q:'',letter:'',cat:'',off:0},DRG_PAGE=30;
 var drgBasket=[],drgFavs=[];
 try{drgFavs=JSON.parse(localStorage.getItem('mx-favs')||'[]')||[];}catch(e){drgFavs=[];}
@@ -165,9 +164,9 @@ function drgT(a,f,e){return tr({ar:a,fr:f,en:e});}
 function drgClean(s){return String(s).replace(/[,()%*\\"'.:]/g,' ').trim();}
 function drgDb(path,opt,withCount){
   opt=opt||{};
-  var h={apikey:DRG_KEY,Authorization:'Bearer '+DRG_KEY};
+  var h={};
   if(opt.headers)for(var k in opt.headers)h[k]=opt.headers[k];
-  return fetch(DRG_URL+'/rest/v1/'+path,{method:opt.method||'GET',headers:h,body:opt.body}).then(function(r){
+  return fetch(DRG_API+path,{method:opt.method||'GET',headers:h,body:opt.body}).then(function(r){
     if(!r.ok)return r.text().then(function(t){throw new Error(t||String(r.status));});
     return r.status===204?null:r.json();
   }).then(function(data){
@@ -176,8 +175,7 @@ function drgDb(path,opt,withCount){
   });
 }
 function drgDbCount(path){
-  var h={apikey:DRG_KEY,Authorization:'Bearer '+DRG_KEY,Prefer:'count=exact'};
-  return fetch(DRG_URL+'/rest/v1/'+path,{headers:h}).then(function(r){
+  return fetch(DRG_API+path,{headers:{Prefer:'count=exact'}}).then(function(r){
     if(!r.ok)return r.text().then(function(t){throw new Error(t||String(r.status));});
     var cr=r.headers.get('content-range')||'';
     var tot=+(cr.split('/')[1]||0);

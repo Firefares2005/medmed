@@ -3529,10 +3529,7 @@ async function doBrowse(env, msg, args, reply) {
 }
 
 // ================== /qbank : بنك الأسئلة (Supabase) ==================
-// الأفضل وضع المفتاح في أسرار Cloudflare: wrangler secret put SUPABASE_KEY (و SUPABASE_URL)
-const SB_URL_DEFAULT = "https://rnuwvxwvmzcvwprpjuxo.supabase.co";
-const SB_KEY_DEFAULT =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJudXd2eHd2bXpjdndwcnBqdXhvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTM0NzU4ODUsImV4cCI6MjA2OTA1MTg4NX0.vclbS_HnHEXfqqMhhzvd-9iHTacEUx-zIOyqjTL1KJk";
+// يتم ضبط القيم في أسرار Cloudflare: SUPABASE_URL و SUPABASE_KEY
 const QB_DEPTS = ["first", "second", "third", "fourth", "fifth", "sixth"];
 const QB_YEAR_AR = ["السنة الأولى", "السنة الثانية", "السنة الثالثة", "السنة الرابعة", "السنة الخامسة", "السنة السادسة"];
 const QB_LETTERS = "ABCDEFGHIJKLMNOP";
@@ -3541,8 +3538,9 @@ const QB_PER = 8;
 const QB_MAX_IDS = 1000;
 
 async function sb(env, path) {
-  const base = env.SUPABASE_URL || SB_URL_DEFAULT;
-  const key = env.SUPABASE_KEY || SB_KEY_DEFAULT;
+  const base = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const key = env.SUPABASE_KEY || "";
+  if (!base || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_KEY secret");
   const res = await fetchT(`${base}/rest/v1/${path}`, { headers: { apikey: key, authorization: `Bearer ${key}` } }, 10000);
   if (!res.ok) throw new Error(`Supabase ${res.status} ${trunc(await res.text().catch(() => ""), 120)}`);
   return res.json();
@@ -10254,6 +10252,29 @@ Reply ONLY JSON: {"items":[{"got":0,"comment":"..."}],"tip":"one sentence of adv
   return mmJson({ err: "bad" }, 400);
 }
 
+async function proxySupabase(req, prefix, baseUrl, apiKey) {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
+  if (!base || !apiKey) return mmJson({ err: "config" }, 500);
+  const url = new URL(req.url);
+  const restPath = url.pathname.slice(prefix.length).replace(/^\/+/, "");
+  if (!restPath || restPath.includes("..")) return mmJson({ err: "bad" }, 400);
+  const target = `${base}/rest/v1/${restPath}${url.search}`;
+  const headers = { apikey: apiKey, authorization: `Bearer ${apiKey}` };
+  const ct = req.headers.get("content-type");
+  if (ct) headers["content-type"] = ct;
+  const prefer = req.headers.get("prefer");
+  if (prefer) headers["prefer"] = prefer;
+  const init = { method: req.method, headers };
+  if (req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
+  const res = await fetch(target, init);
+  const outHeaders = new Headers();
+  const resCt = res.headers.get("content-type");
+  if (resCt) outHeaders.set("content-type", resCt);
+  const resCr = res.headers.get("content-range");
+  if (resCr) outHeaders.set("content-range", resCr);
+  return new Response(res.body, { status: res.status, headers: outHeaders });
+}
+
 export default {
   async fetch(req, rawEnv, ctx) {
     // كل env.CASES أصبح يكتب في D1
@@ -10275,6 +10296,12 @@ export default {
 }
     if (req.method === "GET" && path === "/mind") {
       return new Response(MINDMAP_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (path.startsWith("/api/sb/")) {
+      return proxySupabase(req, "/api/sb/", env0.SUPABASE_URL, env0.SUPABASE_PUBLISHABLE_KEY || env0.SUPABASE_KEY);
+    }
+    if (path.startsWith("/api/drg/")) {
+      return proxySupabase(req, "/api/drg/", env0.DRUGS_SUPABASE_URL, env0.DRUGS_SUPABASE_KEY);
     }
     if (req.method === "GET" && (path === "/profile" || path === "/profile/")) {
       return new Response(PROFILE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });

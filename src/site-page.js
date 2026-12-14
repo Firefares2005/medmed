@@ -219,8 +219,8 @@ ${SUB_HTML}
 ${ACCOUNT_HTML}
 <script>
 var BOT='__BOT__',TW=window.Telegram&&Telegram.WebApp;
-/* قاعدة بيانات ECOS (قراءة عامة فقط عبر RLS) */
-var SB='https://rnuwvxwvmzcvwprpjuxo.supabase.co/rest/v1/',SK='sb_publishable_EsQuILnSF3J_MgTCyQZDQw_p2dzzKrq';
+/* قاعدة بيانات ECOS (قراءة عامة عبر Proxy الخادم) */
+var SB='/api/sb/';
 function $(i){return document.getElementById(i);}
 function all(s,f){Array.prototype.forEach.call(document.querySelectorAll(s),f);}
 function get(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
@@ -269,7 +269,7 @@ var lang=get('lang')||detect(),T={},TOK=get('tok');
 function tr(o){return o[lang]||o.ar;}
 function guest(){return TOK.charAt(0)==='-';}
 function post(url,body){return fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+TOK},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(!r.ok){j.status=r.status;throw j;}return j;});});}
-function sb(path){return fetch(SB+path,{headers:{apikey:SK}}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();});}
+function sb(path){return fetch(SB+path).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();});}
 function keep(j){TOK=j.token;set('tok',TOK);set('uname',j.user.name);var pu=tgUser().photo_url||(j.user&&j.user.photo_url);if(pu)set('uphoto',pu);try{profile();}catch(e){}}
 function asGuest(n){return post('/api/auth/guest',{name:n||'',token:TOK}).then(keep);}
 

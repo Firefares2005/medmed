@@ -1014,8 +1014,8 @@ function openExport(){
 }
 
 /* ---------- نشر الخريطة في Feed ---------- */
-var MM_SB='https://rnuwvxwvmzcvwprpjuxo.supabase.co/rest/v1/',MM_SK='sb_publishable_EsQuILnSF3J_MgTCyQZDQw_p2dzzKrq';
-function mmSb(p){return fetch(MM_SB+p,{headers:{apikey:MM_SK}}).then(function(r){if(!r.ok)throw 0;return r.json();});}
+var MM_SB='/api/sb/';
+function mmSb(p){return fetch(MM_SB+p).then(function(r){if(!r.ok)throw 0;return r.json();});}
 var pubCache={facs:null,subjs:{},less:{}};
 function openPublish(){
   commitEdit();var m=M();
