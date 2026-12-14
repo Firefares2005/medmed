@@ -17,6 +17,7 @@ import { FEED_CSS, FEED_HTML, FEED_JS } from './feed-page.js';
 import { UI_CSS, UI_JS } from './ui-clean.js';
 import { RT_CSS, RT_JS } from './reader-tools.js';
 import { SNOW_CSS, SNOW_JS } from './snow-page.js';
+import { SIM_CSS, SIM_JS } from './ecos-sim.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -143,6 +144,7 @@ ${FEED_CSS}
 ${UI_CSS}
 ${RT_CSS}
 ${SNOW_CSS}
+${SIM_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -417,6 +419,7 @@ ${FEED_JS}
 ${UI_JS}
 ${RT_JS}
 ${SNOW_JS}
+${SIM_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});

@@ -77,7 +77,8 @@ const LIMITS = {
   bigcase: 2, // حالة ضخمة مرة يومياً
   challenge: 2, // إنشاء تحديات يومياً (يُحتسب عند نجاح الإنشاء)
   mind: 5, // توليد/تفريع بالذكاء في محرر الخرائط يومياً (يُحتسب عند النجاح). فتح المحرر بلا حد
-  lab: 7, // طلبات الذكاء في Lab يومياً
+  lab: 18, // طلبات الذكاء في Lab يومياً
+  sim: 6, // محاكاة ECOS يومياً
 };
 
 // ================== الاشتراك (DzWallet) ==================
@@ -10091,6 +10092,159 @@ async function payApi(req, env0) {
   });
 }
 
+// ================== /api/sim : محاكاة ECOS ==================
+const SIM_ECG_ITEMS = [
+  { q: "ECG daté et identifié", qa: "ECG مؤرَّخ ومعرَّف", pts: 0.5 },
+  { q: "Étalonnage (voltage, vitesse)", qa: "المعايرة (الفولطية والسرعة)", pts: 0.5 },
+  { q: "Rythme sinusal ? Explication", qa: "هل الإيقاع جيبي؟ مع التفسير", pts: 1 },
+  { q: "Régulier ou RR constant", qa: "منتظم أم RR ثابت", pts: 0.5 },
+  { q: "FC : méthode de calcul + valeur", qa: "التردد: طريقة الحساب والقيمة", pts: 1 },
+  { q: "PR (durée / normal)", qa: "PR (المدة / طبيعي)", pts: 0.5 },
+  { q: "Axe du QRS", qa: "محور QRS", pts: 0.5 },
+  { q: "Durée du QRS", qa: "مدة QRS", pts: 0.5 },
+  { q: "Onde Q / morphologie du QRS", qa: "موجة Q / شكل QRS", pts: 1 },
+  { q: "Segment ST et onde T (dérivations)", qa: "المقطع ST وموجة T (الاشتقاقات)", pts: 1 },
+  { q: "Images en miroir / autres dérivations", qa: "الصور المرآتية / اشتقاقات أخرى", pts: 1 },
+  { q: "Conclusion", qa: "الخلاصة", pts: 2 },
+];
+
+async function simQuota(env, uid, consume) {
+  const limit = LIMITS.sim;
+  if (isOwnerId(uid) || limit == null || (await subUntil(env, uid))) return true;
+  const k = `lim:${uid}:sim:${new Date().toISOString().slice(0, 10)}`;
+  const used = parseInt((await env.CASES.get(k).catch(() => null)) || "0", 10) || 0;
+  if (used >= limit) return false;
+  if (consume) await env.CASES.put(k, String(used + 1), { expirationTtl: 60 * 60 * 26 }).catch(() => {});
+  return true;
+}
+
+// يعيد توزيع النقاط ليصبح المجموع 10
+const simScale = (items) => {
+  const s = items.reduce((a, x) => a + x.pts, 0) || 1;
+  return items.map((x) => ({ ...x, pts: Math.max(0.25, Math.round(((x.pts * 10) / s) * 4) / 4) }));
+};
+
+async function simApi(req, env) {
+  let b;
+  try { b = await req.json(); } catch { return mmJson({ err: "bad" }, 400); }
+  const user = await authUser(env, req, b);
+  if (!user) return mmJson({ err: "auth" }, 401);
+  const ar = b.lang !== "fr" && b.lang !== "en";
+  const L = b.lang === "fr" ? "French" : b.lang === "en" ? "English" : "simple Arabic (keep medical terms in French)";
+
+  try {
+    // ---------- تفريغ الصوت ----------
+    if (b.act === "stt") {
+      const m = await webMeta(env, user.id, b.key);
+      if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
+      const text = await getAudioText(
+        env,
+        { file_id: "web:" + b.key, file_unique_id: b.key, name: m.name, size: m.size },
+        b.lang === "ar" || b.lang === "fr" ? b.lang : ""
+      );
+      return mmJson({ text });
+    }
+
+    // ---------- توليد المحطة ----------
+    if (b.act === "gen") {
+      if (!(await simQuota(env, user.id, false))) return mmJson({ err: "quota" }, 429);
+      let title, caseText = "", items;
+
+      if (b.mode === "ecg") {
+        const extra = !!b.extra;
+        const prompt = `You are an ECOS cardiology examiner. A synthetic ECG was generated from these EXACT parameters (ground truth; rate in bpm, pr ms, qrs ms, axis in degrees, rhythm, block, bbb, hyp, lead lists st/sl/sd/dp/q/ti/hr, id, date; calibration is standard 25 mm/s and 10 mm/mV).
+INTENDED DIAGNOSIS: ${trunc(b.dx, 80)} (${trunc(b.dxEn, 80)})
+PARAMETERS: ${trunc(b.params, 2500)}
+For each of the ${SIM_ECG_ITEMS.length} criteria below, write the expected model answer for THIS ECG in French (max 200 chars), using the exact values from the parameters (rate, PR, axis, QRS width, affected leads, mirror images, final diagnosis). Stay consistent with the diagnosis; if a classic sign does not match the parameters, do not claim it.
+CRITERIA:
+${SIM_ECG_ITEMS.map((x, i) => `${i + 1}. ${x.q}`).join("\n")}
+${extra ? `ALSO add exactly 2 extra questions in "extra" that follow from this diagnosis (complication to look for, first-line management or differential), each with "q", "answer" (French) and "pts": 1.` : ""}
+Reply ONLY JSON: {"answers":["..."]${extra ? `,"extra":[{"q":"...","answer":"...","pts":1}]` : ""}}`;
+        const out = parseJson(await askGroq(env, TEXT_SYSTEM, prompt, 3500, true, 40000, { temperature: 0.2, effort: "low" }));
+        if (!Array.isArray(out?.answers) || out.answers.length < SIM_ECG_ITEMS.length) {
+          throw new Error("فشل توليد المحطة، أعد المحاولة");
+        }
+        items = SIM_ECG_ITEMS.map((x, i) => ({ q: ar ? x.qa : x.q, pts: x.pts, answer: trunc(out.answers[i], 300) }));
+        if (extra && Array.isArray(out.extra)) {
+          for (const x of out.extra.slice(0, 2)) {
+            if (x?.q && x?.answer) items.push({ q: trunc(x.q, 200), pts: 1, answer: trunc(x.answer, 300) });
+          }
+        }
+        items = simScale(items);
+        title = "ECOS — ECG";
+      } else {
+        const m = await webMeta(env, user.id, b.key);
+        if (!m || m.kind === "audio") return mmJson({ err: "bad", msg: "ملف غير صالح" }, 400);
+        const full = await getPdfFull(env, {
+          file_id: "web:" + b.key, file_unique_id: b.key, name: m.name, mime: m.mime, size: m.size, kind: m.kind,
+        });
+        const prompt = `You are a senior medical examiner writing ONE ECOS station (clinical case + open questions) strictly from the DOCUMENT.
+Language of everything you write: the language of the document; if mixed, use ${L}.
+- "case": realistic clinical vignette, 400 to 800 characters, raw data only, never naming the diagnosis.
+- 4 to 7 open questions in a logical order (interpretation, diagnosis with arguments, investigations, treatment, complications). Each: "q" (max 180 chars), "answer" = the expected answer drawn ONLY from the document (max 300 chars), "pts" (multiples of 0.25). Points must sum to 10.
+- Never invent doses, values or facts absent from the document.
+Reply ONLY JSON: {"title":"...","case":"...","items":[{"q":"...","answer":"...","pts":1}]}
+
+DOCUMENT:
+${spreadSample(full, 10000)}`;
+        const out = parseJson(await askGroq(env, SYSTEM, prompt, 4500, true, 45000, { temperature: 0.4, effort: "medium" }));
+        const raw = (Array.isArray(out?.items) ? out.items : [])
+          .map((x) => ({ q: trunc(x?.q, 200), answer: trunc(x?.answer, 320), pts: Math.max(0.25, Number(x?.pts) || 1) }))
+          .filter((x) => x.q && x.answer)
+          .slice(0, 8);
+        if (raw.length < 3 || !out?.case) throw new Error("فشل توليد المحطة من هذا الملف، أعد المحاولة");
+        items = simScale(raw);
+        title = trunc(out.title || m.name, 80);
+        caseText = trunc(out.case, 1200);
+      }
+
+      await simQuota(env, user.id, true);
+      const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      // الإجابات النموذجية تبقى في الخادم ولا تُرسل للمتصفح قبل التصحيح
+      await env.CASES.put(`sim:${id}`, JSON.stringify({ uid: user.id, items, caseText }), { expirationTtl: 60 * 60 * 4 });
+      return mmJson({ id, title, case: caseText, qs: items.map((x) => ({ q: x.q, pts: x.pts })) });
+    }
+
+    // ---------- التصحيح ----------
+    if (b.act === "grade") {
+      const raw = await env.CASES.get(`sim:${String(b.id || "")}`);
+      if (!raw) return mmJson({ err: "expired", msg: "انتهت صلاحية الامتحان" }, 410);
+      const s = JSON.parse(raw);
+      if (s.uid !== user.id) return mmJson({ err: "auth" }, 403);
+      const answer = String(b.answer || "").trim().slice(0, 5000);
+      await env.CASES.delete(`sim:${b.id}`).catch(() => {});
+
+      let res = [];
+      let tip = "";
+      if (answer.length >= 3) {
+        const prompt = `You are a strict but fair ECOS examiner. Grade a student's free-text (or dictated) answer against the grading grid. The student wrote ONE block answering all questions; find each answer inside it. Tolerate style, order, spelling and mixed Arabic/French (voice transcription). Missing = 0 points. Give partial points (multiples of 0.25, never above the maximum) when partly correct. Comments in ${L}, max 160 chars, precise and kind: say what is right and what is missing.
+${s.caseText ? `CASE: ${s.caseText}\n` : ""}GRID:
+${s.items.map((x, i) => `${i + 1}. ${x.q} [max ${x.pts}] — EXPECTED: ${x.answer}`).join("\n")}
+
+STUDENT ANSWER:
+${answer}
+
+Reply ONLY JSON: {"items":[{"got":0,"comment":"..."}],"tip":"one sentence of advice"} (one item per question, same order)`;
+        const out = parseJson(await askGroq(env, TEXT_SYSTEM, prompt, 3000, true, 45000, { temperature: 0.2, effort: "medium" }));
+        res = Array.isArray(out?.items) ? out.items : [];
+        tip = trunc(out?.tip, 250);
+      }
+
+      let total = 0;
+      const items = s.items.map((x, i) => {
+        const r = res[i] || {};
+        const got = Math.min(x.pts, Math.max(0, Math.round((Number(r.got) || 0) * 4) / 4));
+        total += got;
+        return { q: x.q, pts: x.pts, got, comment: trunc(r.comment || (answer.length < 3 ? "بدون إجابة" : ""), 200), answer: x.answer };
+      });
+      return mmJson({ total: Math.round(total * 4) / 4, items, tip });
+    }
+  } catch (e) {
+    return mmJson({ err: "ai", msg: trunc(e?.message || "خطأ", 200) }, 500);
+  }
+  return mmJson({ err: "bad" }, 400);
+}
+
 export default {
   async fetch(req, rawEnv, ctx) {
     // كل env.CASES أصبح يكتب في D1
@@ -10133,6 +10287,7 @@ export default {
     if (req.method === "GET" && path.startsWith("/api/ws-file/")) return handleWsFile(env0, path.slice(13));
     if (req.method === "POST" && path === "/api/res") return handleResources(req, env0, await authUser(env0, req, {}, true), isOwnerId);
     if (req.method === "POST" && path === "/api/pay") return payApi(req, env0);
+    if (req.method === "POST" && path === "/api/sim") return simApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {
       const d = await req.json().catch(() => null);
       const old = await verifyToken(env0, d?.token);

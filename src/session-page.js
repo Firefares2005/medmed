@@ -203,6 +203,7 @@ function go(step){
   var id=++seq;
   S.step=step;S.items=null;S.data=null;S.err='';S.yr='';S.wil='';S.sj='';S.q='';
   if(step==='mode'){S.eco=null;S.ey='';S.es='';S.gr='';draw();return;}
+  if(step==='sim'){draw();return;}
   if(step==='res'){draw();resLoad(id);return;}
   if(RZ_STEPS.indexOf(step)>-1){rzGo(step,id);return;}
   if(step==='eco'){
@@ -310,6 +311,7 @@ function drawMode(){
     ['qbank',xt('qbankD'),I.doc,'faculty'],
     ['res',rt('resD'),'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>','res'],
     ['ecos',xt('ecosD'),I.steth,'eco'],
+    ['sim',xt('simD'),I.steth,'sim'],
     ['rz',xt('rzD'),I.cup,'rz']
   ];
   modes.forEach(function(m,k){
@@ -433,6 +435,7 @@ function dupStat(box){
 }
 function draw(){
   if(S.step==='mode')return drawMode();
+  if(S.step==='sim')return drawSim();
   if(S.step==='res')return drawRes();
   if(RZ_STEPS.indexOf(S.step)>-1)return drawRz();
   if(ECOS.indexOf(S.step)>-1)return drawEco();
