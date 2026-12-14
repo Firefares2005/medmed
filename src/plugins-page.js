@@ -1,6 +1,7 @@
 /* plugins-page.js : تبويب «الإضافات» + الاستوديو (ذكاء اصطناعي + محرر كود متعدد الملفات) */
 import { ECG_HTML } from './ecg-page.js';
 import { DRUGS_HTML } from './drugs-page.js';
+import { ETIO_CSS, ETIO_HTML, ETIO_JS } from './etiolo-page.js';
 
 export const PLG_CSS = String.raw`
 .pi{width:18px;height:18px;stroke-width:1.7;flex:none}
@@ -162,7 +163,7 @@ export const PLG_CSS = String.raw`
   .stn{max-width:110px}
   .stai{padding:16px 14px}
 }
-`;
+` + ETIO_CSS;
 
 export const PLG_HTML = String.raw`
 <div id="plgList"><div class="wrap">
@@ -178,6 +179,7 @@ export const PLG_HTML = String.raw`
   <div class="plgbody" id="plgRun" hidden></div>
   <div class="plgbody" id="p-ecg" hidden>${ECG_HTML}</div>
   <div class="plgbody" id="p-drugs" hidden>${DRUGS_HTML}</div>
+  <div class="plgbody" id="p-etio" hidden>${ETIO_HTML}</div>
 </div>
 `;
 
@@ -189,7 +191,10 @@ var PLUGINS=[
    tag:{ar:'قلب',fr:'Cardio',en:'Cardio'}},
   {id:'drugs',pane:'drugs',icon:'pill',name:{ar:'دليل الأدوية',fr:'Guide des médicaments',en:'Drugs guide'},
    desc:{ar:'بحث في الأدوية، البدائل، التداخلات الدوائية وملاحظات الصيادلة',fr:'Médicaments, génériques, interactions et notes',en:'Medicines, generics, drug interactions & pharmacist notes'},
-   tag:{ar:'صيدلة',fr:'Pharma',en:'Pharma'}}
+   tag:{ar:'صيدلة',fr:'Pharma',en:'Pharma'}},
+  {id:'etio',pane:'etio',icon:'heart',name:{ar:'غرفة الإنعاش',fr:'Salle de réanimation',en:'ICU room'},
+   desc:{ar:'مونيتور حي و56 حالة إنعاش مع الأسباب والتكفل واختبار',fr:'Moniteur en direct, 56 situations de réanimation, étiologies, CAT et quiz',en:'Live monitor, 56 ICU cases, etiologies, management and quiz'},
+   tag:{ar:'إنعاش',fr:'Réa',en:'ICU'}}
 ];
 var plgQ='',plgTag='',plgCur='',plgData={list:[],mine:[],queue:[],owner:false},plgD,plgDev='d',stuSide='info',stuT=0;
 function pl(a,f,e){return tr({ar:a,fr:f,en:e});}
@@ -398,6 +403,7 @@ function plgView(id,title){
 }
 function plgClose(){
   if(typeof drgCloseDrawer==='function')drgCloseDrawer();
+  if(typeof etiStop==='function')etiStop();
   stuHide();plgCur='';$('plgRun').innerHTML='';$('plgView').hidden=true;
   if(plgPU){var u=plgPU;plgPU=null;plgProfile(u);return;}
   $('plgProf').hidden=true;$('plgList').hidden=false;plgShow();
@@ -419,6 +425,7 @@ function plgOpen(p,mine){
   if(p.pane){
     plgCur=p.id;plgView('p-'+p.pane,tr(p.name));
     if(p.pane==='drugs'&&typeof drgInit==='function')drgInit();
+    if(p.pane==='etio'&&typeof etiInit==='function')etiInit();
     if(typeof libMakeBtn==='function')$('plgActs').appendChild(libMakeBtn({kind:'plugin',ref_id:String(p.id),title:tr(p.name),sub:tr(p.desc),meta:{icon:p.icon||'puzzle',tag:tr(p.tag),author:'sinusale'}},true));
     btn($('plgActs'),'',ic('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13')+'<span>'+esc(pl('مشاركة','Partager','Share'))+'</span>',function(){plgDoShare(p);});
     return;
@@ -777,4 +784,4 @@ function plgLang(){
   $('plgBack').innerHTML=pic('back')+'<span>'+esc(pl('رجوع','Retour','Back'))+'</span>';$('plgBack').onclick=plgClose;
   plgDraw();
 }
-`;
+` + ETIO_JS;
