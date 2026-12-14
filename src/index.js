@@ -5677,7 +5677,10 @@ function audioOf(m) {
   return null;
 }
 
-async function groqTranscribe(env, bytes, filename, lang) {
+const STT_HINT =
+  "امتحان طبي ECOS. المصطلحات الفرنسية تُكتب بحروف لاتينية: rythme sinusal, fréquence cardiaque, axe du QRS, onde P, onde Q, segment ST, onde T, intervalle PR, bloc de branche, tachycardie, bradycardie, fibrillation auriculaire, flutter, infarctus, sus-décalage, sous-décalage, miroir, étalonnage, conclusion, bpm, mm/s, mV.";
+
+async function groqTranscribe(env, bytes, filename, lang, hint = "") {
   const keys = env.GROQ_KEYS.split(",").map((k) => k.trim()).filter(Boolean);
   const start = Math.floor(Math.random() * keys.length);
   let lastErr = "";
@@ -5689,6 +5692,7 @@ async function groqTranscribe(env, bytes, filename, lang) {
     fd.append("response_format", "json");
     fd.append("temperature", "0");
     if (lang) fd.append("language", lang);
+    fd.append("prompt", trunc(`${hint ? hint.slice(0, 250) + " . " : ""}${STT_HINT}`, 600));
     try {
       const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
@@ -5707,7 +5711,7 @@ async function groqTranscribe(env, bytes, filename, lang) {
   throw new Error(lastErr || "فشل التفريغ");
 }
 
-async function getAudioText(env, a, lang) {
+async function getAudioText(env, a, lang, hint = "") {
   const key = `stt:${a.file_unique_id}:${lang || "auto"}`;
   try {
     const c = await env.CASES.get(key);
@@ -5729,7 +5733,7 @@ async function getAudioText(env, a, lang) {
 
   let ext = (a.name.match(/\.(\w+)$/) || path.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || "ogg";
   if (ext === "oga" || ext === "opus") ext = "ogg";
-  const text = await groqTranscribe(env, buf, `audio.${ext}`, lang);
+  const text = await groqTranscribe(env, buf, `audio.${ext}`, lang, hint);
   if (!text) throw new Error("لم أسمع كلاماً واضحاً في هذا الملف");
 
   try {
@@ -10138,10 +10142,16 @@ async function simApi(req, env) {
     if (b.act === "stt") {
       const m = await webMeta(env, user.id, b.key);
       if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
+      let hint = "";
+      try {
+        const ss = JSON.parse((await env.CASES.get(`sim:${String(b.id || "")}`)) || "null");
+        if (ss?.uid === user.id) hint = ss.items.map((x) => x.q).join(" ; ");
+      } catch {}
       const text = await getAudioText(
         env,
         { file_id: "web:" + b.key, file_unique_id: b.key, name: m.name, size: m.size },
-        b.lang === "ar" || b.lang === "fr" ? b.lang : ""
+        b.lang === "ar" || b.lang === "fr" ? b.lang : "",
+        hint
       );
       return mmJson({ text });
     }

@@ -324,8 +324,9 @@ function simMic(){
   var b=$('simMic');
   if(SIM.rec){SIM.rec.stop();return;}
   if(!navigator.mediaDevices||!window.MediaRecorder)return toast(smx('nomic'));
-  navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
-    var ch=[],mr=new MediaRecorder(st);SIM.rec=mr;b.classList.add('rec');b.innerHTML=sIc('stop');
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}).then(function(st){
+    var mt=['audio/webm;codecs=opus','audio/mp4'].filter(function(t){return MediaRecorder.isTypeSupported(t);})[0];
+    var ch=[],mr=new MediaRecorder(st,mt?{mimeType:mt,audioBitsPerSecond:128000}:{});SIM.rec=mr;b.classList.add('rec');b.innerHTML=sIc('stop');
     mr.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data);};
     mr.onstop=function(){
       st.getTracks().forEach(function(t){t.stop();});
@@ -335,7 +336,7 @@ function simMic(){
       if(!blob.size)return;
       toast(smx('stt'));
       simUpload(blob,'voice.'+(type.indexOf('mp4')>-1?'m4a':'webm'))
-      .then(function(u){return post('/api/sim',{act:'stt',key:u.key,lang:lang==='en'?'':lang});})
+      .then(function(u){return post('/api/sim',{act:'stt',key:u.key,id:SIM.id,lang:lang==='en'?'':lang});})
       .then(function(r){
         var ta=$('simTa');
         if(ta){ta.value=(ta.value?ta.value+'\n':'')+r.text;ta.oninput&&ta.oninput();}
