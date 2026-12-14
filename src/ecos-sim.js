@@ -324,7 +324,7 @@ function simMic(){
   var b=$('simMic');
   if(SIM.rec){SIM.rec.stop();return;}
   if(!navigator.mediaDevices||!window.MediaRecorder)return toast(smx('nomic'));
-  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}).then(function(st){
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}}).then(function(st){
     var mt=['audio/webm;codecs=opus','audio/mp4'].filter(function(t){return MediaRecorder.isTypeSupported(t);})[0];
     var ch=[],mr=new MediaRecorder(st,mt?{mimeType:mt,audioBitsPerSecond:128000}:{});SIM.rec=mr;b.classList.add('rec');b.innerHTML=sIc('stop');
     mr.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data);};

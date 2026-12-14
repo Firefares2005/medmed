@@ -10142,16 +10142,11 @@ async function simApi(req, env) {
     if (b.act === "stt") {
       const m = await webMeta(env, user.id, b.key);
       if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
-      let hint = "";
-      try {
-        const ss = JSON.parse((await env.CASES.get(`sim:${String(b.id || "")}`)) || "null");
-        if (ss?.uid === user.id) hint = ss.items.map((x) => x.q).join(" ; ");
-      } catch {}
+      // نفس استدعاء /transcribe في البوت: لغة تلقائية وبدون hint
       const text = await getAudioText(
         env,
         { file_id: "web:" + b.key, file_unique_id: b.key, name: m.name, size: m.size },
-        b.lang === "ar" || b.lang === "fr" ? b.lang : "",
-        hint
+        ""
       );
       return mmJson({ text });
     }
