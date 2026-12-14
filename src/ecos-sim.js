@@ -38,6 +38,10 @@ export const SIM_CSS = String.raw`
 .smlab{font-size:12px;font-weight:700;color:var(--mut);margin-bottom:6px}
 .smtimes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .smtimes button{padding:9px 4px;border-radius:12px;font-weight:700}
+.smcus{display:flex;align-items:center;gap:8px;margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:6px 12px}
+.smcus span{font-size:13px;color:var(--mut);white-space:nowrap}
+.smcus input{margin:0;max-width:none;border:0;background:transparent;padding:6px 0;font-weight:700;font-size:15px;box-shadow:none;text-align:center}
+.smcus input:focus{box-shadow:none}
 .smtgl{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;cursor:pointer}
 .smtgl input{width:auto;margin:0;max-width:none}
 .smgrid{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
@@ -228,6 +232,14 @@ function drawSim(){
   el(tw,'div','smlab',esc(smx('time')));
   var tg=el(tw,'div','smtimes');
   [5,10,15,20,30,45].forEach(function(m){btn(tg,SIM.min===m?'on':'',String(m),function(){SIM.min=m;smRedraw();});});
+  var cu=el(tw,'div','smcus','<span>'+esc(tr({ar:'أو اكتب مدة خاصة',fr:'Ou durée libre',en:'Or custom time'}))+'</span><input type="number" min="1" max="180" inputmode="numeric" dir="ltr" value="'+SIM.min+'"><span>'+esc(smx('min'))+'</span>');
+  var ci=cu.querySelector('input');
+  ci.onchange=function(){
+    var v=Math.round(Number(ci.value));
+    if(!(v>=1))v=SIM.min;
+    SIM.min=Math.min(180,v);
+    smRedraw();
+  };
   if(isE){
     var lb=el(c,'label','smtgl','<input type="checkbox"'+(SIM.extra?' checked':'')+'><span>'+esc(smx('extra'))+'</span>');
     lb.querySelector('input').onchange=function(e){SIM.extra=e.target.checked;};
