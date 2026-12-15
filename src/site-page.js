@@ -486,5 +486,7 @@ ready.then(function(){
   var qp=new URLSearchParams(location.search).get('p');
   if(qp==='ecg'){pane('plug');ready.then(function(){plgOpen(PLUGINS[0]);});}
   if(qp==='drugs'){pane('plug');ready.then(function(){plgOpen(PLUGINS[1]);});}
+  var qgs=new URLSearchParams(location.search).get('gs');
+  if(qgs&&/^[a-z0-9_-]{4,32}$/i.test(qgs)){gsOpenId(qgs);}
 },function(){S.err=T.fail;draw();});
 </script></body></html>`;

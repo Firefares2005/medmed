@@ -7,7 +7,7 @@ import { agentCommand, agentCallback } from "./agent.js";
 import CryptoJS from "crypto-js";
 import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.js";
 import { CHALLENGE_HTML } from "./challenge-page.js";
-import { GS_HTML } from "./gs-page.js";
+import { userPhoto } from "./plugins-api.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
 import { PROFILE_HTML } from "./profile-page.js";
@@ -8066,6 +8066,7 @@ async function gsInit(env) {
         gs_id TEXT NOT NULL,
         uid INTEGER NOT NULL,
         name TEXT NOT NULL,
+        photo TEXT DEFAULT '',
         joined_at INTEGER NOT NULL,
         last_seen INTEGER NOT NULL,
         finished INTEGER DEFAULT 0,
@@ -8074,12 +8075,22 @@ async function gsInit(env) {
       )`
     ),
   ]);
+  await env.DB.prepare("ALTER TABLE gs_players ADD COLUMN photo TEXT DEFAULT ''").run().catch(() => {});
   gsReady = true;
+}
+
+async function gsPhoto(env, uid, fallback) {
+  const k = `upho:${uid}`;
+  const hit = await env.CASES.get(k).catch(() => "");
+  if (hit) return hit;
+  const ph = await userPhoto(env, uid, fallback);
+  if (ph) await env.CASES.put(k, ph, { expirationTtl: 86400 }).catch(() => {});
+  return ph || "";
 }
 
 const gsGet = (env, id) => env.DB.prepare("SELECT * FROM group_sessions WHERE id = ?").bind(id).first();
 async function gsPlayers(env, id) {
-  const r = await env.DB.prepare("SELECT uid, name, joined_at, last_seen, finished, answers FROM gs_players WHERE gs_id = ? ORDER BY joined_at ASC").bind(id).all();
+  const r = await env.DB.prepare("SELECT uid, name, photo, joined_at, last_seen, finished, answers FROM gs_players WHERE gs_id = ? ORDER BY joined_at ASC").bind(id).all();
   return r.results || [];
 }
 async function gsQs(env, id) {
@@ -8110,6 +8121,7 @@ function gsBoard(gs, qs, players) {
       return {
         uid: Number(p.uid),
         name: p.name,
+        photo: p.photo || "",
         score: chScore(qs, ans),
         ms: Math.max(end - gs.started_at, 0),
         ans,
@@ -8182,16 +8194,17 @@ async function gsApi(req, env) {
     if (!qs.length) return j({ err: "bad" }, 400);
 
     const gid = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+    const photo = await gsPhoto(env, user.id, b.photo);
     await env.CASES.put(`gsq:${gid}`, JSON.stringify(qs), { expirationTtl: 60 * 60 * 24 * 7 });
     await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO group_sessions (id, owner, owner_name, title, subject, exam_year, wilaya, minutes, nq, status, started_at, ended_at, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', 0, 0, ?)"
       ).bind(gid, user.id, trunc(user.name, 40), title, subject, examYear, wilaya, mins, qs.length, now),
       env.DB.prepare(
-        "INSERT INTO gs_players (gs_id, uid, name, joined_at, last_seen, finished, answers) VALUES (?, ?, ?, ?, ?, 0, '[]')"
-      ).bind(gid, user.id, trunc(user.name, 40), now, now),
+        "INSERT INTO gs_players (gs_id, uid, name, photo, joined_at, last_seen, finished, answers) VALUES (?, ?, ?, ?, ?, ?, 0, '[]')"
+      ).bind(gid, user.id, trunc(user.name, 40), photo, now, now),
     ]);
-    return j({ id: gid, url: `/gs/${gid}`, nq: qs.length });
+    return j({ id: gid, url: `/?gs=${gid}`, nq: qs.length });
   }
 
   if (b.act === "my_sessions") {
@@ -8243,24 +8256,31 @@ async function gsApi(req, env) {
   const me = players.find((p) => Number(p.uid) === user.id) || null;
 
   if (b.act === "info") {
+    const photo = await gsPhoto(env, user.id, b.photo);
     if (gs.status === "waiting" || (gs.status === "running" && !me)) {
       await env.DB.prepare(
-        `INSERT INTO gs_players (gs_id, uid, name, joined_at, last_seen, finished, answers)
-         VALUES (?, ?, ?, ?, ?, 0, '[]')
-         ON CONFLICT(gs_id, uid) DO UPDATE SET last_seen = excluded.last_seen, name = excluded.name`
-      ).bind(id, user.id, trunc(user.name, 40), now, now).run();
+        `INSERT INTO gs_players (gs_id, uid, name, photo, joined_at, last_seen, finished, answers)
+         VALUES (?, ?, ?, ?, ?, ?, 0, '[]')
+         ON CONFLICT(gs_id, uid) DO UPDATE SET last_seen = excluded.last_seen, name = excluded.name, photo = CASE WHEN excluded.photo != '' THEN excluded.photo ELSE gs_players.photo END`
+      ).bind(id, user.id, trunc(user.name, 40), photo, now, now).run();
       players = await gsPlayers(env, id);
     } else if (me) {
-      await env.DB.prepare("UPDATE gs_players SET last_seen = ? WHERE gs_id = ? AND uid = ?").bind(now, id, user.id).run();
+      await env.DB.prepare("UPDATE gs_players SET last_seen = ?, photo = CASE WHEN ? != '' THEN ? ELSE photo END WHERE gs_id = ? AND uid = ?")
+        .bind(now, photo, photo, id, user.id).run();
     }
     const activePlayers = gs.status === "waiting"
       ? players.filter((p) => now - Number(p.last_seen) < 20000 || Number(p.uid) === user.id)
       : players;
     const meFresh = players.find((p) => Number(p.uid) === user.id) || null;
+    const ownerP = players.find((p) => Number(p.uid) === Number(gs.owner));
     return j({
       id: gs.id,
       title: gs.title,
+      subject: gs.subject,
+      examYear: gs.exam_year,
+      wilaya: gs.wilaya,
       ownerName: gs.owner_name,
+      ownerPhoto: ownerP ? ownerP.photo || "" : "",
       isOwner,
       minutes: gs.minutes,
       nq: qs.length,
@@ -8268,7 +8288,7 @@ async function gsApi(req, env) {
       startedAt: gs.started_at,
       now,
       connectedCount: activePlayers.length,
-      players: activePlayers.map((p) => ({ name: p.name, isOwner: Number(p.uid) === Number(gs.owner) })),
+      players: activePlayers.map((p) => ({ name: p.name, photo: p.photo || "", isOwner: Number(p.uid) === Number(gs.owner) })),
       me: meFresh ? { finished: !!meFresh.finished } : null,
     });
   }
@@ -8356,9 +8376,13 @@ async function gsApi(req, env) {
     return j({
       final: true,
       title: gs.title,
+      subject: gs.subject,
+      examYear: gs.exam_year,
+      wilaya: gs.wilaya,
+      minutes: gs.minutes,
       nq: qs.length,
       total: players.length,
-      board: board.slice(0, 100).map((x) => ({ name: x.name, score: x.score, ms: x.ms, me: x.uid === user.id })),
+      board: board.slice(0, 100).map((x) => ({ name: x.name, photo: x.photo || "", score: x.score, ms: x.ms, me: x.uid === user.id })),
       myRank: idx >= 0 ? idx + 1 : 0,
       my: mine ? { score: mine.score, ms: mine.ms } : null,
       review: mine ? qs.map((q, i) => ({ q: q.q, o: q.o, a: q.a, mine: mine.ans[i] || [], ex: q.ex, img: q.img })) : null,
@@ -10621,8 +10645,8 @@ export default {
     }
     if (req.method === "POST" && path === "/api/ch") return chApi(req, env0);
     if (req.method === "GET" && path.startsWith("/gs/")) {
-      const bot = env0.BOT_USERNAME || "";
-      return new Response(GS_HTML.replace("__BOT__", bot), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      const gid = path.slice(4).replace(/[^a-z0-9_-]/gi, "");
+      return Response.redirect(new URL(gid ? `/?gs=${gid}` : "/", req.url).toString(), 302);
     }
     if (req.method === "POST" && path === "/api/gs") return gsApi(req, env0);
     if (req.method === "GET" && (path === "/" || path === "/app")) {
