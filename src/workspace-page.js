@@ -143,6 +143,7 @@ export const WS_HTML = String.raw`
       <button class="ws-pill" id="wsLinkToggle"></button>
       <select class="ws-fsel" id="wsFolder"></select>
       <button class="ws-pub" id="wsPubBtn"></button>
+      <button class="ws-pub" id="wsSiteBtn" hidden></button>
       <button class="ws-pill" id="wsCovBtn"></button>
       <input id="wsCovIn" type="file" accept="image/*" hidden>
       <div class="ws-cols" id="wsCols"></div>
@@ -179,7 +180,7 @@ export const WS_HTML = String.raw`
 
 export const WS_JS = String.raw`
 /* ===== مساحة العمل (Workspace) ===== */
-var WS={list:[],folders:[],cur:null,dirty:false,timer:0,filter:'all',folder:'all',q:'',facs:null,subjs:{},less:{}};
+var WS={list:[],folders:[],cur:null,dirty:false,timer:0,filter:'all',folder:'all',q:'',facs:null,subjs:{},less:{},owner:false};
 var WS_COLORS=['','#2563eb','#16a34a','#d97706','#dc2626','#9333ea'];
 var WS_TEXT_COLS=['inherit','#dc2626','#2563eb','#16a34a','#9333ea','#ea580c','#737373'];
 var WS_BG_COLS=['transparent','rgba(250,204,21,.45)','rgba(34,197,94,.28)','rgba(59,130,246,.24)','rgba(236,72,153,.24)','rgba(168,85,247,.22)'];
@@ -250,7 +251,7 @@ function wsLang(){
 
 function wsShow(){
   $('wsHome').hidden=false;$('wsEd').hidden=true;
-  wsApi({act:'list'}).then(function(r){WS.list=r.notes||[];WS.folders=r.folders||[];wsDrawList();}).catch(function(){toast(T.fail);});
+  wsApi({act:'list'}).then(function(r){WS.list=r.notes||[];WS.folders=r.folders||[];WS.owner=!!r.owner;wsDrawList();}).catch(function(){toast(T.fail);});
 }
 
 function wsStrip(html){
@@ -437,9 +438,23 @@ function wsDrawPub(){
   var b=$('wsPubBtn'),pub=!!WS.cur.is_public;
   b.classList.toggle('on',pub);
   b.innerHTML=ic(pub?WI.globe:WI.lock)+'<span>'+esc(pub?wt('عام (منشور في Feed)','Public (Feed)','Public (Feed)'):wt('خاص','Privé','Private'))+'</span>';
+  var sb=$('wsSiteBtn');
+  if(sb){
+    sb.hidden=!WS.owner;
+    if(WS.owner){
+      var asSite=WS.cur.as_site!==undefined?!!WS.cur.as_site:(WS.cur.author==='sinusale');
+      WS.cur.as_site=asSite?1:0;
+      sb.classList.toggle('on',asSite);
+      sb.innerHTML=(asSite?'<img src="/sinusale-icon" alt="" style="width:16px;height:16px;border-radius:50%;object-fit:cover">':ic(I.user))+'<span>'+esc(asSite?wt('بحساب sinusale','Compte sinusale','As sinusale'):wt('بحسابي الشخصي','Mon compte','My account'))+'</span>';
+    }
+  }
 }
 $('wsPubBtn').onclick=function(){
   WS.cur.is_public=WS.cur.is_public?0:1;
+  wsDrawPub();hap('tap');wsMarkDirty();
+};
+if($('wsSiteBtn'))$('wsSiteBtn').onclick=function(){
+  WS.cur.as_site=WS.cur.as_site?0:1;
   wsDrawPub();hap('tap');wsMarkDirty();
 };
 
@@ -741,7 +756,7 @@ function wsSaveNow(quiet){
     faculty_id:n.faculty_id==='_pick'?'':n.faculty_id,faculty_name:n.faculty_name||'',
     dept:n.dept||'',subject_id:n.subject_id||'',subject_name:n.subject_name||'',
     lesson_id:n.lesson_id||'',lesson_name:n.lesson_name||'',color:n.color||'',
-    cover:n.cover||'',kind:n.kind||'note',folder_id:Number(n.folder_id)||0,is_public:n.is_public?1:0,files:n.files||[],photo:get('uphoto')
+    cover:n.cover||'',kind:n.kind||'note',folder_id:Number(n.folder_id)||0,is_public:n.is_public?1:0,as_site:n.as_site?1:0,files:n.files||[],photo:get('uphoto')
   }).then(function(r){
     WS.cur=r.note;WS.dirty=false;
     $('wsStat').textContent=wt('تم الحفظ ✓','Enregistré ✓','Saved ✓');

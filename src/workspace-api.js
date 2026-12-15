@@ -155,8 +155,9 @@ export async function handleWsFile(env, id) {
   });
 }
 
-export async function handleWorkspace(req, env, user) {
+export async function handleWorkspace(req, env, user, isOwnerId) {
   if (!user) return json({ err: "auth" }, 401);
+  const owner = !!(user.id > 0 && isOwnerId && isOwnerId(user.id));
   const b = await req.json().catch(() => ({}));
   const db = env.DB;
   await ensureWs(db);
@@ -197,14 +198,14 @@ export async function handleWorkspace(req, env, user) {
       db.prepare(
         `SELECT id, title, substr(content, 1, 700) AS preview,
                 faculty_id, faculty_name, dept, subject_id, subject_name, lesson_id, lesson_name,
-                color, cover, kind, folder_id, is_public, files, updated, created
+                color, cover, kind, folder_id, is_public, author, photo, files, updated, created
          FROM ws_notes WHERE uid = ? ORDER BY updated DESC LIMIT 200`
       ).bind(user.id).all(),
       db.prepare("SELECT id, name, icon, created FROM ws_folders WHERE uid = ? ORDER BY created ASC LIMIT 100")
         .bind(user.id).all(),
     ]);
     const notes = (r.results || []).map((n) => ({ ...n, folder_id: Number(n.folder_id) || 0, files: parseFiles(n.files) }));
-    return json({ notes, folders: fr.results || [] });
+    return json({ notes, folders: fr.results || [], owner });
   }
 
   if (b.act === "folder_save") {
@@ -269,8 +270,9 @@ export async function handleWorkspace(req, env, user) {
       .filter((f) => f && /^f[a-f0-9]{20}$/.test(String(f.id || "")))
       .map((f) => ({ id: f.id, name: cut(f.name, 120), mime: cut(f.mime, 100), size: Number(f.size) || 0, url: `/api/ws-file/${f.id}` }));
     const filesJson = JSON.stringify(files);
-    const author = cut(user.name, 60) || "User";
-    const photo = isPublic ? await cachedPhoto(env, user.id, b.photo) : "";
+    const asSite = !!(owner && b.as_site);
+    const author = asSite ? "sinusale" : (cut(user.name, 60) || "User");
+    const photo = asSite ? "/sinusale-icon" : (isPublic ? await cachedPhoto(env, user.id, b.photo) : "");
     const now = Date.now();
     const id = Number(b.id) || 0;
 
@@ -283,7 +285,7 @@ export async function handleWorkspace(req, env, user) {
            SET title = ?, content = ?, faculty_id = ?, faculty_name = ?, dept = ?,
                subject_id = ?, subject_name = ?, lesson_id = ?, lesson_name = ?, color = ?,
                cover = ?, kind = ?, folder_id = ?, is_public = ?, author = ?,
-               photo = CASE WHEN ? != '' THEN ? ELSE photo END,
+               photo = CASE WHEN ? != '' THEN ? ELSE '' END,
                files = ?, updated = ?
            WHERE id = ? AND uid = ?`
         )

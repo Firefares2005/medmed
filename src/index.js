@@ -7,6 +7,7 @@ import { agentCommand, agentCallback } from "./agent.js";
 import CryptoJS from "crypto-js";
 import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.js";
 import { CHALLENGE_HTML } from "./challenge-page.js";
+import { ICON } from "./icon-data.js";
 import { userPhoto } from "./plugins-api.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
@@ -10640,6 +10641,10 @@ export default {
     const env0 = { ...rawEnv, CASES: d1kv(rawEnv.DB, rawEnv.CASES) };
     const path = new URL(req.url).pathname;
     if (path === "/dz-return" || path.startsWith("/dz-success/") || path.startsWith("/dz-cancel/")) return dzReturn(req, env0, path);
+    if (req.method === "GET" && path === "/sinusale-icon") {
+      const bin = Uint8Array.from(atob(ICON), (c) => c.charCodeAt(0));
+      return new Response(bin, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+    }
     if (req.method === "GET" && path.startsWith("/ch/")) {
       return new Response(CHALLENGE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
@@ -10682,7 +10687,7 @@ export default {
     if (req.method === "POST" && path === "/api/qb") return qbApi(req, env0);
     if (req.method === "POST" && path === "/api/lab") return labApi(req, env0);
     if (req.method === "POST" && path === "/api/plg") return plgApi(req, env0);
-    if (req.method === "POST" && path === "/api/ws") return handleWorkspace(req, env0, await authUser(env0, req, {}, true));
+    if (req.method === "POST" && path === "/api/ws") return handleWorkspace(req, env0, await authUser(env0, req, {}, true), isOwnerId);
     if (req.method === "POST" && path === "/api/ws-upload") return handleWsUpload(req, env0, await authUser(env0, req, {}, true));
     if (req.method === "GET" && path.startsWith("/api/ws-file/")) return handleWsFile(env0, path.slice(13));
     if (req.method === "POST" && path === "/api/res") return handleResources(req, env0, await authUser(env0, req, {}, true), isOwnerId);

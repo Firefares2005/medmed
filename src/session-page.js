@@ -1445,7 +1445,8 @@ function resRenderGrid(){
 
     if(it.prof){
       var pw=el(body,'div','res-prof');
-      pw.innerHTML=rSvg(RI.user)+'<span dir="auto">'+esc((isD?rt('byAuth'):rt('byProf'))+it.prof)+'</span>';
+      var av=it.prof==='sinusale'?'<img src="/sinusale-icon" alt="" style="width:15px;height:15px;border-radius:50%;object-fit:cover;flex:none">':rSvg(RI.user);
+      pw.innerHTML=av+'<span dir="auto">'+esc((isD?rt('byAuth'):rt('byProf'))+it.prof)+'</span>';
     }
 
     var ft=el(body,'div','res-ft');
@@ -1549,6 +1550,9 @@ function resOpenModal(item){
 
     field(rt('title'),'title',isD?'Drive Cardologie 2026':'Insuffisance cardiaque');
     field(isD?rt('profD'):rt('profL'),'prof',isD?'Dr. ... / اسم الكاتب':'Dr. ... / أ. ...','dlProf');
+    var idRow=el(md,'div','tools');idRow.style.margin='4px 0 8px';
+    btn(idRow,st.prof==='sinusale'?'on':'','<img src="/sinusale-icon" alt="" style="width:14px;height:14px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-inline-end:5px">'+esc(tr({ar:'بحساب sinusale (المنصة)',fr:'Compte sinusale',en:'As sinusale'})),function(){st.prof='sinusale';render();});
+    btn(idRow,st.prof!=='sinusale'?'on':'',esc(tr({ar:'بحسابي الشخصي',fr:'Mon compte',en:'My account'})),function(){st.prof=get('uname')||'';render();});
 
     /* نفس تسلسل بنك الأسئلة: كلية/ولاية ← سنة ← موديل ← درس */
     var r1=el(md,'div','res-row2');
