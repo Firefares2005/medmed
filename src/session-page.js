@@ -205,6 +205,7 @@ function go(step){
   if(step==='mode'){S.eco=null;S.ey='';S.es='';S.gr='';draw();return;}
   if(step==='sim'){draw();return;}
   if(step==='res'){draw();resLoad(id);return;}
+  if(GRP_STEPS.indexOf(step)>-1){grpGo(step,id);return;}
   if(RZ_STEPS.indexOf(step)>-1){rzGo(step,id);return;}
   if(step==='eco'){
     S.ey='';S.es='';
@@ -223,6 +224,129 @@ var RZ_STEPS=['rz','rzsubj','rzlesson'];
 var CC=[{code:'DZ',name_ar:'الجزائر',name_fr:'Algérie',name_en:'Algeria'}];
 S.cc='DZ';
 XL.country={ar:'الدولة',fr:'Pays',en:'Country'};
+XL.grp={ar:'جلسة جماعية',fr:'Session de groupe',en:'Group session'};
+XL.grpD={ar:'اختر امتحاناً وشارك الرابط مع أصدقائك وتنافسوا مباشرة',fr:'Choisissez un examen et partagez le lien en direct',en:'Pick an exam, share the link, and compete live'};
+var GRP_STEPS=['grp','grpyear','grpsubj','grpexam','grplobby'];
+var GRP_MINS=[10,15,20,30,45,60,90,120];
+var GRP_MAP={grp:'faculty',grpyear:'year',grpsubj:'subject',grpexam:'lesson'};
+function grpGo(step,id){
+  if(step==='grplobby'){draw();return;}
+  if(!TOK||guest()){draw();return;}
+  if(step==='grp'&&!S.gsMine){
+    post('/api/gs',{act:'my_sessions'}).then(function(r){if(id!==seq)return;S.gsMine=r.sessions||[];draw();}).catch(function(){});
+  }
+  draw();
+  var qstep=GRP_MAP[step];
+  var req=qstep==='lesson'?{act:'overview',subj:S.gSubj,cc:S.cc}:{act:'items',step:qstep,fac:S.gFac,dept:S.gDept};
+  post('/api/qb',req).then(function(r){
+    if(id!==seq)return;
+    if(qstep==='lesson')S.data=r;else S.items=r.items;
+    draw();
+  }).catch(function(){if(id!==seq)return;S.err=T.fail;draw();});
+}
+function grpTgBox(par){
+  var box=el(par,'div','box','<div style="text-align:center;padding:8px 0"><b>'+esc(tr({ar:'الدخول بحساب تلجرام مطلوب',fr:'Connexion Telegram requise',en:'Telegram login required'}))+'</b><p class="mut" style="margin:8px 0 14px">'+esc(tr({ar:'لإنشاء جلسة جماعية أو الدخول إليها يلزمك تسجيل الدخول بحساب تلجرام',fr:'Connectez-vous avec Telegram pour créer ou rejoindre une session',en:'Sign in with Telegram to create or join a group session'}))+'</p><div id="gs-lg" style="display:flex;justify-content:center"></div></div>');
+  var lw=$('gs-lg');
+  if(TW&&TW.initData){btn(lw,'solid',esc(tr({ar:'الدخول بتلجرام',fr:'Se connecter avec Telegram',en:'Sign in with Telegram'})),tgLogin);return;}
+  var s=document.createElement('script');s.src='https://telegram.org/js/telegram-widget.js?22';
+  s.setAttribute('data-telegram-login',BOT);s.setAttribute('data-size','large');
+  s.setAttribute('data-onauth','onTg(user)');s.setAttribute('data-request-access','write');
+  lw.appendChild(s);
+}
+function drawGrp(){
+  var h=$('home'),n=GRP_STEPS.indexOf(S.step);h.innerHTML='';
+  var c=el(h,'div','chips crumbs');
+  btn(c,'',esc(xt('grp'))+' ✎',function(){S.gsMine=null;go('mode');});
+  if(n>0)btn(c,'',esc(S.gFac.name)+' ✎',function(){go('grp');});
+  if(n>1)btn(c,'',esc(yearName(S.gDept))+' ✎',function(){go('grpyear');});
+  if(n>2)btn(c,'',esc(S.gSubj.name)+' ✎',function(){go('grpsubj');});
+  if(!TOK||guest()){
+    h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+esc(xt('grp'))+'</h1></div>');
+    grpTgBox(h);
+    return;
+  }
+  if(S.step==='grplobby'){
+    var res=S.gsCreated;
+    var url=location.origin+res.url;
+    h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+esc(tr({ar:'تم إنشاء الجلسة',fr:'Session créée',en:'Session created'}))+'</h1></div>');
+    var box=el(h,'div','box');
+    box.innerHTML='<p style="margin-top:0">'+esc(S.gTitle)+'</p><div class="mut" style="margin:6px 0 12px">❓ '+res.nq+' '+esc(xt('qn'))+' • ⏱ '+(S.gMin||30)+' '+esc(tr({ar:'دقيقة',fr:'min',en:'min'}))+'</div>';
+    var row=el(box,'div','');row.style.cssText='display:flex;gap:8px;align-items:center;margin-bottom:12px';
+    var inp=el(row,'input','');inp.readOnly=true;inp.value=url;inp.style.cssText='flex:1;min-width:0;height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 12px monospace;direction:ltr';
+    btn(row,'',esc(tr({ar:'نسخ الرابط',fr:'Copier',en:'Copy'})),function(){
+      inp.select();try{navigator.clipboard.writeText(url);}catch(e){document.execCommand('copy');}
+      toast(tr({ar:'تم نسخ الرابط ✓',fr:'Lien copié ✓',en:'Link copied ✓'}));
+    });
+    var acts=el(box,'div','');acts.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    btn(acts,'solid',esc(tr({ar:'🚀 دخول إلى وجهة الجلسة',fr:'🚀 Entrer dans la session',en:'🚀 Enter session lobby'})),function(){location.href=res.url;});
+    btn(acts,'',esc(tr({ar:'مشاركة في تلجرام',fr:'Partager sur Telegram',en:'Share on Telegram'})),function(){
+      var su='https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent('انضم معي في جلسة امتحان: '+S.gTitle);
+      if(TW&&TW.initData&&TW.openTelegramLink)TW.openTelegramLink(su);else window.open(su,'_blank');
+    });
+    return;
+  }
+  var titles=[T.faculty,T.year,T.subject,tr({ar:'اختر الامتحان (السنة والمدة)',fr:'Choisir l’examen (année et durée)',en:'Select exam (year & duration)'})];
+  h.insertAdjacentHTML('beforeend','<div class="hd"><h1>'+esc(titles[n])+'</h1><b class="mut" dir="ltr">'+(n+1)+' / 4</b></div>');
+  if(n===0)ccBar(h);
+  if(n===0&&S.gsMine&&S.gsMine.length){
+    var mbox=el(h,'div','box');mbox.style.marginBottom='14px';
+    mbox.innerHTML='<b style="font-size:15px">'+esc(tr({ar:'🏆 جلساتي الجماعية والترتيب',fr:'🏆 Mes sessions & classements',en:'🏆 My group sessions & rankings'}))+'</b>';
+    var mlist=el(mbox,'div','');mlist.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:10px';
+    S.gsMine.slice(0,6).forEach(function(gs){
+      var stLbl=gs.status==='waiting'?tr({ar:'في الانتظار',fr:'En attente',en:'Waiting'}):(gs.status==='running'?tr({ar:'جارية الآن',fr:'En cours',en:'Running'}):tr({ar:'انتهت',fr:'Terminée',en:'Ended'}));
+      var rankLbl=gs.status==='ended'&&gs.myRank?(' • '+tr({ar:'ترتيبك',fr:'Rang',en:'Rank'})+' #'+gs.myRank+' ('+gs.myScore+'/'+gs.nq+')'):'';
+      var b=btn(mlist,'opt','<div style="flex:1;min-width:0"><div style="font-weight:700">'+esc(gs.title)+'</div><div class="mut" style="font-size:12px">'+esc(stLbl)+' • 👥 '+gs.total+esc(rankLbl)+'</div></div><span class="badge">'+(gs.status==='ended'?'🏆':'↩')+'</span>',function(){location.href='/gs/'+gs.id;});
+      b.style.marginTop='0';
+    });
+  }
+  if(S.err){h.insertAdjacentHTML('beforeend','<p>'+esc(S.err)+'</p>');btn(h,'',xt('again'),function(){go(S.step);});return;}
+  var g=document.createElement('div'),filter;g.className='grid';
+  if(!(n===3?S.data:S.items)){for(var k=0;k<8;k++)el(g,'div','sk');h.appendChild(g);return;}
+  if(n<3){
+    if(n===2)filter=search(h,g);
+    h.appendChild(g);
+    S.items.forEach(function(it){
+      card(g,n===1?yearName(it.val):it.label,null,'',function(){
+        if(n===0){S.gFac=it.val;go('grpyear');}
+        else if(n===1){S.gDept=it.val;go('grpsubj');}
+        else{S.gSubj=it.val;S.gMin=30;go('grpexam');}
+      });
+    });
+    if(filter)filter();
+    return;
+  }
+  var years={},wils={};
+  S.data.rows.forEach(function(r){if(r.year)years[r.year]=1;var w=wilOf(r);if(w)wils[w]=1;});
+  var yList=Object.keys(years).sort().reverse();
+  if(!S.yr&&yList.length)S.yr=yList[0];
+  var bar=el(h,'div','tools');
+  bar.insertAdjacentHTML('beforeend','<span class="mut">'+esc(T.years)+':</span>');
+  [''].concat(yList).forEach(function(y){btn(bar,S.yr===y?'on':'',y?esc(y):'∗',function(){S.yr=y;draw();});});
+  var wk=Object.keys(wils).sort(function(a,b){return a.localeCompare(b,'ar');});
+  if(wk.length>0){
+    var fw=el(h,'div','tools');
+    fw.insertAdjacentHTML('beforeend','<span class="mut">'+esc(xt('state'))+':</span>');
+    [''].concat(wk).forEach(function(w){btn(fw,S.wil===w?'on':'',w?esc(w):'∗',function(){S.wil=w;draw();});});
+  }
+  var dbar=el(h,'div','tools');
+  dbar.insertAdjacentHTML('beforeend','<span class="mut">'+esc(tr({ar:'مدة الجلسة:',fr:'Durée:',en:'Duration:'}))+'</span>');
+  GRP_MINS.forEach(function(m){btn(dbar,(S.gMin||30)===m?'on':'',m+' د',function(){S.gMin=m;draw();});});
+  var rows=S.data.rows.filter(function(r){return (!S.yr||String(r.year)===S.yr)&&(!S.wil||wilOf(r)===S.wil);});
+  var cbox=el(h,'div','box');
+  var exTitle=[S.gSubj.name,S.yr||tr({ar:'كل السنوات',fr:'Toutes années',en:'All years'}),S.wil].filter(Boolean).join(' • ');
+  cbox.innerHTML='<p style="margin-top:0">'+esc(exTitle)+'</p><div class="mut" style="margin:6px 0 12px">❓ '+Math.min(rows.length,150)+' '+esc(xt('qn'))+(rows.length>150?' ('+esc(tr({ar:'الحد الأقصى 150 سؤالاً للجلسة',fr:'max 150',en:'max 150'}))+' )':'')+' • ⏱ '+(S.gMin||30)+' '+esc(tr({ar:'دقيقة',fr:'min',en:'min'}))+'</div>';
+  var mkBtn=btn(cbox,'solid',esc(tr({ar:'🔗 إنشاء الجلسة والحصول على الرابط',fr:'🔗 Créer la session et obtenir le lien',en:'🔗 Create session & get link'})),function(){
+    if(!rows.length){toast(T.empty);return;}
+    mkBtn.disabled=true;
+    var qids=rows.slice(0,150).map(function(r){return r.id;});
+    post('/api/gs',{act:'create',qids:qids,title:exTitle,subject:S.gSubj.name,exam_year:S.yr||'',wilaya:S.wil||'',minutes:S.gMin||30})
+    .then(function(r){
+      if(r.err){mkBtn.disabled=false;toast(T.fail);return;}
+      S.gTitle=exTitle;S.gsCreated=r;S.gsMine=null;go('grplobby');
+    }).catch(function(){mkBtn.disabled=false;toast(T.fail);});
+  });
+  if(!rows.length)mkBtn.disabled=true;
+}
 XL.rz={ar:'ريزيدانا',fr:'Résidanat',en:'Residency'};
 XL.rzD={ar:'أسئلة مسابقة الريزيدانا حسب المادة والدرس',fr:'QCM du résidanat par module et cours',en:'Residency MCQs by subject and lesson'};
 sb('countries?select=code,name_ar,name_fr,name_en&order=sort_order.asc').then(function(r){
@@ -312,7 +436,8 @@ function drawMode(){
     ['res',rt('resD'),'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>','res'],
     ['ecos',xt('ecosD'),I.steth,'eco'],
     ['sim',xt('simD'),I.steth,'sim'],
-    ['rz',xt('rzD'),I.cup,'rz']
+    ['rz',xt('rzD'),I.cup,'rz'],
+    ['grp',xt('grpD'),'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>','grp']
   ];
   modes.forEach(function(m,k){
     var lbl=m[0]==='res'?rt('res'):xt(m[0]);
@@ -437,6 +562,7 @@ function draw(){
   if(S.step==='mode')return drawMode();
   if(S.step==='sim')return drawSim();
   if(S.step==='res')return drawRes();
+  if(GRP_STEPS.indexOf(S.step)>-1)return drawGrp();
   if(RZ_STEPS.indexOf(S.step)>-1)return drawRz();
   if(ECOS.indexOf(S.step)>-1)return drawEco();
   var h=$('home'),n=ORDER.indexOf(S.step);h.innerHTML='';

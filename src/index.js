@@ -7,6 +7,7 @@ import { agentCommand, agentCallback } from "./agent.js";
 import CryptoJS from "crypto-js";
 import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./stats.js";
 import { CHALLENGE_HTML } from "./challenge-page.js";
+import { GS_HTML } from "./gs-page.js";
 import { MINDMAP_HTML } from "./mindmap-page.js";
 import { SITE_HTML } from "./site-page.js";
 import { PROFILE_HTML } from "./profile-page.js";
@@ -8038,6 +8039,335 @@ async function chApi(req, env) {
   return j({ err: "bad" }, 400);
 }
 
+// ================== /gs : جلسة امتحان جماعية متزامنة ==================
+let gsReady = false;
+async function gsInit(env) {
+  if (gsReady) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS group_sessions (
+        id TEXT PRIMARY KEY,
+        owner INTEGER NOT NULL,
+        owner_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        subject TEXT DEFAULT '',
+        exam_year TEXT DEFAULT '',
+        wilaya TEXT DEFAULT '',
+        minutes INTEGER DEFAULT 30,
+        nq INTEGER NOT NULL,
+        status TEXT DEFAULT 'waiting',
+        started_at INTEGER DEFAULT 0,
+        ended_at INTEGER DEFAULT 0,
+        created INTEGER NOT NULL
+      )`
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS gs_players (
+        gs_id TEXT NOT NULL,
+        uid INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        joined_at INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL,
+        finished INTEGER DEFAULT 0,
+        answers TEXT DEFAULT '[]',
+        PRIMARY KEY (gs_id, uid)
+      )`
+    ),
+  ]);
+  gsReady = true;
+}
+
+const gsGet = (env, id) => env.DB.prepare("SELECT * FROM group_sessions WHERE id = ?").bind(id).first();
+async function gsPlayers(env, id) {
+  const r = await env.DB.prepare("SELECT uid, name, joined_at, last_seen, finished, answers FROM gs_players WHERE gs_id = ? ORDER BY joined_at ASC").bind(id).all();
+  return r.results || [];
+}
+async function gsQs(env, id) {
+  const r = await env.CASES.get(`gsq:${id}`);
+  return r ? JSON.parse(r) : null;
+}
+
+async function gsMaybeEnd(env, gs, players, now) {
+  if (gs.status !== "running") return gs;
+  const endLimit = gs.started_at + gs.minutes * 60000;
+  const allDone = players.length > 0 && players.every((p) => !!p.finished);
+  if (now > endLimit + CH_GRACE || allDone) {
+    const endedAt = allDone ? now : endLimit;
+    await env.DB.prepare("UPDATE group_sessions SET status = 'ended', ended_at = ? WHERE id = ? AND status = 'running'")
+      .bind(endedAt, gs.id).run();
+    return { ...gs, status: "ended", ended_at: endedAt };
+  }
+  return gs;
+}
+
+function gsBoard(gs, qs, players) {
+  const fallbackEnd = gs.ended_at || (gs.started_at + gs.minutes * 60000);
+  return players
+    .map((p) => {
+      let ans = [];
+      try { ans = JSON.parse(p.answers || "[]"); } catch {}
+      const end = p.finished || fallbackEnd;
+      return {
+        uid: Number(p.uid),
+        name: p.name,
+        score: chScore(qs, ans),
+        ms: Math.max(end - gs.started_at, 0),
+        ans,
+      };
+    })
+    .sort((a, b) => b.score - a.score || a.ms - b.ms);
+}
+
+async function gsApi(req, env) {
+  const j = (o, s = 200) =>
+    new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  let b;
+  try { b = await req.json(); } catch { return j({ err: "bad" }, 400); }
+  await gsInit(env);
+  const now = Date.now();
+  const id = String(b.id || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+
+  if (b.act === "preview") {
+    const gs = await gsGet(env, id);
+    if (!gs) return j({ err: "notfound" }, 404);
+    return j({ title: gs.title, owner_name: gs.owner_name, nq: gs.nq, minutes: gs.minutes, status: gs.status });
+  }
+
+  const user = await authUser(env, req, b, true);
+  if (!user || user.id < 0) {
+    if (id && b.act === "info") {
+      const gs = await gsGet(env, id);
+      if (!gs) return j({ err: "notfound" }, 404);
+      return j({ err: "tg_auth", preview: { title: gs.title, owner_name: gs.owner_name, nq: gs.nq, minutes: gs.minutes, status: gs.status } }, 401);
+    }
+    return j({ err: "tg_auth" }, 401);
+  }
+
+  if (b.act === "create") {
+    const rawIds = Array.isArray(b.qids) ? b.qids.map((x) => String(x || "").trim()).filter((x) => /^[\w-]{1,64}$/.test(x)) : [];
+    const qids = [...new Set(rawIds)].slice(0, 150);
+    if (!qids.length) return j({ err: "bad" }, 400);
+    const mins = Math.min(Math.max(parseInt(b.minutes, 10) || 30, 5), 180);
+    const title = trunc(String(b.title || "").trim() || "جلسة امتحان", 100);
+    const subject = trunc(String(b.subject || "").trim(), 60);
+    const examYear = trunc(String(b.exam_year || "").trim(), 20);
+    const wilaya = trunc(String(b.wilaya || "").trim(), 40);
+
+    const rows = [];
+    for (let i = 0; i < qids.length; i += 50) {
+      const chunk = qids.slice(i, i + 50);
+      const r = await sb(env, `all_questions?select=*&id=in.(${chunk.join(",")})`);
+      if (Array.isArray(r)) rows.push(...r);
+    }
+    const byId = new Map(rows.map((r) => [String(r.id), r]));
+    const qs = qids
+      .map((qid) => byId.get(qid))
+      .filter(Boolean)
+      .map((q) => {
+        const all = qbOptions(q);
+        const opts = all.slice(0, 10);
+        const ans = qbAnswers(q, all.length).filter((x) => x < opts.length);
+        return {
+          id: q.id,
+          q: String(q.question_text || "").trim(),
+          o: opts,
+          a: ans,
+          m: ans.length > 1 || Number(q.max_selections) > 1,
+          img: q.image_url || "",
+          ex: String(q.explanation || "").trim(),
+          sub: [q.subject, q.chapter, q.year].filter(Boolean).join(" • "),
+        };
+      })
+      .filter((q) => q.q && q.o.length > 0);
+    if (!qs.length) return j({ err: "bad" }, 400);
+
+    const gid = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+    await env.CASES.put(`gsq:${gid}`, JSON.stringify(qs), { expirationTtl: 60 * 60 * 24 * 7 });
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO group_sessions (id, owner, owner_name, title, subject, exam_year, wilaya, minutes, nq, status, started_at, ended_at, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', 0, 0, ?)"
+      ).bind(gid, user.id, trunc(user.name, 40), title, subject, examYear, wilaya, mins, qs.length, now),
+      env.DB.prepare(
+        "INSERT INTO gs_players (gs_id, uid, name, joined_at, last_seen, finished, answers) VALUES (?, ?, ?, ?, ?, 0, '[]')"
+      ).bind(gid, user.id, trunc(user.name, 40), now, now),
+    ]);
+    return j({ id: gid, url: `/gs/${gid}`, nq: qs.length });
+  }
+
+  if (b.act === "my_sessions") {
+    const r = await env.DB.prepare(
+      `SELECT DISTINCT g.* FROM group_sessions g
+       LEFT JOIN gs_players p ON p.gs_id = g.id AND p.uid = ?
+       WHERE g.owner = ? OR p.uid = ?
+       ORDER BY g.created DESC LIMIT 20`
+    ).bind(user.id, user.id, user.id).all();
+    const list = [];
+    for (let gs of (r.results || [])) {
+      const players = await gsPlayers(env, gs.id);
+      gs = await gsMaybeEnd(env, gs, players, now);
+      let myRank = 0, myScore = null;
+      if (gs.status === "ended") {
+        const qs = await gsQs(env, gs.id);
+        if (qs) {
+          const board = gsBoard(gs, qs, players);
+          const idx = board.findIndex((x) => x.uid === user.id);
+          if (idx >= 0) { myRank = idx + 1; myScore = board[idx].score; }
+        }
+      }
+      list.push({
+        id: gs.id,
+        title: gs.title,
+        subject: gs.subject,
+        exam_year: gs.exam_year,
+        minutes: gs.minutes,
+        nq: gs.nq,
+        status: gs.status,
+        total: players.length,
+        isOwner: Number(gs.owner) === user.id,
+        myRank,
+        myScore,
+        created: gs.created,
+      });
+    }
+    return j({ sessions: list });
+  }
+
+  let gs = await gsGet(env, id);
+  if (!gs) return j({ err: "notfound" }, 404);
+  const qs = await gsQs(env, id);
+  if (!qs) return j({ err: "expired" }, 410);
+
+  let players = await gsPlayers(env, id);
+  gs = await gsMaybeEnd(env, gs, players, now);
+  const isOwner = Number(gs.owner) === user.id;
+  const me = players.find((p) => Number(p.uid) === user.id) || null;
+
+  if (b.act === "info") {
+    if (gs.status === "waiting" || (gs.status === "running" && !me)) {
+      await env.DB.prepare(
+        `INSERT INTO gs_players (gs_id, uid, name, joined_at, last_seen, finished, answers)
+         VALUES (?, ?, ?, ?, ?, 0, '[]')
+         ON CONFLICT(gs_id, uid) DO UPDATE SET last_seen = excluded.last_seen, name = excluded.name`
+      ).bind(id, user.id, trunc(user.name, 40), now, now).run();
+      players = await gsPlayers(env, id);
+    } else if (me) {
+      await env.DB.prepare("UPDATE gs_players SET last_seen = ? WHERE gs_id = ? AND uid = ?").bind(now, id, user.id).run();
+    }
+    const activePlayers = gs.status === "waiting"
+      ? players.filter((p) => now - Number(p.last_seen) < 20000 || Number(p.uid) === user.id)
+      : players;
+    const meFresh = players.find((p) => Number(p.uid) === user.id) || null;
+    return j({
+      id: gs.id,
+      title: gs.title,
+      ownerName: gs.owner_name,
+      isOwner,
+      minutes: gs.minutes,
+      nq: qs.length,
+      status: gs.status,
+      startedAt: gs.started_at,
+      now,
+      connectedCount: activePlayers.length,
+      players: activePlayers.map((p) => ({ name: p.name, isOwner: Number(p.uid) === Number(gs.owner) })),
+      me: meFresh ? { finished: !!meFresh.finished } : null,
+    });
+  }
+
+  if (b.act === "set_time") {
+    if (!isOwner) return j({ err: "forbidden" }, 403);
+    if (gs.status !== "waiting") return j({ err: "started" }, 400);
+    const mins = Math.min(Math.max(parseInt(b.minutes, 10) || 30, 5), 180);
+    await env.DB.prepare("UPDATE group_sessions SET minutes = ? WHERE id = ?").bind(mins, id).run();
+    return j({ ok: 1, minutes: mins });
+  }
+
+  if (b.act === "start") {
+    if (!isOwner) return j({ err: "forbidden" }, 403);
+    if (gs.status !== "waiting") return j({ ok: 1, startedAt: gs.started_at });
+    await env.DB.prepare("UPDATE group_sessions SET status = 'running', started_at = ? WHERE id = ?").bind(now, id).run();
+    return j({ ok: 1, startedAt: now });
+  }
+
+  if (b.act === "begin") {
+    if (gs.status === "ended") return j({ state: "ended" });
+    if (gs.status !== "running") return j({ err: "waiting" }, 400);
+    let row = me;
+    if (!row) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO gs_players (gs_id, uid, name, joined_at, last_seen, finished, answers) VALUES (?, ?, ?, ?, ?, 0, '[]')"
+      ).bind(id, user.id, trunc(user.name, 40), now, now).run();
+      row = { finished: 0, answers: "[]" };
+    }
+    if (row.finished) return j({ state: "done", now });
+    let ans = [];
+    try { ans = JSON.parse(row.answers || "[]"); } catch {}
+    return j({
+      now,
+      endsAt: gs.started_at + gs.minutes * 60000,
+      answers: ans,
+      isOwner,
+      questions: qs.map((q) => ({ q: q.q, o: q.o, m: q.m, img: q.img, sub: q.sub })),
+    });
+  }
+
+  const cleanAns = (a) =>
+    (Array.isArray(a) ? a.slice(0, qs.length) : []).map((x) =>
+      Array.isArray(x) ? [...new Set(x.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 10))].slice(0, 10) : []
+    );
+
+  if (b.act === "save" || b.act === "finish") {
+    if (!me) return j({ err: "bad" }, 400);
+    if (gs.status === "ended" || me.finished) return j({ ok: 1, final: gs.status === "ended" });
+    const ans = JSON.stringify(cleanAns(b.answers));
+    if (b.act === "finish") {
+      await env.DB.prepare("UPDATE gs_players SET answers = ?, finished = ?, last_seen = ? WHERE gs_id = ? AND uid = ?")
+        .bind(ans, now, now, id, user.id).run();
+      players = await gsPlayers(env, id);
+      gs = await gsMaybeEnd(env, gs, players, now);
+      return j({ ok: 1, final: gs.status === "ended" });
+    }
+    await env.DB.prepare("UPDATE gs_players SET answers = ?, last_seen = ? WHERE gs_id = ? AND uid = ?")
+      .bind(ans, now, id, user.id).run();
+    return j({ ok: 1 });
+  }
+
+  if (b.act === "end") {
+    if (!isOwner) return j({ err: "forbidden" }, 403);
+    if (gs.status !== "ended") {
+      await env.DB.prepare("UPDATE group_sessions SET status = 'ended', ended_at = ? WHERE id = ?").bind(now, id).run();
+    }
+    return j({ ok: 1 });
+  }
+
+  if (b.act === "result") {
+    if (gs.status !== "ended") {
+      const done = players.filter((p) => !!p.finished).length;
+      return j({
+        final: false,
+        done,
+        total: players.length,
+        endsAt: gs.started_at + gs.minutes * 60000,
+        isOwner,
+      });
+    }
+    const board = gsBoard(gs, qs, players);
+    const idx = board.findIndex((x) => x.uid === user.id);
+    const mine = idx >= 0 ? board[idx] : null;
+    return j({
+      final: true,
+      title: gs.title,
+      nq: qs.length,
+      total: players.length,
+      board: board.slice(0, 100).map((x) => ({ name: x.name, score: x.score, ms: x.ms, me: x.uid === user.id })),
+      myRank: idx >= 0 ? idx + 1 : 0,
+      my: mine ? { score: mine.score, ms: mine.ms } : null,
+      review: mine ? qs.map((q, i) => ({ q: q.q, o: q.o, a: q.a, mine: mine.ans[i] || [], ex: q.ex, img: q.img })) : null,
+    });
+  }
+
+  return j({ err: "bad" }, 400);
+}
+
 // ---------- الدخول من البوت ----------
 async function chEntry(env, msg, id) {
   const chatId = msg.chat.id;
@@ -10290,6 +10620,11 @@ export default {
       return new Response(CHALLENGE_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (req.method === "POST" && path === "/api/ch") return chApi(req, env0);
+    if (req.method === "GET" && path.startsWith("/gs/")) {
+      const bot = env0.BOT_USERNAME || "";
+      return new Response(GS_HTML.replace("__BOT__", bot), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (req.method === "POST" && path === "/api/gs") return gsApi(req, env0);
     if (req.method === "GET" && (path === "/" || path === "/app")) {
   const bot = env0.BOT_USERNAME || "";
   return new Response(SITE_HTML.replace("__BOT__", bot), {
