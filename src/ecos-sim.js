@@ -259,8 +259,24 @@ function drawSim(){
     SG.forEach(function(r){el(gr,'div','','<span dir="auto">'+esc(lang==='ar'?r[1]:r[0])+'</span><b dir="ltr">'+r[2]+'</b>');});
   }
 }
+function simTgModal(){
+  var old=$('sim-tg-ov');if(old)old.remove();
+  var ov=document.createElement('div');ov.id='sim-tg-ov';
+  ov.style.cssText='position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px';
+  var card=el(ov,'div','box','<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)"><b>'+esc(tr({ar:'الدخول بحساب تلجرام مطلوب',fr:'Connexion Telegram requise',en:'Telegram login required'}))+'</b><button type="button" id="sim-tg-x" aria-label="close" style="padding:4px 8px">✕</button></div><p class="mut" style="margin:10px 0 14px;line-height:1.7">'+esc(tr({ar:'سجّل الدخول بحساب تلجرام لإنشاء محاكي ECOS أو رفع ملف الحالة.',fr:'Connectez-vous avec Telegram pour lancer le simulateur ECOS.',en:'Sign in with Telegram to start the ECOS simulator.'}))+'</p><div id="sim-tg-w" style="display:flex;justify-content:center;min-height:44px"></div>');
+  card.style.cssText='width:100%;max-width:380px';
+  document.body.appendChild(ov);
+  $('sim-tg-x').onclick=function(){ov.remove();};
+  ov.onclick=function(e){if(e.target===ov)ov.remove();};
+  var lw=$('sim-tg-w');
+  if(TW&&TW.initData){btn(lw,'solid',esc(tr({ar:'الدخول بتلجرام',fr:'Se connecter avec Telegram',en:'Sign in with Telegram'})),function(){ov.remove();tgLogin();});return;}
+  var s=document.createElement('script');s.src='https://telegram.org/js/telegram-widget.js?22';
+  s.setAttribute('data-telegram-login',BOT);s.setAttribute('data-size','large');
+  s.setAttribute('data-onauth','onTg(user)');s.setAttribute('data-request-access','write');
+  lw.appendChild(s);
+}
 function smFile(f){
-  if(guest())return toast(smx('login'));
+  if(!TOK||guest())return simTgModal();
   if(f.size>20*1024*1024)return toast(smx('big'));
   SIM.up=1;SIM.fileKey='';SIM.fileName=f.name;SIM.fileSize=f.size;smRedraw();
   simUpload(f,f.name).then(function(r){SIM.up=0;SIM.fileKey=r.key;smRedraw();})
@@ -272,7 +288,7 @@ function simUpload(blob,name){
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j;});});
 }
 function simStart(){
-  if(guest())return toast(smx('login'));
+  if(!TOK||guest())return simTgModal();
   if(SIM.busy)return;
   if(SIM.mode==='file'&&!SIM.fileKey)return toast(smx('needf'));
   SIM.busy=true;toast(smx('prep'));smRedraw();
