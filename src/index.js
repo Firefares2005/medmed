@@ -10693,7 +10693,7 @@ export default {
     if (req.method === "GET" && path.startsWith("/api/ws-file/")) return handleWsFile(env0, path.slice(13));
     if (req.method === "POST" && path === "/api/res") return handleResources(req, env0, await authUser(env0, req, {}, true), isOwnerId);
     if (req.method === "POST" && path === "/api/lib") return handleLibrary(req, env0, await authUser(env0, req, {}, true));
-    if (req.method === "POST" && path === "/api/qup") return handleQUpload(req, env0, await authUser(env0, req, {}), isOwnerId, { vision: visionChat, chat: askGroq });
+    if (req.method === "POST" && path === "/api/qup") return handleQUpload(req, env0, await authUser(env0, req, {}), isOwnerId, { vision: visionChat, chat: askGroq, gemini: geminiChat });
     if (req.method === "POST" && path === "/api/pay") return payApi(req, env0);
     if (req.method === "POST" && path === "/api/sim") return simApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {

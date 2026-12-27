@@ -15,7 +15,7 @@ function cleanQuestions(list) {
   return (Array.isArray(list) ? list : []).slice(0, 200).map((x) => {
     const options = (Array.isArray(x?.options) ? x.options : []).map((o) => str(o, 600)).filter(Boolean).slice(0, 10);
     return {
-      n: str(x?.n, 6),
+      n: str(x?.n, 12).replace(/\D/g, ""),
       q: str(x?.q, 3000),
       options,
       answers: [...new Set((Array.isArray(x?.answers) ? x.answers : []).map(Number))]
@@ -71,11 +71,19 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
       const prompt =
         "Transcribe the multiple-choice exam questions in this image exactly, in their original language. " +
         "Do not invent, translate or solve. Remove the option letters. n is the printed question number. " +
-        "If the image has an answer table or correction, copy it into key (question number -> letters). Never guess answers. " +
+        "If the image has an answer table or correction (even if it is the only content of the page), read every cell into key (question number -> letters). Never guess answers. " +
         'Return JSON only: {"questions":[{"n":"1","q":"question text","options":["...","..."]}],"key":{"1":"AC"}}. Use [] or {} when absent.';
-      const out = parse(await ai.vision(env, { prompt, dataUrl: image, maxTokens: 3500, json: true, timeoutMs: 45000 }));
+      const opts = { prompt, dataUrl: image, json: true, timeoutMs: 45000 };
+      let out;
+      try {
+        out = parse(await ai.vision(env, { ...opts, maxTokens: 3500 }));
+      } catch (e) {
+        if (!ai.gemini) throw e;
+        try { out = parse(await ai.gemini(env, { ...opts, maxTokens: 6000, effort: "low" })); }
+        catch (e2) { throw new Error(e.message + " | " + e2.message); }
+      }
       const key = {};
-      for (const [n, v] of Object.entries(out.key || {}).slice(0, 300)) key[str(n, 6)] = str(v, 30).toUpperCase().replace(/[^A-J]/g, "");
+      for (const [n, v] of Object.entries(out.key || {}).slice(0, 300)) key[str(n, 12).replace(/\D/g, "")] = String(v).toUpperCase().replace(/[^A-J]/g, "").slice(0, 10);
       return json({ questions: cleanQuestions(out.questions), key });
     }
 

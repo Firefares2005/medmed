@@ -38,6 +38,7 @@ export const QU_HTML = String.raw`<div class="wrap">
     <b id="quStep"></b><span class="mut" id="quCount"></span>
   </div>
   <p class="mut" id="quProg"></p>
+  <div class="chips"><button id="quRetry" hidden>🔁 إعادة قراءة الصفحات الفاشلة</button></div>
   <div id="quList" dir="auto"></div>
   <div class="chips"><button id="quSend" class="solid" hidden>إرسال للمراجعة</button></div>
 </div>
@@ -46,7 +47,7 @@ export const QU_HTML = String.raw`<div class="wrap">
 </div>`;
 
 export const QU_JS = String.raw`
-var QU={init:0,busy:0,pages:[]};
+var QU={init:0,busy:0,pages:[],keys:{},failed:[]};
 var QU_W='أدرار,الشلف,الأغواط,أم البواقي,باتنة,بجاية,بسكرة,بشار,البليدة,البويرة,تمنراست,تبسة,تلمسان,تيارت,تيزي وزو,الجزائر,الجلفة,جيجل,سطيف,سعيدة,سكيكدة,سيدي بلعباس,عنابة,قالمة,قسنطينة,المدية,مستغانم,المسيلة,معسكر,ورقلة,وهران,البيض,إليزي,برج بوعريريج,بومرداس,الطارف,تندوف,تيسمسيلت,الوادي,خنشلة,سوق أهراس,تيبازة,ميلة,عين الدفلى,النعامة,عين تموشنت,غرداية,غليزان,تيميمون,برج باجي مختار,أولاد جلال,بني عباس,عين صالح,عين قزام,تقرت,جانت,المغير,المنيعة';
 function quLang(){
   var b=document.querySelector('[data-p=up]');if(!b)return;
@@ -73,6 +74,7 @@ function quShow(){
     sb('subjects?select=id,name&faculty_id=eq.'+f+'&department=eq.'+d+'&order=name.asc').then(function(r){quOpts($('quSubj'),r,'المادة');}).catch(quErr);
   };
   $('quFiles').onchange=quRead;
+  $('quRetry').onclick=quRetry;
   $('quSend').onclick=quSend;
   $('quMineBtn').onclick=quMine;
   $('quAdminBtn').onclick=quAdmin;
@@ -83,9 +85,10 @@ function quCard(box,x,lessons){
   d.dataset.n=x.n||'';d.dataset.a=(x.answers||[]).join(',');
   d.innerHTML='<textarea class="q" rows="3" dir="auto" placeholder="السؤال"></textarea><textarea class="o" rows="5" dir="auto" placeholder="كل اختيار في سطر"></textarea>';
   d.querySelector('.q').value=x.q||'';d.querySelector('.o').value=(x.options||[]).join('\n');
+  d.insertAdjacentHTML('beforeend','<input class="a" dir="ltr" placeholder="الإجابة مثل: A,C">');
+  d.querySelector('.a').value=(x.answers||[]).map(function(i){return 'ABCDEFGHIJ'[i];}).join(',');
   if(lessons){
-    d.insertAdjacentHTML('beforeend','<input class="a" dir="ltr" placeholder="الإجابة مثل: A,C"><textarea class="e" rows="5" dir="auto" placeholder="الشرح والحل"></textarea><select class="l"></select>');
-    d.querySelector('.a').value=(x.answers||[]).map(function(i){return 'ABCDEFGHIJ'[i];}).join(',');
+    d.insertAdjacentHTML('beforeend','<textarea class="e" rows="5" dir="auto" placeholder="الشرح والحل"></textarea><select class="l"></select>');
     d.querySelector('.e').value=x.explanation||'';
     quOpts(d.querySelector('.l'),lessons,'بدون درس');d.querySelector('.l').value=x.lesson_id||'';
   }
@@ -94,10 +97,10 @@ function quCard(box,x,lessons){
 function quCollect(box){
   return Array.prototype.map.call(box.querySelectorAll('.qu-q'),function(d){
     var o={q:d.querySelector('.q').value,options:d.querySelector('.o').value.split('\n').map(function(s){return s.trim();}).filter(Boolean)};
-    o.n=d.dataset.n;o.answers=d.dataset.a?d.dataset.a.split(',').map(Number):[];
-    if(d.querySelector('.a')){
+    o.n=d.dataset.n;
+    o.answers=(d.querySelector('.a').value.toUpperCase().match(/[A-J]/g)||[]).map(function(c){return c.charCodeAt(0)-65;});
+    if(d.querySelector('.e')){
       var l=d.querySelector('.l');
-      o.answers=(d.querySelector('.a').value.toUpperCase().match(/[A-J]/g)||[]).map(function(c){return c.charCodeAt(0)-65;});
       o.explanation=d.querySelector('.e').value;o.lesson_id=l.value;
       o.chapter=l.value?l.options[l.selectedIndex].text:'';
     }
@@ -138,32 +141,60 @@ async function quPages(files){
   }
   return out.slice(0,15);
 }
+function quSleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+/* صفحة واحدة مع 3 محاولات */
+async function quOne(image,label){
+  var last;
+  for(var t=0;t<3;t++){
+    try{return await post('/api/qup',{act:'read',image:image});}
+    catch(e){
+      last=e;if(e.status===429||e.status===401||e.status===400)break;
+      if(t<2){$('quStep').textContent='⏳ '+label+': ننتظر ونعيد المحاولة';await quSleep(t?30000:15000);}
+    }
+  }
+  throw last;
+}
+async function quReadPages(list){
+  var why='';QU.failed=[];
+  for(var i=0;i<list.length;i++){
+    var p=list[i],label='الصفحة '+p.n;
+    quStep(5+90*i/list.length,'🔍 قراءة '+label+' ('+(i+1)+' من '+list.length+')');
+    try{
+      var j=await quOne(p.image,label);
+      Object.assign(QU.keys,j.key);
+      j.questions.forEach(function(x){quCard($('quList'),x);});
+      $('quCount').textContent='استخرجنا '+$('quList').children.length+' سؤال حتى الآن';
+    }catch(e){QU.failed.push(p);why=(e&&e.msg)||'';if(e&&e.status===429){QU.failed=QU.failed.concat(list.slice(i+1));break;}}
+    if(i<list.length-1)await quSleep(6000);
+  }
+  quStep(100,'✅ اكتملت القراءة');await quSleep(900);
+  var found=0,cards=$('quList').querySelectorAll('.qu-q');
+  cards.forEach(function(d){
+    var a=d.querySelector('.a'),k=QU.keys[d.dataset.n];
+    if(k&&!a.value)a.value=k.split('').join(',');
+    if(a.value)found++;
+  });
+  $('quProg').textContent='الأسئلة: '+cards.length+' — لها إجابة: '+found+
+    (QU.failed.length?' — صفحات لم تُقرأ: '+QU.failed.map(function(p){return p.n;}).join('، ')+(why?' ('+why+')':''):'');
+  $('quRetry').hidden=!QU.failed.length;
+}
 async function quRead(){
   if(QU.busy||!$('quFiles').files.length)return;
   var files=Array.from($('quFiles').files).sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true});});
-  var bad=[],keys={};
+  quWait(true);$('quRetry').hidden=true;$('quProg').textContent='';$('quCount').textContent='لا تغلق الصفحة';
+  quStep(0,'📄 جارٍ تجهيز الصفحات…');
+  if(!$('quList').children.length){QU.pages=[];QU.keys={};}
   try{
-    quWait(true);$('quProg').textContent='';$('quCount').textContent='لا تغلق الصفحة';
-    quStep(0,'📄 جارٍ تجهيز الصفحات…');
-    var pages=await quPages(files);
-    for(var i=0;i<pages.length;i++){
-      quStep(5+90*i/pages.length,'🔍 قراءة الصفحة '+(i+1)+' من '+pages.length);
-      try{var j=await post('/api/qup',{act:'read',image:pages[i]});Object.assign(keys,j.key);j.questions.forEach(function(x){quCard($('quList'),x);});QU.pages.push(pages[i]);
-        $('quCount').textContent='استخرجنا '+$('quList').children.length+' سؤال حتى الآن';}
-      catch(e){bad.push(i+1);if(e.status===429){quErr(e);break;}}
-      if(i<pages.length-1)await new Promise(function(r){setTimeout(r,4000);});
-    }
-    quStep(100,'✅ اكتملت القراءة');
-    await new Promise(function(r){setTimeout(r,900);});
-    var found=0;
-    $('quList').querySelectorAll('.qu-q').forEach(function(d){
-      var k=keys[d.dataset.n];
-      if(k){d.dataset.a=k.split('').map(function(c){return c.charCodeAt(0)-65;}).join(',');found++;}
-    });
-    if(found)toast('وُجدت أجوبة '+found+' سؤال في الملف');
-    $('quProg').textContent=bad.length?'تعذرت قراءة الصفحات: '+bad.join('، '):'انتهت القراءة، راجع الأسئلة';
+    var list=(await quPages(files)).map(function(image){QU.pages.push(image);return {image:image,n:QU.pages.length};});
+    await quReadPages(list);
   }catch(e){$('quProg').textContent='تعذر فتح الملف';}
   quWait(false);$('quFiles').value='';
+}
+async function quRetry(){
+  if(QU.busy||!QU.failed.length)return;
+  quWait(true);$('quRetry').hidden=true;
+  await quReadPages(QU.failed.slice());
+  quWait(false);
 }
 /* تصغير الصفحة إن كانت كبيرة على قاعدة D1 */
 function quSmall(src){
@@ -192,7 +223,7 @@ async function quUpload(meta,questions){
     }
     await post('/api/qup',{act:'finish',id:j.id});
     quStep(100,'✅ تم الإرسال');await new Promise(function(r){setTimeout(r,800);});
-    $('quList').innerHTML='';QU.pages=[];
+    $('quList').innerHTML='';QU.pages=[];QU.keys={};QU.failed=[];$('quRetry').hidden=true;
     $('quProg').textContent='🎉 شكراً! أُرسل '+j.count+' سؤال للمراجعة';
   }catch(e){quErr(e);}
   quWait(false);
