@@ -5,6 +5,18 @@ export const QU_CSS = String.raw`
 .qu-q{border:1px solid var(--line);border-radius:16px;padding:10px;margin:10px 0;display:flex;flex-direction:column;gap:6px}
 .qu-q textarea{resize:vertical}
 .qu-s{border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}
+.qu-load{display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px 16px;margin:12px 0;border:1px solid var(--line);border-radius:20px;background:var(--soft);animation:rise .4s var(--ease) backwards}
+.qu-doc{width:84px;height:108px;border-radius:12px;background:var(--card);border:2px solid var(--ink);position:relative;overflow:hidden}
+.qu-doc:before{content:'';position:absolute;inset:16px 12px;background:repeating-linear-gradient(var(--line) 0 4px,transparent 4px 13px)}
+.qu-doc:after{content:'';position:absolute;left:0;right:0;height:3px;background:var(--ok);box-shadow:0 0 16px 5px var(--ok);animation:quscan 1.5s ease-in-out infinite alternate}
+@keyframes quscan{from{top:4px}to{top:100px}}
+.qu-bar{width:100%;max-width:320px;height:10px;border-radius:99px;background:var(--card);overflow:hidden}
+.qu-bar i{display:block;height:100%;width:4%;border-radius:99px;background:var(--ok);transition:width .8s var(--ease)}
+.qu-n{font-size:28px;font-weight:700}
+#quList .qu-q{animation:rise .5s var(--ease) backwards}
+.qu-pg{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.qu-pg img{width:110px;border:1px solid var(--line);border-radius:10px;cursor:zoom-in}
+.qu-pg img.big{width:100%;cursor:zoom-out}
 `;
 
 export const QU_HTML = String.raw`<div class="wrap">
@@ -20,6 +32,11 @@ export const QU_HTML = String.raw`<div class="wrap">
     <input id="quYear" type="number" placeholder="سنة الامتحان" min="2000" max="2099">
   </div>
   <input id="quFiles" type="file" accept="image/*,application/pdf" multiple>
+  <div class="qu-load" id="quLoad" role="status" hidden>
+    <div class="qu-doc"></div><div class="qu-n" id="quPct">0%</div>
+    <div class="qu-bar"><i id="quFill"></i></div>
+    <b id="quStep"></b><span class="mut" id="quCount"></span>
+  </div>
   <p class="mut" id="quProg"></p>
   <div id="quList" dir="auto"></div>
   <div class="chips"><button id="quSend" class="solid" hidden>إرسال للمراجعة</button></div>
@@ -29,7 +46,7 @@ export const QU_HTML = String.raw`<div class="wrap">
 </div>`;
 
 export const QU_JS = String.raw`
-var QU={init:0,busy:0};
+var QU={init:0,busy:0,pages:[]};
 var QU_W='أدرار,الشلف,الأغواط,أم البواقي,باتنة,بجاية,بسكرة,بشار,البليدة,البويرة,تمنراست,تبسة,تلمسان,تيارت,تيزي وزو,الجزائر,الجلفة,جيجل,سطيف,سعيدة,سكيكدة,سيدي بلعباس,عنابة,قالمة,قسنطينة,المدية,مستغانم,المسيلة,معسكر,ورقلة,وهران,البيض,إليزي,برج بوعريريج,بومرداس,الطارف,تندوف,تيسمسيلت,الوادي,خنشلة,سوق أهراس,تيبازة,ميلة,عين الدفلى,النعامة,عين تموشنت,غرداية,غليزان,تيميمون,برج باجي مختار,أولاد جلال,بني عباس,عين صالح,عين قزام,تقرت,جانت,المغير,المنيعة';
 function quLang(){
   var b=document.querySelector('[data-p=up]');if(!b)return;
@@ -63,6 +80,7 @@ function quShow(){
 /* بطاقة سؤال قابلة للتعديل؛ lessons يظهر للمسؤول فقط */
 function quCard(box,x,lessons){
   var d=el(box,'div','qu-q');d.setAttribute('dir','auto');
+  d.dataset.n=x.n||'';d.dataset.a=(x.answers||[]).join(',');
   d.innerHTML='<textarea class="q" rows="3" dir="auto" placeholder="السؤال"></textarea><textarea class="o" rows="5" dir="auto" placeholder="كل اختيار في سطر"></textarea>';
   d.querySelector('.q').value=x.q||'';d.querySelector('.o').value=(x.options||[]).join('\n');
   if(lessons){
@@ -76,6 +94,7 @@ function quCard(box,x,lessons){
 function quCollect(box){
   return Array.prototype.map.call(box.querySelectorAll('.qu-q'),function(d){
     var o={q:d.querySelector('.q').value,options:d.querySelector('.o').value.split('\n').map(function(s){return s.trim();}).filter(Boolean)};
+    o.n=d.dataset.n;o.answers=d.dataset.a?d.dataset.a.split(',').map(Number):[];
     if(d.querySelector('.a')){
       var l=d.querySelector('.l');
       o.answers=(d.querySelector('.a').value.toUpperCase().match(/[A-J]/g)||[]).map(function(c){return c.charCodeAt(0)-65;});
@@ -84,6 +103,13 @@ function quCollect(box){
     }
     return o;
   });
+}
+function quStep(pct,text){
+  $('quPct').textContent=Math.round(pct)+'%';$('quFill').style.width=Math.max(4,pct)+'%';$('quStep').textContent=text;
+}
+function quWait(on){
+  QU.busy=on?1:0;$('quLoad').hidden=!on;$('quFiles').disabled=!!on;
+  $('quList').hidden=!!on;$('quSend').hidden=!!on||!$('quList').children.length;
 }
 function quCanvas(w,h){
   var k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');
@@ -113,31 +139,63 @@ async function quPages(files){
   return out.slice(0,15);
 }
 async function quRead(){
-  if(QU.busy)return;QU.busy=1;
+  if(QU.busy||!$('quFiles').files.length)return;
   var files=Array.from($('quFiles').files).sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true});});
-  var bad=[];
+  var bad=[],keys={};
   try{
-    $('quProg').textContent='جارٍ تجهيز الصفحات…';
+    quWait(true);$('quProg').textContent='';$('quCount').textContent='لا تغلق الصفحة';
+    quStep(0,'📄 جارٍ تجهيز الصفحات…');
     var pages=await quPages(files);
     for(var i=0;i<pages.length;i++){
-      $('quProg').textContent='قراءة الصفحة '+(i+1)+' من '+pages.length;
-      try{(await post('/api/qup',{act:'read',image:pages[i]})).questions.forEach(function(x){quCard($('quList'),x);});}
+      quStep(5+90*i/pages.length,'🔍 قراءة الصفحة '+(i+1)+' من '+pages.length);
+      try{var j=await post('/api/qup',{act:'read',image:pages[i]});Object.assign(keys,j.key);j.questions.forEach(function(x){quCard($('quList'),x);});QU.pages.push(pages[i]);
+        $('quCount').textContent='استخرجنا '+$('quList').children.length+' سؤال حتى الآن';}
       catch(e){bad.push(i+1);if(e.status===429){quErr(e);break;}}
       if(i<pages.length-1)await new Promise(function(r){setTimeout(r,4000);});
     }
+    quStep(100,'✅ اكتملت القراءة');
+    await new Promise(function(r){setTimeout(r,900);});
+    var found=0;
+    $('quList').querySelectorAll('.qu-q').forEach(function(d){
+      var k=keys[d.dataset.n];
+      if(k){d.dataset.a=k.split('').map(function(c){return c.charCodeAt(0)-65;}).join(',');found++;}
+    });
+    if(found)toast('وُجدت أجوبة '+found+' سؤال في الملف');
     $('quProg').textContent=bad.length?'تعذرت قراءة الصفحات: '+bad.join('، '):'انتهت القراءة، راجع الأسئلة';
   }catch(e){$('quProg').textContent='تعذر فتح الملف';}
-  QU.busy=0;$('quFiles').value='';
-  $('quSend').hidden=!$('quList').children.length;
+  quWait(false);$('quFiles').value='';
+}
+/* تصغير الصفحة إن كانت كبيرة على قاعدة D1 */
+function quSmall(src){
+  if(src.length<1500000)return Promise.resolve(src);
+  return new Promise(function(res){
+    var i=new Image();
+    i.onload=function(){var c=document.createElement('canvas');c.width=i.width*0.7;c.height=i.height*0.7;c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.6));};
+    i.src=src;
+  });
 }
 function quSend(){
+  if(QU.busy)return;
   var s=$('quSubj');
   var meta={faculty_id:$('quFac').value,grade:$('quGrade').value,subject_id:s.value,subject:s.value?s.options[s.selectedIndex].text:'',state:$('quState').value,year:$('quYear').value};
   if(!meta.faculty_id||!meta.grade||!meta.subject_id||!meta.state.trim()||!meta.year){toast('أكمل الكلية والسنة والمادة والولاية وسنة الامتحان');return;}
-  $('quSend').disabled=true;
-  post('/api/qup',{act:'submit',meta:meta,questions:quCollect($('quList'))}).then(function(j){
-    toast('شكراً! أُرسل '+j.count+' سؤال للمراجعة');$('quList').innerHTML='';$('quSend').hidden=true;$('quProg').textContent='';
-  }).catch(quErr).then(function(){$('quSend').disabled=false;});
+  quUpload(meta,quCollect($('quList')));
+}
+async function quUpload(meta,questions){
+  quWait(true);quStep(5,'📤 جارٍ الإرسال…');$('quCount').textContent='لا تغلق الصفحة';
+  try{
+    var j=await post('/api/qup',{act:'submit',meta:meta,questions:questions});
+    var pages=QU.pages.slice(0,30);
+    for(var i=0;i<pages.length;i++){
+      quStep(10+85*i/pages.length,'📤 رفع الصفحة '+(i+1)+' من '+pages.length);
+      await post('/api/qup',{act:'page',id:j.id,n:i,image:await quSmall(pages[i])});
+    }
+    await post('/api/qup',{act:'finish',id:j.id});
+    quStep(100,'✅ تم الإرسال');await new Promise(function(r){setTimeout(r,800);});
+    $('quList').innerHTML='';QU.pages=[];
+    $('quProg').textContent='🎉 شكراً! أُرسل '+j.count+' سؤال للمراجعة';
+  }catch(e){quErr(e);}
+  quWait(false);
 }
 function quInfo(s){var m=s.meta;return esc(m.subject)+' — السنة '+esc(m.grade)+' — امتحان '+esc(m.year)+' — '+esc(m.state)+' — '+s.questions.length+' سؤال';}
 function quMine(){
@@ -157,11 +215,20 @@ function quAdmin(){
 }
 function quOpen(w,s){
   sb('lessons?select=id,name&subject_id=eq.'+s.meta.subject_id+'&order=sort_order.asc').then(function(lessons){
+    var pg=el(w,'div','qu-pg','<span class="mut">جارٍ تحميل الملف المرفوع…</span>');
+    post('/api/qup',{act:'pages',id:s.id}).then(async function(r){
+      pg.innerHTML=r.pages.length?'':'<span class="mut">لا يوجد ملف محفوظ لهذا الإرسال</span>';
+      for(var n of r.pages){
+        var v=await post('/api/qup',{act:'view',id:s.id,n:n});
+        var im=document.createElement('img');im.src=v.image;im.alt='صفحة '+(n+1);
+        im.onclick=function(){this.classList.toggle('big');};pg.appendChild(im);
+      }
+    }).catch(quErr);
     var list=el(w,'div','');s.questions.forEach(function(x){quCard(list,x,lessons);});
     var bar=el(w,'div','chips');
     btn(bar,'','🤖 اقتراح الحل والشرح',async function(){
       var b=this;b.disabled=true;
-      var cards=Array.from(list.querySelectorAll('.qu-q')).filter(function(d){return !d.querySelector('.a').value;});
+      var cards=Array.from(list.querySelectorAll('.qu-q')).filter(function(d){return !d.querySelector('.a').value||!d.querySelector('.e').value;});
       var data=quCollect(list),all=Array.from(list.querySelectorAll('.qu-q'));
       try{
         for(var i=0;i<cards.length;i+=5){
@@ -170,7 +237,7 @@ function quOpen(w,s){
           var j=await post('/api/qup',{act:'solve',lessons:lessons.map(function(l){return l.name;}),questions:part.map(function(d){return data[all.indexOf(d)];})});
           j.items.forEach(function(r,k){
             var d=part[k];if(!d)return;
-            d.querySelector('.a').value=(r.answers||[]).map(function(n){return 'ABCDEFGHIJ'[n];}).join(',');
+            if(!d.querySelector('.a').value)d.querySelector('.a').value=(r.answers||[]).map(function(n){return 'ABCDEFGHIJ'[n];}).join(',');
             d.querySelector('.e').value=r.explanation||'';
             if(lessons[r.lesson])d.querySelector('.l').value=lessons[r.lesson].id;
           });

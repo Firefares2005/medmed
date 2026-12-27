@@ -15,6 +15,7 @@ function cleanQuestions(list) {
   return (Array.isArray(list) ? list : []).slice(0, 200).map((x) => {
     const options = (Array.isArray(x?.options) ? x.options : []).map((o) => str(o, 600)).filter(Boolean).slice(0, 10);
     return {
+      n: str(x?.n, 6),
       q: str(x?.q, 3000),
       options,
       answers: [...new Set((Array.isArray(x?.answers) ? x.answers : []).map(Number))]
@@ -44,6 +45,7 @@ async function init(db) {
   await db.prepare(
     "CREATE TABLE IF NOT EXISTS qu_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, name TEXT, meta TEXT, questions TEXT, status TEXT DEFAULT 'pending', created INTEGER)"
   ).run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS qu_pages (sub_id INTEGER, n INTEGER, data TEXT, PRIMARY KEY (sub_id, n))").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS qu_usage (k TEXT PRIMARY KEY, n INTEGER)").run();
 }
 
@@ -68,10 +70,13 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
       }
       const prompt =
         "Transcribe the multiple-choice exam questions in this image exactly, in their original language. " +
-        "Do not invent, translate or solve. Remove the option letters. " +
-        'Return JSON only: {"questions":[{"q":"question text","options":["...","..."]}]}. If none: {"questions":[]}';
+        "Do not invent, translate or solve. Remove the option letters. n is the printed question number. " +
+        "If the image has an answer table or correction, copy it into key (question number -> letters). Never guess answers. " +
+        'Return JSON only: {"questions":[{"n":"1","q":"question text","options":["...","..."]}],"key":{"1":"AC"}}. Use [] or {} when absent.';
       const out = parse(await ai.vision(env, { prompt, dataUrl: image, maxTokens: 3500, json: true, timeoutMs: 45000 }));
-      return json({ questions: cleanQuestions(out.questions) });
+      const key = {};
+      for (const [n, v] of Object.entries(out.key || {}).slice(0, 300)) key[str(n, 6)] = str(v, 30).toUpperCase().replace(/[^A-J]/g, "");
+      return json({ questions: cleanQuestions(out.questions), key });
     }
 
     if (b.act === "submit") {
@@ -80,16 +85,34 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
       if (!meta || !questions.length) return json({ err: "bad", msg: "أكمل المعلومات والأسئلة" }, 400);
       const c = await db.prepare("SELECT COUNT(*) AS n FROM qu_subs WHERE uid=? AND status='pending'").bind(user.id).first();
       if (!admin && c.n >= 10) return json({ err: "quota", msg: "لديك 10 ملفات تنتظر المراجعة" }, 429);
-      await db.prepare("INSERT INTO qu_subs (uid,name,meta,questions,created) VALUES (?,?,?,?,?)")
-        .bind(user.id, user.name, JSON.stringify(meta), JSON.stringify(questions), Date.now()).run();
-      return json({ ok: true, count: questions.length });
+      // احذف المسودات غير المكتملة السابقة لهذا المستخدم
+      await db.prepare("DELETE FROM qu_pages WHERE sub_id IN (SELECT id FROM qu_subs WHERE uid=? AND status='draft')").bind(user.id).run();
+      await db.prepare("DELETE FROM qu_subs WHERE uid=? AND status='draft'").bind(user.id).run();
+      const row = await db.prepare("INSERT INTO qu_subs (uid,name,meta,questions,status,created) VALUES (?,?,?,?,'draft',?) RETURNING id")
+        .bind(user.id, user.name, JSON.stringify(meta), JSON.stringify(questions), Date.now()).first();
+      return json({ ok: true, id: row.id, count: questions.length });
+    }
+
+    if (b.act === "page") {
+      const image = String(b.image || ""), n = Number(b.n);
+      if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1_800_000 || !Number.isInteger(n) || n < 0 || n >= 30)
+        return json({ err: "bad", msg: "صفحة غير صالحة" }, 400);
+      const own = await db.prepare("SELECT id FROM qu_subs WHERE id=? AND uid=? AND status='draft'").bind(Number(b.id), user.id).first();
+      if (!own) return json({ err: "forbidden" }, 403);
+      await db.prepare("INSERT OR REPLACE INTO qu_pages (sub_id,n,data) VALUES (?,?,?)").bind(own.id, n, image).run();
+      return json({ ok: true });
+    }
+
+    if (b.act === "finish") {
+      await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=? AND uid=? AND status='draft'").bind(Number(b.id), user.id).run();
+      return json({ ok: true });
     }
 
     if (b.act === "mine" || b.act === "pending") {
       if (b.act === "pending" && !admin) return json({ err: "forbidden" }, 403);
       const q = b.act === "pending"
         ? db.prepare("SELECT * FROM qu_subs WHERE status='pending' ORDER BY id LIMIT 30")
-        : db.prepare("SELECT * FROM qu_subs WHERE uid=? ORDER BY id DESC LIMIT 20").bind(user.id);
+        : db.prepare("SELECT * FROM qu_subs WHERE uid=? AND status!='draft' ORDER BY id DESC LIMIT 20").bind(user.id);
       const { results } = await q.all();
       return json({ items: results.map((r) => ({ ...r, meta: JSON.parse(r.meta), questions: JSON.parse(r.questions) })) });
     }
@@ -100,11 +123,12 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
     if (b.act === "solve") {
       const qs = cleanQuestions(b.questions).slice(0, 5);
       const lessons = (Array.isArray(b.lessons) ? b.lessons : []).map((x) => str(x, 200));
-      const list = qs.map((x, i) => `#${i}\n${x.q}\n${x.options.map((o, j) => j + ") " + o).join("\n")}`).join("\n\n");
+      const list = qs.map((x, i) => `#${i}\n${x.q}\n${x.options.map((o, j) => j + ") " + o).join("\n")}${x.answers.length ? "\nOFFICIAL ANSWER: " + x.answers.join(",") : ""}`).join("\n\n");
       const system =
         "You are a rigorous medical exam corrector. Questions may ask for the FALSE proposition (RF/RJ): answers are the option numbers the student must tick. " +
         "Explain in French, saying for each proposition (A, B, C...) whether it is true or false and why. " +
         'Return JSON only: {"items":[{"i":0,"answers":[0],"explanation":"Réponse : A\\nA : ...","lesson":-1}]}. ' +
+        "If OFFICIAL ANSWER is given, keep it and explain it; if you think it is wrong, say so in the explanation. " +
         "answers are 0-based. lesson is the number of the best matching lesson from the list, or -1.";
       const content = `Lessons:\n${lessons.map((l, i) => i + ": " + l).join("\n")}\n\nQuestions:\n${list}`;
       const out = parse(await ai.chat(env, system, content, 4000, true, 45000));
@@ -113,9 +137,21 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
     }
 
     const id = Number(b.id);
+    const dropPages = () => db.prepare("DELETE FROM qu_pages WHERE sub_id=?").bind(id).run();
+
+    if (b.act === "pages") {
+      const { results } = await db.prepare("SELECT n FROM qu_pages WHERE sub_id=? ORDER BY n").bind(id).all();
+      return json({ pages: results.map((r) => r.n) });
+    }
+
+    if (b.act === "view") {
+      const r = await db.prepare("SELECT data FROM qu_pages WHERE sub_id=? AND n=?").bind(id, Number(b.n)).first();
+      return json({ image: r?.data || "" });
+    }
 
     if (b.act === "reject") {
       await db.prepare("UPDATE qu_subs SET status='rejected' WHERE id=? AND status='pending'").bind(id).run();
+      await dropPages();
       return json({ ok: true });
     }
 
@@ -144,6 +180,7 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
         await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=?").bind(id).run();
         return json({ err: "db", msg: "Supabase " + res.status + " " + (await res.text()).slice(0, 200) }, 500);
       }
+      await dropPages();
       return json({ ok: true, count: rows.length });
     }
 
