@@ -52,6 +52,7 @@ function quLang(){
   var b=document.querySelector('[data-p=up]');if(!b)return;
   var n=tr({ar:'رفع أسئلة',fr:'Importer',en:'Upload'});
   b.innerHTML=ic(I.up)+'<span>'+n+'</span>';b.title=n;b.setAttribute('aria-label',n);
+  if(!QU.opened&&/[?&]tab=up(&|$)/.test(location.search)){QU.opened=1;setTimeout(function(){b.click();},800);}
 }
 function quOpts(sel,arr,first){sel.innerHTML='<option value="">'+first+'</option>'+arr.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>';}).join('');}
 function quErr(e){toast((e&&e.msg)||T.fail);}

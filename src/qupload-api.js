@@ -156,6 +156,13 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
       }
       const r = await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=? AND uid=? AND status='draft' AND EXISTS (SELECT 1 FROM qu_pages WHERE sub_id=qu_subs.id) RETURNING id").bind(Number(b.id), user.id).first();
       if (!r) return json({ err: "bad", msg: "لم تصل صفحات الملف" }, 400);
+      if (ai.notify) {
+        const s = await db.prepare("SELECT name, meta, (SELECT COUNT(*) FROM qu_pages WHERE sub_id=qu_subs.id) AS pages FROM qu_subs WHERE id=?").bind(r.id).first();
+        const mt = JSON.parse(s.meta);
+        await ai.notify(
+          `📥 ملف جديد ينتظر المراجعة\n👤 ${s.name} (${user.id})\n📚 ${mt.subject} — السنة ${mt.grade}\n🗓 امتحان ${mt.year} — ${mt.state}\n📄 الصفحات: ${s.pages}`
+        ).catch((e) => console.log("notify:", e.message));
+      }
       return json({ ok: true });
     }
 

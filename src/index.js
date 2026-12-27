@@ -9944,6 +9944,17 @@ async function handle(env, msg) {
       return void (await reply(`❌ ${trunc(e.message, 400)}`));
     }
   }
+  if (cmd === "/upload" || cmd === "/up" || (cmd === "/start" && args.trim() === "up")) {
+    const private_ = msg.chat.type === "private";
+    const button = private_
+      ? { text: "📤 ارفع امتحاناً", web_app: { url: `${env.ORIGIN}/app?tab=up` } }
+      : { text: "📤 ارفع من الخاص", url: `https://t.me/${env.BOT_USERNAME}?start=up` };
+    return void (await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text: "📤 رفع امتحان: اختر الكلية والسنة والمادة والولاية، ثم أرسل الصور أو ملف PDF.",
+      reply_markup: { inline_keyboard: [[button]] },
+    }));
+  }
   if (cmd === "/users" || cmd === "/stats") return void (await doUsers(env, msg, reply));
   if (cmd === "/resetquota") return void (await doResetQuota(env, msg, args, reply));
   if (cmd === "/migratesubs") return void (await doMigrateSubs(env, msg, reply));
@@ -10693,7 +10704,14 @@ export default {
     if (req.method === "GET" && path.startsWith("/api/ws-file/")) return handleWsFile(env0, path.slice(13));
     if (req.method === "POST" && path === "/api/res") return handleResources(req, env0, await authUser(env0, req, {}, true), isOwnerId);
     if (req.method === "POST" && path === "/api/lib") return handleLibrary(req, env0, await authUser(env0, req, {}, true));
-    if (req.method === "POST" && path === "/api/qup") return handleQUpload(req, env0, await authUser(env0, req, {}), isOwnerId, { vision: visionChat, chat: askGroq, gemini: geminiChat });
+    if (req.method === "POST" && path === "/api/qup") {
+      const notify = (text) => tg(env0, "sendMessage", {
+        chat_id: BOT_OWNER_ID,
+        text,
+        reply_markup: { inline_keyboard: [[{ text: "🔎 مراجعة الملف", web_app: { url: `${new URL(req.url).origin}/app?tab=up` } }]] },
+      });
+      return handleQUpload(req, env0, await authUser(env0, req, {}), isOwnerId, { vision: visionChat, chat: askGroq, gemini: geminiChat, notify });
+    }
     if (req.method === "POST" && path === "/api/pay") return payApi(req, env0);
     if (req.method === "POST" && path === "/api/sim") return simApi(req, env0);
     if (req.method === "POST" && path === "/api/auth/guest") {
