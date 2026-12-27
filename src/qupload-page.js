@@ -61,11 +61,13 @@ function quYears(taken,admin){
   var s=$('quYear'),old=s.value,h='<option value="">سنة الامتحان</option>';
   for(var y=new Date().getFullYear();y>=2000;y--){
     var has=taken.indexOf(String(y))>=0;
-    h+='<option value="'+y+'"'+(has&&!admin?' disabled':'')+'>'+y+(has?' ✔ موجود':'')+'</option>';
+    h+='<option value="'+y+'"'+(has?' disabled':'')+'>'+y+(has?' ✔ موجود':'')+'</option>';
   }
   s.innerHTML=h;s.value=old;
   if(s.selectedOptions[0]&&s.selectedOptions[0].disabled)s.value='';
+  quLock();
 }
+function quLock(){$('quFiles').disabled=!!QU.busy||!$('quYear').value;}
 function quTaken(){
   var s=$('quSubj'),n=++quSeq;
   var m={faculty_id:$('quFac').value,grade:$('quGrade').value,subject:s.value?s.options[s.selectedIndex].text:'',state:$('quState').value};
@@ -102,6 +104,7 @@ function quShow(){
   sb('faculties?select=id,name_ar&order=sort_order.asc').then(function(r){quOpts($('quFac'),r.map(function(f){return {id:f.id,name:f.name_ar};}),'الكلية');}).catch(function(){QU.init=0;quErr();});
   quYears([]);
   $('quSubj').onchange=$('quState').onchange=quTaken;
+  $('quYear').onchange=quLock;
   $('quFac').onchange=$('quGrade').onchange=function(){
     var f=$('quFac').value,g=$('quGrade').value;quOpts($('quSubj'),[],'المادة');quTaken();
     if(!f||!g)return;
@@ -145,7 +148,7 @@ function quStep(pct,text){
   $('quPct').textContent=Math.round(pct)+'%';$('quFill').style.width=Math.max(4,pct)+'%';$('quStep').textContent=text;
 }
 function quWait(on){
-  QU.busy=on?1:0;$('quLoad').hidden=!on;$('quFiles').disabled=!!on;
+  QU.busy=on?1:0;$('quLoad').hidden=!on;quLock();
   $('quList').hidden=!!on;$('quSend').hidden=!!on||!QU.pages.length;
   if(on)$('quLoad').scrollIntoView({behavior:'smooth',block:'center'});
 }

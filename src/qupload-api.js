@@ -40,22 +40,34 @@ function cleanMeta(m) {
   return ok ? out : null;
 }
 
+// توحيد الأسماء: بدون حروف كبيرة أو علامات أو ترقيم
+const normName = (s) =>
+  String(s ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^l /, "");
+
+// أسماء قديمة في القاعدة تختلف كلياً عن قائمة المواد (السنة:الاسم)
+const SUBJ_ALIAS = {
+  "3:appareil digestif": "appareil digestif et organes hematopoietique",
+  "2:appareils cardio respiratoires organes hematopoietiques": "appareil cardiovasculaire",
+};
+const subjKey = (grade, name) => SUBJ_ALIAS[grade + ":" + normName(name)] || normName(name);
+
 // سنوات الامتحانات الموجودة (في القاعدة أو تنتظر المراجعة) لنفس الكلية والسنة والمادة والولاية
 async function takenYears(env, db, m) {
   const years = new Set();
+  const same = (x) => subjKey(m.grade, x.subject) === subjKey(m.grade, m.subject) && normName(x.state) === normName(m.state);
   const key = env.SUPABASE_SERVICE_KEY || env.SUPABASE_KEY;
-  const q = new URLSearchParams({ select: "year", faculty_id: "eq." + m.faculty_id, grade: "eq." + m.grade, subject: "eq." + m.subject, state: "eq." + m.state, order: "id" });
+  const q = new URLSearchParams({ select: "year,subject,state", faculty_id: "eq." + m.faculty_id, grade: "eq." + m.grade, order: "id" });
   for (let offset = 0; offset < 10000; offset += 1000) {
     const res = await fetch(`${String(env.SUPABASE_URL).replace(/\/+$/, "")}/rest/v1/all_questions?${q}&limit=1000&offset=${offset}`, { headers: { apikey: key, authorization: "Bearer " + key } });
     if (!res.ok) throw new Error("Supabase " + res.status);
     const rows = await res.json();
-    rows.forEach((r) => years.add(String(r.year).trim()));
+    rows.filter(same).forEach((r) => years.add(String(r.year).trim()));
     if (rows.length < 1000) break;
   }
   const { results } = await db.prepare("SELECT meta FROM qu_subs WHERE status='pending'").all();
   for (const r of results) {
     const x = JSON.parse(r.meta);
-    if (["faculty_id", "grade", "subject", "state"].every((k) => x[k] === m[k])) years.add(x.year);
+    if (x.faculty_id === m.faculty_id && x.grade === m.grade && same(x)) years.add(x.year);
   }
   return [...years];
 }
@@ -112,7 +124,7 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
       if (!meta) return json({ err: "bad", msg: "أكمل المعلومات" }, 400);
       const c = await db.prepare("SELECT COUNT(*) AS n FROM qu_subs WHERE uid=? AND status='pending'").bind(user.id).first();
       if (!admin && c.n >= 10) return json({ err: "quota", msg: "لديك 10 ملفات تنتظر المراجعة" }, 429);
-      if (!admin && (await takenYears(env, db, meta)).includes(meta.year))
+      if ((await takenYears(env, db, meta)).includes(meta.year))
         return json({ err: "exists", msg: "هذا الامتحان موجود من قبل" }, 409);
       // احذف المسودات غير المكتملة السابقة لهذا المستخدم
       await db.prepare("DELETE FROM qu_pages WHERE sub_id IN (SELECT id FROM qu_subs WHERE uid=? AND status='draft')").bind(user.id).run();
@@ -133,6 +145,15 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
     }
 
     if (b.act === "finish") {
+      const d = await db.prepare("SELECT id, meta FROM qu_subs WHERE id=? AND uid=? AND status='draft'").bind(Number(b.id), user.id).first();
+      if (d) {
+        const dm = JSON.parse(d.meta);
+        if ((await takenYears(env, db, dm)).includes(dm.year)) {
+          await db.prepare("DELETE FROM qu_pages WHERE sub_id=?").bind(d.id).run();
+          await db.prepare("DELETE FROM qu_subs WHERE id=?").bind(d.id).run();
+          return json({ err: "exists", msg: "هذا الامتحان موجود من قبل" }, 409);
+        }
+      }
       const r = await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=? AND uid=? AND status='draft' AND EXISTS (SELECT 1 FROM qu_pages WHERE sub_id=qu_subs.id) RETURNING id").bind(Number(b.id), user.id).first();
       if (!r) return json({ err: "bad", msg: "لم تصل صفحات الملف" }, 400);
       return json({ ok: true });
