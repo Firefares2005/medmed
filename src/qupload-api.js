@@ -1,5 +1,4 @@
 // qupload-api.js — رفع الأسئلة: المسودات في D1، والمقبولة فقط تدخل Supabase
-const DAILY_READS = 40; // أقصى عدد صور يقرأها المستخدم العادي يومياً
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const json = (b, status = 200) =>
@@ -41,12 +40,31 @@ function cleanMeta(m) {
   return ok ? out : null;
 }
 
+// سنوات الامتحانات الموجودة (في القاعدة أو تنتظر المراجعة) لنفس الكلية والسنة والمادة والولاية
+async function takenYears(env, db, m) {
+  const years = new Set();
+  const key = env.SUPABASE_SERVICE_KEY || env.SUPABASE_KEY;
+  const q = new URLSearchParams({ select: "year", faculty_id: "eq." + m.faculty_id, grade: "eq." + m.grade, subject: "eq." + m.subject, state: "eq." + m.state, order: "id" });
+  for (let offset = 0; offset < 10000; offset += 1000) {
+    const res = await fetch(`${String(env.SUPABASE_URL).replace(/\/+$/, "")}/rest/v1/all_questions?${q}&limit=1000&offset=${offset}`, { headers: { apikey: key, authorization: "Bearer " + key } });
+    if (!res.ok) throw new Error("Supabase " + res.status);
+    const rows = await res.json();
+    rows.forEach((r) => years.add(String(r.year).trim()));
+    if (rows.length < 1000) break;
+  }
+  const { results } = await db.prepare("SELECT meta FROM qu_subs WHERE status='pending'").all();
+  for (const r of results) {
+    const x = JSON.parse(r.meta);
+    if (["faculty_id", "grade", "subject", "state"].every((k) => x[k] === m[k])) years.add(x.year);
+  }
+  return [...years];
+}
+
 async function init(db) {
   await db.prepare(
     "CREATE TABLE IF NOT EXISTS qu_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, name TEXT, meta TEXT, questions TEXT, status TEXT DEFAULT 'pending', created INTEGER)"
   ).run();
   await db.prepare("CREATE TABLE IF NOT EXISTS qu_pages (sub_id INTEGER, n INTEGER, data TEXT, PRIMARY KEY (sub_id, n))").run();
-  await db.prepare("CREATE TABLE IF NOT EXISTS qu_usage (k TEXT PRIMARY KEY, n INTEGER)").run();
 }
 
 export async function handleQUpload(req, env, user, isOwnerId, ai) {
@@ -60,14 +78,15 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
 
     if (b.act === "who") return json({ admin });
 
+    if (b.act === "taken") {
+      const m = cleanMeta({ ...b.meta, year: "2000" });
+      return json({ years: m ? await takenYears(env, db, m) : [], admin });
+    }
+
     if (b.act === "read") {
+      if (!admin) return json({ err: "forbidden" }, 403);
       const image = String(b.image || "");
       if (!image.startsWith("data:image/") || image.length > 4_000_000) return json({ err: "bad", msg: "صورة غير صالحة أو كبيرة" }, 400);
-      if (!admin) {
-        const k = user.id + ":" + new Date().toISOString().slice(0, 10);
-        const r = await db.prepare("INSERT INTO qu_usage (k,n) VALUES (?,1) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n").bind(k).first();
-        if (r.n > DAILY_READS) return json({ err: "quota", msg: "بلغت حد اليوم" }, 429);
-      }
       const prompt =
         "Transcribe the multiple-choice exam questions in this image exactly, in their original language. " +
         "Do not invent, translate or solve. Remove the option letters. n is the printed question number. " +
@@ -90,9 +109,11 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
     if (b.act === "submit") {
       const meta = cleanMeta(b.meta);
       const questions = cleanQuestions(b.questions);
-      if (!meta || !questions.length) return json({ err: "bad", msg: "أكمل المعلومات والأسئلة" }, 400);
+      if (!meta) return json({ err: "bad", msg: "أكمل المعلومات" }, 400);
       const c = await db.prepare("SELECT COUNT(*) AS n FROM qu_subs WHERE uid=? AND status='pending'").bind(user.id).first();
       if (!admin && c.n >= 10) return json({ err: "quota", msg: "لديك 10 ملفات تنتظر المراجعة" }, 429);
+      if (!admin && (await takenYears(env, db, meta)).includes(meta.year))
+        return json({ err: "exists", msg: "هذا الامتحان موجود من قبل" }, 409);
       // احذف المسودات غير المكتملة السابقة لهذا المستخدم
       await db.prepare("DELETE FROM qu_pages WHERE sub_id IN (SELECT id FROM qu_subs WHERE uid=? AND status='draft')").bind(user.id).run();
       await db.prepare("DELETE FROM qu_subs WHERE uid=? AND status='draft'").bind(user.id).run();
@@ -112,7 +133,8 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
     }
 
     if (b.act === "finish") {
-      await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=? AND uid=? AND status='draft'").bind(Number(b.id), user.id).run();
+      const r = await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=? AND uid=? AND status='draft' AND EXISTS (SELECT 1 FROM qu_pages WHERE sub_id=qu_subs.id) RETURNING id").bind(Number(b.id), user.id).first();
+      if (!r) return json({ err: "bad", msg: "لم تصل صفحات الملف" }, 400);
       return json({ ok: true });
     }
 
@@ -127,6 +149,17 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
 
     // ما يلي للمسؤول فقط
     if (!admin) return json({ err: "forbidden" }, 403);
+
+    if (b.act === "classify") {
+      const lessons = (Array.isArray(b.lessons) ? b.lessons : []).map((x) => str(x, 200));
+      const qs = (Array.isArray(b.questions) ? b.questions : []).slice(0, 20).map((x) => str(x, 400));
+      const system =
+        "You classify medical exam questions into lessons. Pick the closest lesson for EVERY question; use -1 only if none is related. " +
+        'Return JSON only: {"items":[{"i":0,"lesson":2}]}';
+      const content = `Lessons:\n${lessons.map((l, i) => i + ": " + l).join("\n")}\n\nQuestions:\n${qs.map((q, i) => "#" + i + " " + q).join("\n")}`;
+      const out = parse(await ai.chat(env, system, content, 3000, true, 45000));
+      return json({ items: qs.map((_, i) => Number((out.items || []).find((x) => Number(x.i) === i)?.lesson ?? -1)) });
+    }
 
     if (b.act === "solve") {
       const qs = cleanQuestions(b.questions).slice(0, 5);
@@ -146,6 +179,11 @@ export async function handleQUpload(req, env, user, isOwnerId, ai) {
 
     const id = Number(b.id);
     const dropPages = () => db.prepare("DELETE FROM qu_pages WHERE sub_id=?").bind(id).run();
+
+    if (b.act === "save") {
+      await db.prepare("UPDATE qu_subs SET questions=? WHERE id=? AND status='pending'").bind(JSON.stringify(cleanQuestions(b.questions)), id).run();
+      return json({ ok: true });
+    }
 
     if (b.act === "pages") {
       const { results } = await db.prepare("SELECT n FROM qu_pages WHERE sub_id=? ORDER BY n").bind(id).all();
