@@ -1,0 +1,154 @@
+// qupload-api.js — رفع الأسئلة: المسودات في D1، والمقبولة فقط تدخل Supabase
+const DAILY_READS = 40; // أقصى عدد صور يقرأها المستخدم العادي يومياً
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const json = (b, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const str = (v, n) => String(v ?? "").trim().slice(0, n);
+
+function parse(raw) {
+  const s = String(raw || "");
+  return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1));
+}
+
+function cleanQuestions(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 200).map((x) => {
+    const options = (Array.isArray(x?.options) ? x.options : []).map((o) => str(o, 600)).filter(Boolean).slice(0, 10);
+    return {
+      q: str(x?.q, 3000),
+      options,
+      answers: [...new Set((Array.isArray(x?.answers) ? x.answers : []).map(Number))]
+        .filter((i) => Number.isInteger(i) && i >= 0 && i < options.length).sort((a, b) => a - b),
+      explanation: str(x?.explanation, 4000),
+      lesson_id: UUID.test(x?.lesson_id || "") ? x.lesson_id : null,
+      chapter: str(x?.chapter, 200),
+    };
+  }).filter((x) => x.q && x.options.length >= 2);
+}
+
+function cleanMeta(m) {
+  const out = {
+    faculty_id: str(m?.faculty_id, 40),
+    subject_id: str(m?.subject_id, 40),
+    subject: str(m?.subject, 200),
+    grade: str(m?.grade, 2),
+    year: str(m?.year, 4),
+    state: "ولاية " + str(m?.state, 60).replace(/^ولاية\s+/, ""),
+  };
+  const ok = UUID.test(out.faculty_id) && out.subject && /^[1-6]$/.test(out.grade) &&
+    /^(19|20)\d\d$/.test(out.year) && out.state.length > 7;
+  return ok ? out : null;
+}
+
+async function init(db) {
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS qu_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, name TEXT, meta TEXT, questions TEXT, status TEXT DEFAULT 'pending', created INTEGER)"
+  ).run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS qu_usage (k TEXT PRIMARY KEY, n INTEGER)").run();
+}
+
+export async function handleQUpload(req, env, user, isOwnerId, ai) {
+  if (!user) return json({ err: "auth" }, 401);
+  let b;
+  try { b = await req.json(); } catch { return json({ err: "bad" }, 400); }
+  const admin = isOwnerId(user.id);
+  const db = env.DB;
+  try {
+    await init(db);
+
+    if (b.act === "who") return json({ admin });
+
+    if (b.act === "read") {
+      const image = String(b.image || "");
+      if (!image.startsWith("data:image/") || image.length > 4_000_000) return json({ err: "bad", msg: "صورة غير صالحة أو كبيرة" }, 400);
+      if (!admin) {
+        const k = user.id + ":" + new Date().toISOString().slice(0, 10);
+        const r = await db.prepare("INSERT INTO qu_usage (k,n) VALUES (?,1) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n").bind(k).first();
+        if (r.n > DAILY_READS) return json({ err: "quota", msg: "بلغت حد اليوم" }, 429);
+      }
+      const prompt =
+        "Transcribe the multiple-choice exam questions in this image exactly, in their original language. " +
+        "Do not invent, translate or solve. Remove the option letters. " +
+        'Return JSON only: {"questions":[{"q":"question text","options":["...","..."]}]}. If none: {"questions":[]}';
+      const out = parse(await ai.vision(env, { prompt, dataUrl: image, maxTokens: 3500, json: true, timeoutMs: 45000 }));
+      return json({ questions: cleanQuestions(out.questions) });
+    }
+
+    if (b.act === "submit") {
+      const meta = cleanMeta(b.meta);
+      const questions = cleanQuestions(b.questions);
+      if (!meta || !questions.length) return json({ err: "bad", msg: "أكمل المعلومات والأسئلة" }, 400);
+      const c = await db.prepare("SELECT COUNT(*) AS n FROM qu_subs WHERE uid=? AND status='pending'").bind(user.id).first();
+      if (!admin && c.n >= 10) return json({ err: "quota", msg: "لديك 10 ملفات تنتظر المراجعة" }, 429);
+      await db.prepare("INSERT INTO qu_subs (uid,name,meta,questions,created) VALUES (?,?,?,?,?)")
+        .bind(user.id, user.name, JSON.stringify(meta), JSON.stringify(questions), Date.now()).run();
+      return json({ ok: true, count: questions.length });
+    }
+
+    if (b.act === "mine" || b.act === "pending") {
+      if (b.act === "pending" && !admin) return json({ err: "forbidden" }, 403);
+      const q = b.act === "pending"
+        ? db.prepare("SELECT * FROM qu_subs WHERE status='pending' ORDER BY id LIMIT 30")
+        : db.prepare("SELECT * FROM qu_subs WHERE uid=? ORDER BY id DESC LIMIT 20").bind(user.id);
+      const { results } = await q.all();
+      return json({ items: results.map((r) => ({ ...r, meta: JSON.parse(r.meta), questions: JSON.parse(r.questions) })) });
+    }
+
+    // ما يلي للمسؤول فقط
+    if (!admin) return json({ err: "forbidden" }, 403);
+
+    if (b.act === "solve") {
+      const qs = cleanQuestions(b.questions).slice(0, 5);
+      const lessons = (Array.isArray(b.lessons) ? b.lessons : []).map((x) => str(x, 200));
+      const list = qs.map((x, i) => `#${i}\n${x.q}\n${x.options.map((o, j) => j + ") " + o).join("\n")}`).join("\n\n");
+      const system =
+        "You are a rigorous medical exam corrector. Questions may ask for the FALSE proposition (RF/RJ): answers are the option numbers the student must tick. " +
+        "Explain in French, saying for each proposition (A, B, C...) whether it is true or false and why. " +
+        'Return JSON only: {"items":[{"i":0,"answers":[0],"explanation":"Réponse : A\\nA : ...","lesson":-1}]}. ' +
+        "answers are 0-based. lesson is the number of the best matching lesson from the list, or -1.";
+      const content = `Lessons:\n${lessons.map((l, i) => i + ": " + l).join("\n")}\n\nQuestions:\n${list}`;
+      const out = parse(await ai.chat(env, system, content, 4000, true, 45000));
+      const items = qs.map((_, i) => (out.items || []).find((x) => Number(x.i) === i) || {});
+      return json({ items });
+    }
+
+    const id = Number(b.id);
+
+    if (b.act === "reject") {
+      await db.prepare("UPDATE qu_subs SET status='rejected' WHERE id=? AND status='pending'").bind(id).run();
+      return json({ ok: true });
+    }
+
+    if (b.act === "approve") {
+      const meta = cleanMeta(b.meta);
+      const qs = cleanQuestions(b.questions);
+      if (!meta || !qs.length) return json({ err: "bad", msg: "معلومات ناقصة" }, 400);
+      if (qs.some((x) => !x.answers.length)) return json({ err: "bad", msg: "يوجد سؤال بلا إجابة" }, 400);
+      if (!env.SUPABASE_SERVICE_KEY) return json({ err: "config", msg: "أضف SUPABASE_SERVICE_KEY" }, 500);
+      const sub = await db.prepare("UPDATE qu_subs SET status='approved' WHERE id=? AND status='pending' RETURNING name").bind(id).first();
+      if (!sub) return json({ err: "bad", msg: "تمت معالجته من قبل" }, 409);
+      const rows = qs.map((x, i) => ({
+        faculty_id: meta.faculty_id, state: meta.state, grade: meta.grade, year: meta.year,
+        subject: meta.subject, chapter: x.chapter || null, lesson_id: x.lesson_id,
+        question_text: x.q, options: x.options, answer_indices: x.answers,
+        max_selections: x.answers.length, explanation: x.explanation || null,
+        question_order: i + 1, country_code: "DZ", uploaded_by: sub.name,
+      }));
+      const key = env.SUPABASE_SERVICE_KEY;
+      const res = await fetch(String(env.SUPABASE_URL).replace(/\/+$/, "") + "/rest/v1/all_questions", {
+        method: "POST",
+        headers: { apikey: key, authorization: "Bearer " + key, "content-type": "application/json", prefer: "return=minimal" },
+        body: JSON.stringify(rows),
+      }).catch((e) => new Response(String(e), { status: 502 }));
+      if (!res.ok) {
+        await db.prepare("UPDATE qu_subs SET status='pending' WHERE id=?").bind(id).run();
+        return json({ err: "db", msg: "Supabase " + res.status + " " + (await res.text()).slice(0, 200) }, 500);
+      }
+      return json({ ok: true, count: rows.length });
+    }
+
+    return json({ err: "bad" }, 400);
+  } catch (e) {
+    return json({ err: "server", msg: String(e?.message || e).slice(0, 200) }, 500);
+  }
+}

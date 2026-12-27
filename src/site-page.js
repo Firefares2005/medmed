@@ -19,6 +19,7 @@ import { RT_CSS, RT_JS } from './reader-tools.js';
 import { SNOW_CSS, SNOW_JS } from './snow-page.js';
 import { SIM_CSS, SIM_JS } from './ecos-sim.js';
 import { LIB_CSS, LIB_HTML, LIB_JS } from './library-page.js';
+import { QU_CSS, QU_HTML, QU_JS } from './qupload-page.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -147,6 +148,7 @@ ${RT_CSS}
 ${SNOW_CSS}
 ${SIM_CSS}
 ${LIB_CSS}
+${QU_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -185,6 +187,7 @@ ${LIB_CSS}
   <button data-p="ws"></button>
   <button data-p="feed"></button>
   <button data-p="lib"></button>
+  <button data-p="up"></button>
   <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
 <div class="pm" id="pm" hidden>
@@ -215,6 +218,7 @@ ${LIB_CSS}
     <section class="pane" id="p-ws">${WS_HTML}</section>
     <section class="pane" id="p-feed">${FEED_HTML}</section>
     <section class="pane" id="p-lib">${LIB_HTML}</section>
+    <section class="pane" id="p-up">${QU_HTML}</section>
   </div>
 </main>
 ${SESSION_HTML}
@@ -312,7 +316,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;
-  toolsLang();accLang();ecgLang();drgLang();plgLang();labLang();wsLang();fdLang();libLang();
+  toolsLang();accLang();ecgLang();drgLang();plgLang();labLang();wsLang();fdLang();libLang();quLang();
   try{subLang();}catch(e){console.error(e);}
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
@@ -368,6 +372,7 @@ function pane(p){
       fdShow();
       if($('fdList'))$('fdList').scrollTop=0;
     }
+    if(p==='up')quShow();
     if(p==='lib'){
       libShow();
       if($('p-lib'))$('p-lib').scrollTop=0;
@@ -430,6 +435,7 @@ ${RT_JS}
 ${SNOW_JS}
 ${SIM_JS}
 ${LIB_JS}
+${QU_JS}
 
 $('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
