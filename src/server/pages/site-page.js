@@ -3,7 +3,7 @@ import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
 import { TOOLS_CLEAN_CSS } from '../modules/tools-clean.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
-import { CLAUDE_CSS, CLAUDE_JS } from '../modules/claude-ui.js';
+import { FRONTEND_CSS, FRONTEND_JS } from '../../frontend/index.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -118,7 +118,7 @@ ${TOOLS_CSS}
 ${TOOLS_CLEAN_CSS}
 ${ACCOUNT_CSS}
 ${SUB_CSS}
-${CLAUDE_CSS}
+${FRONTEND_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -472,5 +472,5 @@ ready.then(function(){
   var qgs=new URLSearchParams(location.search).get('gs');
   if(qgs&&/^[a-z0-9_-]{4,32}$/i.test(qgs)){gsOpenId(qgs);}
 },function(){S.err=T.fail;draw();});
-${CLAUDE_JS}
+${FRONTEND_JS}
 </script></body></html>`;
