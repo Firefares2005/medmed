@@ -1,5 +1,5 @@
 /* profile-page.js : صفحة الملف الشخصي المستقلة (/profile?uid=...) */
-import { ICON } from "./icon-data.js";
+import { ICON } from "../modules/icon-data.js";
 
 export const PROFILE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

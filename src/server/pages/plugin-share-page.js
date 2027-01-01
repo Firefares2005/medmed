@@ -1,5 +1,5 @@
 /* plugin-share-page.js : صفحة مشاركة الإضافة المباشرة (/p/<name>--<id>) */
-import { ICON } from "./icon-data.js";
+import { ICON } from "../modules/icon-data.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

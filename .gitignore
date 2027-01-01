@@ -1,4 +1,8 @@
 ﻿node_modules/
 .wrangler/
+.next/
+.open-next/
+__pycache__/
 .dev.vars
 .env
+next-env.d.ts

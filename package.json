@@ -2,16 +2,32 @@
   "name": "med-bot",
   "private": true,
   "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "build:worker": "opennextjs-cloudflare build",
+    "preview:worker": "opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && wrangler deploy"
+  },
   "dependencies": {
     "@cloudflare/puppeteer": "^1.4.0",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@pdf-lib/fontkit": "^1.1.1",
     "crypto-js": "^4.2.0",
     "fflate": "^0.8.2",
+    "next": "^15.5.31",
     "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "unpdf": "^0.12.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250101.0",
-    "wrangler": "^4.173.1"
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.177.0"
   }
 }

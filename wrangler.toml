@@ -1,8 +1,12 @@
 name = "sinusale"
-main = "src/index.js"
+main = ".open-next/worker.js"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 browser = { binding = "BROWSER" }
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
 
 [vars]
 DZ_MODE = "live"
