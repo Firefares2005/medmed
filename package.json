@@ -8,7 +8,7 @@
     "start": "next start",
     "build:worker": "opennextjs-cloudflare build",
     "preview:worker": "opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && wrangler deploy"
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^1.4.0",

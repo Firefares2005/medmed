@@ -8,6 +8,9 @@ browser = { binding = "BROWSER" }
 directory = ".open-next/assets"
 binding = "ASSETS"
 
+[build]
+command = "npm run build:worker"
+
 [vars]
 DZ_MODE = "live"
 BOT_USERNAME = "tagemperor_bot"
