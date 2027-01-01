@@ -170,7 +170,86 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 }
 #p-tools #send:hover{opacity:.88}
 
-/* ===== بطاقة Artifact التفاعلية داخل المحادثة (ECG / Drugs / ICU / Mindmap / QB) ===== */
+/* ===== لوحة Artifact الجانبية (مطابقة لصورة Claude Split-Pane) ===== */
+#p-tools.has-art .tl{
+  display:flex!important;flex-direction:row!important;width:100%!important;height:100%!important;
+}
+#p-tools.has-art .pn-out{
+  flex:1 1 50%!important;min-width:0!important;width:50%!important;border-inline-end:1px solid var(--c-line)!important;
+}
+.c-art-panel{
+  display:none;flex:1 1 50%;min-width:340px;max-width:65%;height:100%;flex-direction:column;
+  background:var(--c-card);position:relative;z-index:10;overflow:hidden;
+}
+#p-tools.has-art .c-art-panel{display:flex}
+.c-art-panel.full{position:fixed;inset:0;max-width:none;width:100%;z-index:68}
+.c-ap-tabs{
+  display:flex;align-items:center;gap:6px;height:48px;padding:0 12px;border-bottom:1px solid var(--c-line);
+  background:var(--c-card);flex:none;overflow-x:auto;scrollbar-width:none;
+}
+.c-ap-tabs::-webkit-scrollbar{display:none}
+.c-ap-tab{
+  display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;
+  border:1px solid transparent;background:transparent;color:var(--c-mut);font-size:13px;font-weight:500;
+  white-space:nowrap;flex:none;cursor:pointer;
+}
+.c-ap-tab:hover{background:var(--c-soft);color:var(--c-ink)}
+.c-ap-tab.on{background:var(--c-soft);border-color:var(--c-line);color:var(--c-ink);font-weight:600}
+.c-ap-tab .c-tx{
+  border:0;background:transparent;padding:0 2px;font-size:12px;color:var(--c-mut);border-radius:4px;line-height:1;cursor:pointer;
+}
+.c-ap-tab .c-tx:hover{color:var(--c-ink);background:var(--c-hover)}
+.c-ap-sp{flex:1}
+.c-ap-ib{
+  width:30px;height:30px;min-width:30px;padding:0;border:0;background:transparent;border-radius:8px;
+  color:var(--c-mut);display:grid;place-items:center;flex:none;
+}
+.c-ap-ib:hover{background:var(--c-soft);color:var(--c-ink)}
+.c-ap-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;height:46px;padding:0 14px;
+  border-bottom:1px solid var(--c-line);background:var(--c-card);flex:none;
+}
+.c-ap-seg{
+  display:inline-flex;align-items:center;background:var(--c-soft);border:1px solid var(--c-line);
+  border-radius:8px;padding:2px;gap:2px;
+}
+.c-ap-seg button{
+  height:26px;padding:0 9px;border:0;background:transparent;border-radius:6px;
+  color:var(--c-mut);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;
+}
+.c-ap-seg button.on{background:var(--c-card);color:var(--c-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.c-ap-copy{
+  height:28px;padding:0 11px;border:1px solid var(--c-line);background:var(--c-card);color:var(--c-ink);
+  border-radius:8px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:5px;
+}
+.c-ap-copy:hover{background:var(--c-soft)}
+.c-ap-body{flex:1;min-height:0;overflow:auto;position:relative;background:var(--c-bg)}
+.c-ap-body iframe{width:100%;height:100%;border:0;display:block}
+.c-ap-body pre{
+  margin:0;padding:18px;font:12.5px/1.65 ui-monospace,Consolas,monospace;direction:ltr;text-align:left;
+  white-space:pre-wrap;color:var(--c-ink);background:var(--c-bg);min-height:100%;
+}
+.c-ap-body>#p-ecg,.c-ap-body>#p-drugs,.c-ap-body>#p-etio{display:block!important;height:auto!important;min-height:100%;padding:12px}
+
+/* بطاقة الاختصار الصغيرة داخل الدردشة (مثل "Focus timer / Code · HTML") */
+.c-art-chip{
+  display:flex;align-items:center;gap:12px;width:100%;max-width:420px;padding:12px 14px;margin:4px 0;
+  border-radius:12px;border:1px solid var(--c-line);background:var(--c-soft);text-align:start;justify-content:flex-start;
+  cursor:pointer;transition:border-color .15s,background-color .15s,box-shadow .15s;
+}
+.c-art-chip:hover,.c-art-chip.on{
+  background:var(--c-card);border-color:color-mix(in srgb,var(--c-ink) 28%,var(--c-line));
+  box-shadow:0 4px 14px -8px rgba(0,0,0,.18);
+}
+.c-art-chip-ico{
+  width:34px;height:34px;min-width:34px;border-radius:9px;background:var(--c-card);border:1px solid var(--c-line);
+  display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--c-ink);
+}
+.c-art-chip-t{flex:1;min-width:0}
+.c-art-chip-t b{display:block;font-size:13.5px;font-weight:600;color:var(--c-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-art-chip-t small{display:block;font-size:11.5px;color:var(--c-mut);margin-top:1px}
+
+/* ===== بطاقة Artifact التفاعلية الاحتياطية ===== */
 .c-inline-art{
   width:100%;background:var(--c-card);border:1px solid var(--c-line);border-radius:18px;
   overflow:hidden;box-shadow:0 10px 30px -20px rgba(0,0,0,.22);margin:4px 0;
@@ -416,6 +495,8 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 @media(max-width:700px){
   .c-pgrid,.c-files-box{grid-template-columns:1fr}
   .c-files-tree{border-inline-end:0;border-bottom:1px solid var(--c-line)}
+  #p-tools.has-art .c-art-panel{position:fixed;inset:0;width:100%;max-width:none;min-width:0;z-index:68}
+  #p-tools.has-art .pn-out{width:100%!important;border-inline-end:0!important}
   .c-hub{padding:16px 14px 36px}
   .c-hub-top h1{font-size:24px}
   .c-plan-pill,.c-model-lbl{display:none}
@@ -477,33 +558,162 @@ export const CLAUDE_JS = String.raw`
   function cStripScript(body){
     return String(body||'').replace(/\x60\x60\x60js-script\s*\n[\s\S]*?\x60\x60\x60/ig,'').trim();
   }
-  function cRunSkillScriptInline(title,script,inputText){
+  var C_ART_TABS=[];
+  var C_ART_ACTIVE=null;
+  var C_ART_MODE='preview';
+
+  function cEnsureArtPanel(){
+    var tlEl=document.querySelector('#p-tools .tl');
+    if(!tlEl)return null;
+    var p=$('cArtPanel');
+    if(p)return p;
+    p=document.createElement('div');
+    p.className='c-art-panel';
+    p.id='cArtPanel';
+    p.innerHTML=
+      '<div class="c-ap-tabs" id="cApTabs"></div>'+
+      '<div class="c-ap-bar">'+
+        '<div class="c-ap-seg">'+
+          '<button type="button" id="cApPrev" class="on" title="Preview">👁 '+esc(cTr('معاينة','Aperçu','Preview'))+'</button>'+
+          '<button type="button" id="cApCode" title="Code">&lt;/&gt; '+esc(cTr('كود','Code','Code'))+'</button>'+
+        '</div>'+
+        '<button type="button" class="c-ap-copy" id="cApCopy">'+esc(cTr('نسخ','Copier','Copy'))+'</button>'+
+      '</div>'+
+      '<div class="c-ap-body" id="cApBody"></div>';
+    tlEl.appendChild(p);
+    p.querySelector('#cApPrev').onclick=function(){C_ART_MODE='preview';cRenderArtPanel();};
+    p.querySelector('#cApCode').onclick=function(){C_ART_MODE='code';cRenderArtPanel();};
+    p.querySelector('#cApCopy').onclick=function(){
+      var cur=C_ART_TABS.filter(function(t){return t.key===C_ART_ACTIVE;})[0];
+      if(!cur)return;
+      var txt=cur.code||cur.title||'';
+      if(typeof tcopy==='function')tcopy(txt);
+      else if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast('✓ Copied');});
+    };
+    return p;
+  }
+
+  function cCloseArtTab(key){
+    var idx=-1;
+    for(var i=0;i<C_ART_TABS.length;i++)if(C_ART_TABS[i].key===key)idx=i;
+    if(idx<0)return;
+    var t=C_ART_TABS[idx];
+    if(t.domId){
+      var node=$(t.domId),pv=$('plgView');
+      if(node&&pv){node.hidden=true;pv.appendChild(node);}
+    }
+    C_ART_TABS.splice(idx,1);
+    if(C_ART_ACTIVE===key)C_ART_ACTIVE=C_ART_TABS.length?C_ART_TABS[C_ART_TABS.length-1].key:null;
+    cRenderArtPanel();
+  }
+
+  function cRenderArtPanel(){
+    var panel=cEnsureArtPanel();
+    var ptools=$('p-tools');
+    if(!panel||!ptools)return;
+    if(!C_ART_TABS.length){
+      ptools.classList.remove('has-art');
+      panel.classList.remove('full');
+      cStashInteractive();
+      all('.c-art-chip',function(c){c.classList.remove('on');});
+      return;
+    }
+    ptools.classList.add('has-art');
+    var tabsEl=panel.querySelector('#cApTabs');
+    tabsEl.innerHTML='';
+    C_ART_TABS.forEach(function(t){
+      var btnT=document.createElement('div');
+      btnT.className='c-ap-tab'+(t.key===C_ART_ACTIVE?' on':'');
+      btnT.innerHTML='<span>'+esc(t.letter||'A')+'</span><span dir="auto">'+esc(t.title)+'</span><button type="button" class="c-tx" title="Close">✕</button>';
+      btnT.onclick=function(e){if(e.target.closest('.c-tx'))return;C_ART_ACTIVE=t.key;C_ART_MODE='preview';cRenderArtPanel();};
+      btnT.querySelector('.c-tx').onclick=function(e){e.stopPropagation();cCloseArtTab(t.key);};
+      tabsEl.appendChild(btnT);
+    });
+    var sp=document.createElement('div');sp.className='c-ap-sp';tabsEl.appendChild(sp);
+    var fBtn=btn(tabsEl,'c-ap-ib',ic(C_SVG.full),function(){panel.classList.toggle('full');});fBtn.title='Fullscreen';
+    var xBtn=btn(tabsEl,'c-ap-ib','✕',function(){
+      C_ART_TABS.slice().forEach(function(t){cCloseArtTab(t.key);});
+    });xBtn.title='Close panel';
+
+    var cur=C_ART_TABS.filter(function(t){return t.key===C_ART_ACTIVE;})[0]||C_ART_TABS[0];
+    C_ART_ACTIVE=cur.key;
+    panel.querySelector('#cApPrev').classList.toggle('on',C_ART_MODE==='preview');
+    panel.querySelector('#cApCode').classList.toggle('on',C_ART_MODE==='code');
+
+    all('.c-art-chip',function(c){c.classList.toggle('on',c.dataset.iaKey===cur.key);});
+
+    var body=panel.querySelector('#cApBody');
+    /* إرجاع أي DOM تفاعلي لمكانه مؤقتاً قبل التبديل */
+    ['p-ecg','p-drugs','p-etio'].forEach(function(id){
+      var n=$(id),pv=$('plgView');
+      if(n&&pv&&n.parentNode===body){n.hidden=true;pv.appendChild(n);}
+    });
+    body.innerHTML='';
+
+    if(C_ART_MODE==='code'){
+      var pre=document.createElement('pre');
+      pre.textContent=cur.code||('// '+cur.title+'\n// '+(cur.sub||'Interactive Artifact'));
+      body.appendChild(pre);
+      return;
+    }
+
+    if(cur.domId){
+      var node=$(cur.domId);
+      if(node){
+        node.hidden=false;
+        body.appendChild(node);
+        if(typeof cur.onMount==='function'){try{cur.onMount();}catch(e){}}
+      }
+    }else if(cur.iframe){
+      body.innerHTML='<iframe src="'+esc(cur.iframe)+'"></iframe>';
+    }else if(cur.plgCode&&typeof plgFrame==='function'){
+      plgFrame(body,cur.plgCode);
+    }else if(cur.srcdoc){
+      var ifr=document.createElement('iframe');
+      ifr.setAttribute('sandbox','allow-scripts');
+      ifr.srcdoc=cur.srcdoc;
+      body.appendChild(ifr);
+    }else if(cur.loading){
+      body.innerHTML='<div class="mut" style="padding:36px;text-align:center">'+esc(cTr('جارٍ تحميل الـ Artifact…','Chargement…','Loading artifact…'))+'</div>';
+    }else{
+      body.innerHTML='<div class="mut" style="padding:36px;text-align:center">'+esc(cur.sub||'Artifact')+'</div>';
+    }
+  }
+
+  function cOpenArtChipAndPanel(opts){
     pane('tools');
     tl().classList.remove('empty');
     var feed=$('feed');
-    cEnsureSession(title);
-    var card=el(feed,'div','msg c-inline-art');
-    card.innerHTML=
-      '<div class="c-ia-h">'+
-        '<span class="c-ia-ico">&lt;/&gt;</span>'+
-        '<div class="c-ia-t"><b dir="auto">'+esc(title)+'</b><small>Script Output</small></div>'+
-        '<div class="c-ia-a"><button type="button" class="c-ia-full" title="Fullscreen">'+ic(C_SVG.full)+'</button><button type="button" class="c-ia-close" title="Close">✕</button></div>'+
-      '</div>'+
-      '<div class="c-ia-b" style="min-height:180px;max-height:460px"></div>';
-    var body=card.querySelector('.c-ia-b');
-    card.querySelector('.c-ia-full').onclick=function(){card.classList.toggle('full');};
-    card.querySelector('.c-ia-close').onclick=function(){card.remove();tstate();};
-    var iframe=document.createElement('iframe');
-    iframe.setAttribute('sandbox','allow-scripts');
-    iframe.style.cssText='width:100%;height:260px;border:0;background:#fff';
+    cEnsureSession(opts.title);
+
+    if(!document.querySelector('.c-art-chip[data-ia-key="'+opts.key+'"]')){
+      var userMsg=el(feed,'div','msg me');
+      userMsg.textContent=opts.cmd||('/'+opts.key);
+      var chip=btn(feed,'c-art-chip',
+        '<span class="c-art-chip-ico">'+esc(opts.letter||'A')+'</span>'+
+        '<span class="c-art-chip-t"><b dir="auto">'+esc(opts.title)+'</b><small dir="auto">'+esc(opts.sub||'Interactive Artifact')+'</small></span>',
+        function(){C_ART_ACTIVE=opts.key;C_ART_MODE='preview';cRenderArtPanel();}
+      );
+      chip.dataset.iaKey=opts.key;
+      tstate();tscroll(chip,'end');
+    }
+
+    var existing=C_ART_TABS.filter(function(t){return t.key===opts.key;})[0];
+    if(!existing){C_ART_TABS.push(opts);}
+    else{Object.assign(existing,opts);}
+    C_ART_ACTIVE=opts.key;
+    C_ART_MODE='preview';
+    cRenderArtPanel();
+  }
+
+  /* ===== تشغيل سكربت Skill في اللوحة الجانبية ===== */
+  function cRunSkillScriptInline(title,script,inputText){
     var safeInput=JSON.stringify(String(inputText||''));
-    var html='<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Inter,sans-serif;padding:14px;margin:0;color:#141413;font-size:14px;line-height:1.6}pre{background:#f3f1ec;padding:10px;border-radius:8px;overflow:auto}</style></head><body><div id="out"></div><script>'+
+    var html='<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Inter,sans-serif;padding:24px;margin:0;color:#141413;background:#f8fafb;font-size:14px;line-height:1.6}pre{background:#fff;border:1px solid #e6e2da;padding:14px;border-radius:10px;overflow:auto}</style></head><body><div id="out"></div><script>'+
       'var INPUT='+safeInput+';var _out=document.getElementById("out");function print(x){var p=document.createElement("pre");p.textContent=typeof x==="object"?JSON.stringify(x,null,2):String(x);_out.appendChild(p);}'+
       'try{'+script.replace(/<\/script/gi,'<\\/script')+'}catch(e){print("Error: "+e.message);}'+
       '<\/script></body></html>';
-    iframe.srcdoc=html;
-    body.appendChild(iframe);
-    tstate();tscroll(card,'start');
+    cOpenArtChipAndPanel({key:'sc-'+title,cmd:'/'+title,letter:'</>',title:title,sub:'Code · JavaScript',srcdoc:html,code:script});
   }
 
   function cTr(ar,fr,en){return tr({ar:ar,fr:fr,en:en});}
@@ -575,8 +785,11 @@ export const CLAUDE_JS = String.raw`
     if(C_CUR_SESSION===sid){cNewChat();}
     else cRenderRecents();
   }
+  /* ===== إغلاق اللوحة الجانبية ومسح عناصر الـ DOM التفاعلية بأمان ===== */
   function cNewChat(){
+    C_ART_TABS=[];C_ART_ACTIVE=null;
     cStashInteractive();
+    var ptools=$('p-tools');if(ptools)ptools.classList.remove('has-art');
     C_CUR_SESSION=null;
     var feed=$('feed');if(feed)feed.innerHTML='';
     ITEMS={};PEND=null;SIM=false;
@@ -599,55 +812,9 @@ export const CLAUDE_JS = String.raw`
     C_MOUNTED={};
   }
 
-  /* ===== تشغيل أي مهارة تفاعلية كبطاقة Artifact داخل صفحة الدردشة نفسها ===== */
+  /* ===== تشغيل أي مهارة تفاعلية في اللوحة الجانبية (Split-Pane) ===== */
   function cMountInlineArtifact(opts){
-    pane('tools');
-    tl().classList.remove('empty');
-    var feed=$('feed');
-    cEnsureSession(opts.title);
-
-    var oldCard=document.querySelector('[data-ia-key="'+opts.key+'"]');
-    if(oldCard){tscroll(oldCard,'start');return;}
-
-    var userMsg=el(feed,'div','msg me');
-    userMsg.textContent=opts.cmd||('/'+opts.key);
-
-    var card=el(feed,'div','msg c-inline-art');
-    card.setAttribute('data-ia-key',opts.key);
-    card.innerHTML=
-      '<div class="c-ia-h">'+
-        '<span class="c-ia-ico">'+esc(opts.letter||'A')+'</span>'+
-        '<div class="c-ia-t"><b dir="auto">'+esc(opts.title)+'</b><small dir="auto">'+esc(opts.sub||'Artifact')+'</small></div>'+
-        '<div class="c-ia-a">'+
-          '<button type="button" class="c-ia-full" title="Fullscreen">'+ic(C_SVG.full)+'</button>'+
-          '<button type="button" class="c-ia-close" title="Close">✕</button>'+
-        '</div>'+
-      '</div>'+
-      '<div class="c-ia-b"></div>';
-    var body=card.querySelector('.c-ia-b');
-
-    if(opts.domId){
-      var node=$(opts.domId);
-      if(node){
-        node.hidden=false;
-        body.appendChild(node);
-        C_MOUNTED[opts.key]=node;
-        if(typeof opts.onMount==='function'){try{opts.onMount();}catch(e){}}
-      }
-    }else if(opts.iframe){
-      body.innerHTML='<iframe src="'+esc(opts.iframe)+'" loading="lazy"></iframe>';
-    }
-
-    card.querySelector('.c-ia-full').onclick=function(){card.classList.toggle('full');};
-    card.querySelector('.c-ia-close').onclick=function(){
-      if(opts.domId){
-        var node=$(opts.domId),pv=$('plgView');
-        if(node&&pv){node.hidden=true;pv.appendChild(node);}
-      }
-      card.remove();tstate();
-    };
-    tstate();
-    tscroll(card,'start');
+    cOpenArtChipAndPanel(opts);
   }
 
   /* ===== قائمة المهارات المدمجة (تعمل مباشرة داخل الدردشة كـ Artifacts / Skills) ===== */
@@ -779,43 +946,29 @@ export const CLAUDE_JS = String.raw`
   }
 
   function cOpenD1ArtifactInline(p){
-    pane('tools');
-    tl().classList.remove('empty');
-    var feed=$('feed');
-    cEnsureSession(p.name||'Artifact');
-    var userMsg=el(feed,'div','msg me');
-    userMsg.textContent='/'+(p.name||'artifact').toLowerCase().replace(/\s+/g,'-');
-
-    var card=el(feed,'div','msg c-inline-art');
-    card.setAttribute('data-ia-key','plg-'+p.id);
-    card.innerHTML=
-      '<div class="c-ia-h">'+
-        '<span class="c-ia-ico">'+(p.icon&&p.icon.length<=3?esc(p.icon):'A')+'</span>'+
-        '<div class="c-ia-t"><b dir="auto">'+esc(p.name)+'</b><small dir="auto">'+esc(p.author||'Artifact')+(p.tag?' · '+esc(p.tag):'')+'</small></div>'+
-        '<div class="c-ia-a">'+
-          '<button type="button" class="c-ia-full" title="Fullscreen">'+ic(C_SVG.full)+'</button>'+
-          '<button type="button" class="c-ia-close" title="Close">✕</button>'+
-        '</div>'+
-      '</div>'+
-      '<div class="c-ia-b"><div class="mut" style="padding:20px;text-align:center">'+esc(cTr('جارٍ تحميل الـ Artifact…','Chargement…','Loading artifact…'))+'</div></div>';
-    var body=card.querySelector('.c-ia-b');
-    card.querySelector('.c-ia-full').onclick=function(){card.classList.toggle('full');};
-    card.querySelector('.c-ia-close').onclick=function(){card.remove();tstate();};
-    tstate();tscroll(card,'start');
-
+    var key='plg-'+p.id;
+    cOpenArtChipAndPanel({
+      key:key,
+      cmd:'/'+(p.name||'artifact').toLowerCase().replace(/\s+/g,'-'),
+      letter:(p.icon&&p.icon.length<=3?p.icon:'A'),
+      title:p.name||'Artifact',
+      sub:(p.tag||'Code · HTML')+(p.author?' · '+p.author:''),
+      loading:true
+    });
     fetch('/api/plg',{
       method:'POST',
       headers:{'content-type':'application/json',authorization:'Bearer '+(TOK||'')},
       body:JSON.stringify({act:'get',id:p.id,rev:!!p.rev})
     }).then(function(r){return r.json();}).then(function(r){
-      body.innerHTML='';
-      if(r&&r.code&&typeof plgFrame==='function'){
-        plgFrame(body,r.code);
-      }else{
-        body.innerHTML='<div class="mut" style="padding:20px;text-align:center">'+esc(cTr('تعذر تشغيل هذا الـ Artifact','Erreur de chargement','Could not load artifact'))+'</div>';
-      }
+      var tab=C_ART_TABS.filter(function(t){return t.key===key;})[0];
+      if(!tab)return;
+      tab.loading=false;
+      if(r&&r.code){tab.plgCode=r.code;tab.code=r.code;}
+      else{tab.sub=cTr('تعذر تحميل هذا الـ Artifact','Erreur de chargement','Could not load artifact');}
+      if(C_ART_ACTIVE===key)cRenderArtPanel();
     }).catch(function(){
-      body.innerHTML='<div class="mut" style="padding:20px;text-align:center">'+esc(cTr('تعذر تشغيل هذا الـ Artifact','Erreur de chargement','Could not load artifact'))+'</div>';
+      var tab=C_ART_TABS.filter(function(t){return t.key===key;})[0];
+      if(tab){tab.loading=false;tab.sub=cTr('تعذر تحميل هذا الـ Artifact','Erreur de chargement','Could not load artifact');if(C_ART_ACTIVE===key)cRenderArtPanel();}
     });
   }
 
