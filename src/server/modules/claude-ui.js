@@ -821,45 +821,10 @@ export const CLAUDE_JS = String.raw`
     cOpenArtChipAndPanel(opts);
   }
 
-  /* ===== قائمة المهارات المدمجة (تعمل مباشرة داخل الدردشة كـ Artifacts / Skills) ===== */
+  /* ===== قائمة المهارات الحقيقية فقط (تعليمات للذكاء الاصطناعي وأوامر /) ===== */
+  var C_ARTIFACT_ONLY_IDS={'ecg-generator':1,'drugs-guide':1,'icu-room':1,'ecos-sim':1,'ecos-ecg':1,'mind-map':1};
   function cBuiltinSkills(){
     return [
-      {id:'ecg-generator',kind:'skill',icon:'ecg',letter:'E',cmd:'/ecg',title:'ecg-generator',
-        label:cTr('مولّد ECG','Générateur ECG','ECG generator'),
-        desc:cTr('ورقة تخطيط قلب 12 اشتقاقاً مع أكثر من 50 حالة تفاعلية','ECG 12 dérivations interactif (+50 cas)','Interactive 12-lead ECG generator with 50+ cases'),
-        run:function(){
-          cMountInlineArtifact({key:'ecg',cmd:'/ecg-generator',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),sub:cTr('مهارة تفاعلية — 12 اشتقاقاً','Interactive skill','Interactive 12-lead ECG'),domId:'p-ecg',onMount:function(){if(typeof ecgInit==='function')ecgInit();}});
-        }},
-      {id:'drugs-guide',kind:'skill',icon:'drug',letter:'D',cmd:'/drugs',title:'drugs-guide',
-        label:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),
-        desc:cTr('بحث في الأدوية والبدائل والتداخلات الدوائية','Médicaments, génériques et interactions','Search medicines, generics & interactions'),
-        run:function(){
-          cMountInlineArtifact({key:'drugs',cmd:'/drugs-guide',letter:'D',title:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),sub:cTr('مهارة تفاعلية','Interactive skill','Interactive pharmacy guide'),domId:'p-drugs',onMount:function(){if(typeof drgInit==='function')drgInit();}});
-        }},
-      {id:'icu-room',kind:'skill',icon:'icu',letter:'I',cmd:'/icu',title:'icu-room',
-        label:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),
-        desc:cTr('مونيتور حي و56 حالة إنعاش مع الأسباب والتكفل','Moniteur live, 56 situations de réanimation','Live monitor with 56 ICU scenarios & quizzes'),
-        run:function(){
-          cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:cTr('مونيتور حي','Live monitor','Live ICU monitor'),domId:'p-etio',onMount:function(){if(typeof etiInit==='function')etiInit();}});
-        }},
-      {id:'ecos-sim',kind:'skill',icon:'ecg',letter:'O',cmd:'/ecos-ecg',title:'ecos-ecg',
-        label:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
-        desc:cTr('امتحان تطبيقي كامل بمؤقت: رسم ECG عشوائي أو ملف مرفق وتصحيح من 10 نقاط','Examen chronométré : ECG aléatoire ou fichier et grille de 10 points','Full timed OSCE exam: random ECG or uploaded file with 10-point rubric'),
-        run:function(){
-          cOpenArtChipAndPanel({
-            key:'ecos-ecg',cmd:'/ecos-ecg',letter:'O',
-            title:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
-            sub:'Interactive Artifact · sinusale',
-            domId:'p-qb',
-            onMount:function(){if(typeof go==='function')go('sim');else if(typeof drawSim==='function')drawSim();}
-          });
-        }},
-      {id:'mind-map',kind:'skill',icon:'skill',letter:'M',cmd:'/mind-map',title:'mind-map',
-        label:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),
-        desc:cTr('محرر خرائط ذهنية وتوليد بالذكاء الاصطناعي','Éditeur visuel de cartes mentales','Visual mind-map editor with AI branching'),
-        run:function(){
-          cMountInlineArtifact({key:'mind',cmd:'/mind-map',letter:'M',title:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),sub:'Interactive Artifact',iframe:'/mind?lang='+lang});
-        }},
       {id:'summary-pdf',kind:'skill',icon:'skill',letter:'S',cmd:'/summary-pdf',title:'summary-pdf',
         label:cTr('ملخص PDF','Résumé PDF','Summary PDF'),
         desc:cTr('تلخيص الدروس والملفات بصيغة مركّزة ومنظمة','Résumer un cours ou PDF','Create concise structured summaries'),
@@ -1048,7 +1013,7 @@ export const CLAUDE_JS = String.raw`
     var builtins=cBuiltinSkills();
     var byName={};
     builtins.forEach(function(b){byName[b.title]=b;});
-    var dbSkills=(C_DB_SKILLS||[]).map(function(s){
+    var dbSkills=(C_DB_SKILLS||[]).filter(function(s){return !C_ARTIFACT_ONLY_IDS[s.name];}).map(function(s){
       var match=byName[s.name];
       if(match&&s.builtin){
         return {
@@ -1216,10 +1181,11 @@ export const CLAUDE_JS = String.raw`
           var sc=cExtractScript(dbSk.body||'');
           if(sc){$('say').value='';grow();cCloseSlash();cRunSkillScriptInline(dbSk.name,sc,rest);return;}
         }
-        var inter=cBuiltinSkills().filter(function(s){
-          return (s.id===cmd0||(s.cmd&&s.cmd.slice(1)===cmd0)||cmd0==='ecos')&&(s.id==='ecos-sim'||s.id==='ecg-generator'||s.id==='drugs-guide'||s.id==='icu-room'||s.id==='mind-map'||s.id==='skill-creator');
+        var artMatch=cArtifactsList().filter(function(a){
+          return a.id==='art-'+cmd0||(cmd0==='ecos'&&a.id==='art-ecos-ecg')||(cmd0==='ecg'&&a.id==='art-ecg')||(cmd0==='drugs'&&a.id==='art-drugs')||(cmd0==='icu'&&a.id==='art-icu')||(cmd0==='mind-map'&&a.id==='art-mind');
         })[0];
-        if(inter){$('say').value='';grow();cCloseSlash();inter.run();return;}
+        if(artMatch){$('say').value='';grow();cCloseSlash();artMatch.run();return;}
+        if(cmd0==='skill-creator'){$('say').value='';grow();cCloseSlash();cOpenSkillModal();return;}
       }
 
       cPushMsg('user',v);
@@ -1337,13 +1303,15 @@ export const CLAUDE_JS = String.raw`
     addItem(C_SVG.file,cTr('لصق نص كمصدر','Coller un texte','Paste text'),'',function(){$('p-tools').classList.add('show-src');if(typeof openPaste==='function')openPaste();});
     addItem(C_SVG.grid,'Explore','',function(){pane('plug');});
     el(pop,'hr','');
-    var plgBtn=addItem(C_SVG.plug,cTr('المهارات (Skills)','Skills','Skills'),ic(C_SVG.arrow),function(ev){
-      ev.stopPropagation();cOpenPluginsSub(plgBtn);
-    },function(b){cOpenPluginsSub(b);});
-    el(pop,'hr','');
-    addItem(C_SVG.conn,cTr('بنوك الأسئلة (Connector)','Banques de questions','Question Bank'),'<span class="c-kbd">QB</span>',function(){
-      pane('qb');ready.then(function(){go('mode');});
-    });
+    var skBtn=addItem(C_SVG.file,cTr('المهارات (Skills)','Skills','Skills'),ic(C_SVG.arrow),function(ev){
+      ev.stopPropagation();cOpenPluginsSub(skBtn,'skill');
+    },function(b){cOpenPluginsSub(b,'skill');});
+    var artBtn=addItem(C_SVG.grid,'Artifacts',ic(C_SVG.arrow),function(ev){
+      ev.stopPropagation();cOpenPluginsSub(artBtn,'artifact');
+    },function(b){cOpenPluginsSub(b,'artifact');});
+    var cnBtn=addItem(C_SVG.conn,cTr('الموصلات (Connectors)','Connectors','Connectors'),ic(C_SVG.arrow),function(ev){
+      ev.stopPropagation();cOpenPluginsSub(cnBtn,'connector');
+    },function(b){cOpenPluginsSub(b,'connector');});
 
     document.body.appendChild(pop);
     var top=Math.max(12,r.top-pop.offsetHeight-8);
@@ -1352,15 +1320,16 @@ export const CLAUDE_JS = String.raw`
     C_PLUS_EL=pop;
   }
 
-  function cOpenPluginsSub(anchor){
+  function cOpenPluginsSub(anchor,mode){
     if(C_SUB_EL){C_SUB_EL.remove();C_SUB_EL=null;}
     if(C_TIP_EL){C_TIP_EL.remove();C_TIP_EL=null;}
     var r=anchor.getBoundingClientRect();
     var sub=document.createElement('div');
     sub.className='c-pop c-pop-sub';
-    sub.innerHTML='<div class="c-pop-search"><input type="search" id="cSubQ" placeholder="'+esc(cTr('بحث في المهارات…','Rechercher…','Search skills'))+'"></div><div class="c-pop-scroll" id="cSubList"></div><hr>';
+    var ph=mode==='connector'?cTr('بحث في الموصلات…','Rechercher…','Search connectors'):mode==='artifact'?cTr('بحث في Artifacts…','Rechercher…','Search artifacts'):cTr('بحث في المهارات…','Rechercher…','Search skills');
+    sub.innerHTML='<div class="c-pop-search"><input type="search" id="cSubQ" placeholder="'+esc(ph)+'"></div><div class="c-pop-scroll" id="cSubList"></div><hr>';
     var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>Explore</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
-      cCloseMenus();pane('plug');
+      cCloseMenus();C_HUB_TAB=mode==='connector'?'connectors':mode==='artifact'?'artifacts':'skills';pane('plug');
     });
     mng.style.fontWeight='600';
 
@@ -1376,16 +1345,20 @@ export const CLAUDE_JS = String.raw`
       var ql=String(q||'').toLowerCase().trim();
       var all=cAllPlugins();
       var addedIds=cGetAdded();
-      var addedItems=all.userSkills.concat(all.builtin.filter(function(s){return addedIds.indexOf(s.id)>=0;})).concat(cArtifactsList().filter(function(a){return addedIds.indexOf(a.id)>=0;})).concat(all.connectors.filter(function(c){return addedIds.indexOf(c.id)>=0;}));
-      if(!addedItems.length){
-        el(box,'div','c-rec-empty',esc(cTr('لم تضف مهارات بعد — افتح Explore لإضافة مهارة','Aucun skill ajouté — ouvrez Explore','No skills added yet — open Explore to add')));
+      var items=[];
+      if(mode==='skill')items=all.userSkills.concat(all.builtin.filter(function(s){return addedIds.indexOf(s.id)>=0;}));
+      else if(mode==='artifact')items=cArtifactsList().filter(function(a){return addedIds.indexOf(a.id)>=0;});
+      else items=all.connectors.filter(function(c){return c.id==='qbank-connector'||addedIds.indexOf(c.id)>=0||c.custom;});
+      if(!items.length){
+        el(box,'div','c-rec-empty',esc(cTr('لم تضف عناصر هنا بعد — افتح Explore للإضافة','Aucun élément ajouté — ouvrez Explore','Nothing added yet — open Explore to add')));
         return;
       }
-      addedItems.forEach(function(sk){
-        var hay=(sk.title+' '+(sk.label||'')+' '+(sk.desc||'')+' '+(sk.cmd||'')).toLowerCase();
+      var ico=mode==='connector'?C_SVG.conn:mode==='artifact'?C_SVG.grid:C_SVG.file;
+      items.forEach(function(it){
+        var hay=(it.title+' '+(it.label||'')+' '+(it.desc||'')+' '+(it.cmd||'')).toLowerCase();
         if(ql&&hay.indexOf(ql)<0)return;
-        var b=btn(box,'c-pop-it',ic(C_SVG.file)+'<span>'+esc(sk.title)+'</span>',function(){cCloseMenus();sk.run();});
-        b.onmouseenter=function(){cShowTip(b,sk.title,sk.desc||'');};
+        var b=btn(box,'c-pop-it',ic(ico)+'<span>'+esc(it.title)+'</span>',function(){cCloseMenus();it.run();});
+        b.onmouseenter=function(){cShowTip(b,it.title,it.desc||'');};
       });
     }
     fill('');
