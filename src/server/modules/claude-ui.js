@@ -173,9 +173,9 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 #p-tools #mic{width:32px;height:32px;min-width:32px;border-radius:9px;color:var(--c-mut)}
 #p-tools #mic:hover{background:var(--c-soft);color:var(--c-ink)}
 #p-tools #send{
-  width:32px;height:32px;min-width:32px;border-radius:9px;background:var(--c-accent);border-color:var(--c-accent);color:#fff;
+  width:32px;height:32px;min-width:32px;border-radius:9px;background:var(--c-ink);border-color:var(--c-ink);color:var(--c-bg);
 }
-#p-tools #send:hover{filter:brightness(1.06)}
+#p-tools #send:hover{opacity:.88}
 
 /* ===== بطاقة Artifact التفاعلية داخل المحادثة (ECG / Drugs / ICU / Mindmap / QB) ===== */
 .c-inline-art{
@@ -269,33 +269,38 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 .c-hub-search input:focus{background:var(--c-card);border-color:var(--c-line);box-shadow:none}
 .c-hub-bar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  border-bottom:1px solid var(--c-line);margin-bottom:22px;
+  margin-bottom:22px;
 }
-.c-hub-tabs{display:flex;gap:18px;align-items:center}
-.c-hub-tabs button{
-  border:0;background:transparent;border-radius:0;padding:10px 2px;font-size:13.5px;font-weight:500;
-  color:var(--c-mut);position:relative;display:inline-flex;align-items:center;gap:6px;
+.c-seg-tabs{
+  display:inline-flex;align-items:center;background:var(--c-soft);border:1px solid var(--c-line);
+  border-radius:10px;padding:3px;gap:2px;
 }
-.c-hub-tabs button:hover{color:var(--c-ink)}
-.c-hub-tabs button.on{color:var(--c-ink);font-weight:600}
-.c-hub-tabs button.on::after{content:'';position:absolute;inset:auto 0 -1px 0;height:2px;background:var(--c-ink);border-radius:2px}
+.c-seg-tabs button{
+  border:0;background:transparent;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:500;
+  color:var(--c-mut);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.c-seg-tabs button:hover{color:var(--c-ink)}
+.c-seg-tabs button.on{background:var(--c-card);color:var(--c-ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.c-pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.c-pico img{width:100%;height:100%;object-fit:cover;border-radius:9px;display:block}
+.c-pver-blue{width:15px;height:15px;display:inline-grid;place-items:center;flex:none}
+.c-pver-blue svg{width:15px;height:15px;fill:#1d9bf0;stroke:none}
+.c-pver-blue svg path+path{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .c-hub-cnt{font-size:11px;background:var(--c-soft);border-radius:6px;padding:0 6px;color:var(--c-mut)}
-.c-hub-ctrls{display:flex;align-items:center;gap:8px;padding-bottom:8px}
-.c-hub-ctrls select,.c-new-btn{
-  height:33px;border:1px solid var(--c-line);border-radius:9px;background:var(--c-card);color:var(--c-ink);
-  font-size:12.5px;font-weight:500;padding:0 12px;cursor:pointer;
-}
+.c-hub-ctrls{display:flex;align-items:center;gap:8px}
 .c-new-btn{
-  background:var(--c-ink);color:var(--c-bg);border-color:var(--c-ink);font-weight:600;
-  display:inline-flex;align-items:center;gap:6px;
+  height:34px;border:1px solid var(--c-ink);border-radius:9px;background:var(--c-ink);color:var(--c-bg);
+  font-size:13px;font-weight:600;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
 }
+.c-new-btn:hover{opacity:.88}
 .c-hub-sec{margin-bottom:28px}
 .c-hub-sec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.c-hub-sec-h b{font-size:13px;font-weight:600;color:var(--c-ink)}
+.c-hub-sec-h b{font-size:13.5px;font-weight:600;color:var(--c-ink)}
 .c-hub-sec-h span{font-size:12px;color:var(--c-mut)}
 .c-hub-sec-h button{border:0;background:transparent;padding:2px 8px;font-size:12px;color:var(--c-mut);font-weight:500}
 .c-hub-sec-h button:hover{color:var(--c-ink)}
-.c-pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.c-pcard-sub{font-size:11.5px;color:var(--c-mut);margin-top:4px;display:flex;align-items:center;gap:5px;opacity:.85}
+.c-pcard-sub .c-dot{opacity:.5}
 .c-pcard{
   display:flex;align-items:flex-start;gap:12px;width:100%;text-align:start;justify-content:flex-start;
   padding:14px;border-radius:14px;border:1px solid var(--c-line);background:var(--c-card);
@@ -380,10 +385,9 @@ export const CLAUDE_JS = String.raw`
   var C_CUSTOM_CONN_KEY='c_custom_connectors_v1';
   var C_DB_SKILLS=[];
   var C_USER_SKILLS=[];
-  var C_HUB_TAB='artifacts';
+  var C_D1_PLUGINS=[];
+  var C_HUB_TAB='all';
   var C_HUB_Q='';
-  var C_HUB_TYPE='all';
-  var C_SHOW_ALL_BUILTIN=true;
   var C_CUR_SESSION=null;
   var C_MOUNTED={};
   var C_PLUS_EL=null,C_SUB_EL=null,C_TIP_EL=null,C_SLASH_EL=null,C_SLASH_IDX=0,C_SLASH_LIST=[];
@@ -551,7 +555,7 @@ export const CLAUDE_JS = String.raw`
         label:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),
         desc:cTr('مونيتور حي و56 حالة إنعاش مع الأسباب والتكفل','Moniteur live, 56 situations de réanimation','Live monitor with 56 ICU scenarios & quizzes'),
         run:function(){
-          cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:cTr('مونيتور حي','Live monitor','Live ICU monitor'),domId:'p-etio',onMount:function(){if(typeof etioInit==='function')etioInit();}});
+          cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:cTr('مونيتور حي','Live monitor','Live ICU monitor'),domId:'p-etio',onMount:function(){if(typeof etiInit==='function')etiInit();}});
         }},
       {id:'ecos-sim',kind:'skill',icon:'skill',letter:'O',cmd:'/ecos',title:'ecos-sim',
         label:cTr('محاكاة ECOS','Simulation ECOS','OSCE simulator'),
@@ -626,16 +630,112 @@ export const CLAUDE_JS = String.raw`
     ];
   }
 
-  /* ===== الموصلات الموحدة (بنوك الأسئلة = Connector واحد فقط، يفتح داخل الدردشة!) ===== */
+  /* ===== الموصلات الموحدة (بأيقونة sinusale وشارة التوثيق الزرقاء) ===== */
   function cBuiltinConnectors(){
     return [
-      {id:'qbank-connector',kind:'connector',active:true,icon:'conn',letter:'QB',title:cTr('بنوك الأسئلة','Banques de questions','Question Bank'),
+      {id:'qbank-connector',kind:'connector',active:true,icon:'sinusale',letter:'S',img:'/sinusale-icon',
+        title:cTr('بنوك الأسئلة (sinusale)','Banques de questions','Question Bank'),
         desc:cTr('موصل موحّد لبنك الأسئلة QCM وحالات الامتحان التطبيقي ECOS','Connecteur unique QCM et ECOS','Unified connector for QCM & practical exam banks'),
-        verified:true,
+        sub:'Connector · sinusale',verified:true,
         run:function(){
           pane('qb');ready.then(function(){go('mode');});
         }}
     ];
+  }
+
+  /* ===== جلب الـ Artifacts (كل إضافات D1 من جدول plugins: ECG، أصوات القلب، إلخ) ===== */
+  function cLoadD1Plugins(){
+    return fetch('/api/plg',{
+      method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+(TOK||'')},
+      body:JSON.stringify({act:'list'})
+    }).then(function(r){return r.json();}).then(function(r){
+      var list=(r&&r.list)||[];
+      var mine=(r&&r.mine)||[];
+      var seen={};
+      C_D1_PLUGINS=[];
+      list.concat(mine).forEach(function(p){
+        if(!p||!p.id||seen[p.id])return;
+        seen[p.id]=1;
+        C_D1_PLUGINS.push(p);
+      });
+      cRenderHub();
+      return C_D1_PLUGINS;
+    }).catch(function(){return C_D1_PLUGINS;});
+  }
+
+  function cOpenD1ArtifactInline(p){
+    pane('tools');
+    tl().classList.remove('empty');
+    var feed=$('feed');
+    cEnsureSession(p.name||'Artifact');
+    var userMsg=el(feed,'div','msg me');
+    userMsg.textContent='/'+(p.name||'artifact').toLowerCase().replace(/\s+/g,'-');
+
+    var card=el(feed,'div','msg c-inline-art');
+    card.setAttribute('data-ia-key','plg-'+p.id);
+    card.innerHTML=
+      '<div class="c-ia-h">'+
+        '<span class="c-ia-ico">'+(p.icon&&p.icon.length<=3?esc(p.icon):'A')+'</span>'+
+        '<div class="c-ia-t"><b dir="auto">'+esc(p.name)+'</b><small dir="auto">'+esc(p.author||'Artifact')+(p.tag?' · '+esc(p.tag):'')+'</small></div>'+
+        '<div class="c-ia-a">'+
+          '<button type="button" class="c-ia-full" title="Fullscreen">'+ic(C_SVG.full)+'</button>'+
+          '<button type="button" class="c-ia-close" title="Close">✕</button>'+
+        '</div>'+
+      '</div>'+
+      '<div class="c-ia-b"><div class="mut" style="padding:20px;text-align:center">'+esc(cTr('جارٍ تحميل الـ Artifact…','Chargement…','Loading artifact…'))+'</div></div>';
+    var body=card.querySelector('.c-ia-b');
+    card.querySelector('.c-ia-full').onclick=function(){card.classList.toggle('full');};
+    card.querySelector('.c-ia-close').onclick=function(){card.remove();tstate();};
+    tstate();tscroll(card,'start');
+
+    fetch('/api/plg',{
+      method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+(TOK||'')},
+      body:JSON.stringify({act:'get',id:p.id,rev:!!p.rev})
+    }).then(function(r){return r.json();}).then(function(r){
+      body.innerHTML='';
+      if(r&&r.code&&typeof plgFrame==='function'){
+        plgFrame(body,r.code);
+      }else{
+        body.innerHTML='<div class="mut" style="padding:20px;text-align:center">'+esc(cTr('تعذر تشغيل هذا الـ Artifact','Erreur de chargement','Could not load artifact'))+'</div>';
+      }
+    }).catch(function(){
+      body.innerHTML='<div class="mut" style="padding:20px;text-align:center">'+esc(cTr('تعذر تشغيل هذا الـ Artifact','Erreur de chargement','Could not load artifact'))+'</div>';
+    });
+  }
+
+  function cArtifactsList(){
+    var built=[
+      {id:'art-ecg',kind:'artifact',icon:'ecg',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),
+        desc:cTr('ورقة تخطيط قلب 12 اشتقاقاً لأكثر من 50 حالة','ECG 12 dérivations, +50 cas','12-lead ECG generator, 50+ cases'),
+        sub:'Artifact · sinusale',verified:true,
+        run:function(){cMountInlineArtifact({key:'ecg',cmd:'/ecg-generator',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),sub:'12-lead ECG Artifact',domId:'p-ecg',onMount:function(){if(typeof ecgInit==='function')ecgInit();}});}},
+      {id:'art-drugs',kind:'artifact',icon:'drug',letter:'D',title:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),
+        desc:cTr('بحث في الأدوية والبدائل والتداخلات الدوائية','Médicaments, génériques et interactions','Medicines, generics & interactions'),
+        sub:'Artifact · sinusale',verified:true,
+        run:function(){cMountInlineArtifact({key:'drugs',cmd:'/drugs-guide',letter:'D',title:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),sub:'Pharmacy Artifact',domId:'p-drugs',onMount:function(){if(typeof drgInit==='function')drgInit();}});}},
+      {id:'art-icu',kind:'artifact',icon:'icu',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),
+        desc:cTr('مونيتور حي و56 حالة إنعاش مع الأسباب والتكفل','Moniteur live, 56 cas de réanimation','Live ICU monitor with 56 cases'),
+        sub:'Artifact · sinusale',verified:true,
+        run:function(){cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:'Live Monitor Artifact',domId:'p-etio',onMount:function(){if(typeof etiInit==='function')etiInit();}});}},
+      {id:'art-mind',kind:'artifact',icon:'skill',letter:'M',title:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),
+        desc:cTr('محرر خرائط ذهنية تفاعلي بالذكاء الاصطناعي','Éditeur de cartes mentales','Interactive AI mind map editor'),
+        sub:'Artifact · sinusale',verified:true,
+        run:function(){cMountInlineArtifact({key:'mind',cmd:'/mind-map',letter:'M',title:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),sub:'Mind Map Artifact',iframe:'/mind?lang='+lang});}}
+    ];
+    var fromD1=(C_D1_PLUGINS||[]).map(function(p){
+      return {
+        id:'d1-'+p.id,kind:'artifact',icon:'skill',
+        letter:(p.icon&&p.icon.length<=3?p.icon:(p.name||'A').charAt(0).toUpperCase()),
+        title:p.name||'Artifact',
+        desc:p.descr||'',
+        sub:(p.tag||'Artifact')+(p.author?' · '+p.author:''),
+        verified:p.status==='approved',
+        run:function(){cOpenD1ArtifactInline(p);}
+      };
+    });
+    return fromD1.concat(built);
   }
 
   function cCustomConnectors(){
@@ -1026,94 +1126,78 @@ export const CLAUDE_JS = String.raw`
     });
   }
 
-  /* ===== رسم صفحة Artifacts داخل كل من #cHub (library) و #cHubExplore (explore artifacts) ===== */
+  /* ===== بطاقة مع شارة التوثيق الزرقاء وأيقونة sinusale ===== */
+  var C_VERIFIED_SVG='<span class="c-pver-blue" title="Verified"><svg viewBox="0 0 24 24"><path d="M12 2l2.35 1.85 2.95-.2.9 2.8 2.6 1.45-.5 2.9 1.7 2.4-1.7 2.4.5 2.9-2.6 1.45-.9 2.8-2.95-.2L12 22l-2.35-1.85-2.95.2-.9-2.8-2.6-1.45.5-2.9-1.7-2.4 1.7-2.4-.5-2.9 2.6-1.45.9-2.8 2.95.2z"/><path d="M8.5 12.2l2.3 2.3 4.7-5"/></svg></span>';
+
   function cCardHtml(item){
     var icCls=item.icon==='conn'?'conn':item.icon==='mcp'?'mcp':item.icon==='ecg'?'ecg':item.icon==='drug'?'drug':item.icon==='icu'?'icu':'skill';
-    var badge=item.kind==='connector'?'<span class="c-pbadge">Connector</span>':item.kind==='mcp'?'<span class="c-pbadge">MCP</span>':'<span class="c-pbadge">Skill</span>';
-    var ver=item.verified?'<span class="c-pver">'+ic(C_SVG.check)+'</span>':'';
-    return '<div class="c-pico '+icCls+'">'+esc(item.letter)+'</div>'+
-      '<div class="c-pbody"><div class="c-pname"><span dir="auto">'+esc(item.title)+'</span>'+ver+badge+'</div>'+
-      '<div class="c-pdesc" dir="auto">'+esc(item.desc||'')+'</div></div>';
+    var icoHtml=item.img?'<img src="'+esc(item.img)+'" alt="">':esc(item.letter);
+    var ver=item.verified?C_VERIFIED_SVG:'';
+    var sub=item.sub||(item.kind==='connector'?'Connector':item.kind==='mcp'?'MCP':item.kind==='artifact'?'Artifact':'Skill');
+    return '<div class="c-pico '+icCls+'">'+icoHtml+'</div>'+
+      '<div class="c-pbody"><div class="c-pname"><span dir="auto">'+esc(item.title)+'</span>'+ver+'</div>'+
+      '<div class="c-pdesc" dir="auto">'+esc(item.desc||'')+'</div>'+
+      '<div class="c-pcard-sub">'+esc(sub)+'</div></div>';
   }
 
   function cRenderHubInto(root,heading){
     if(!root)return;
     var all=cAllPlugins();
+    var arts=cArtifactsList();
     var q=C_HUB_Q.toLowerCase().trim();
     var match=function(x){
-      if(C_HUB_TYPE!=='all'){
-        if(C_HUB_TYPE==='skill'&&x.kind!=='skill')return false;
-        if(C_HUB_TYPE==='connector'&&x.kind!=='connector')return false;
-        if(C_HUB_TYPE==='mcp'&&x.kind!=='mcp')return false;
-      }
       if(!q)return true;
-      return (x.title+' '+(x.label||'')+' '+(x.desc||'')).toLowerCase().indexOf(q)>=0;
+      return (x.title+' '+(x.label||'')+' '+(x.desc||'')+' '+(x.sub||'')).toLowerCase().indexOf(q)>=0;
     };
 
-    var active=all.connectors.filter(function(c){return c.active;}).concat(all.userSkills).filter(match);
-    var builtin=all.builtin.filter(match);
-    var totalCount=all.userSkills.length+all.builtin.length+all.connectors.length;
+    var conns=all.connectors.filter(match);
+    var skills=all.userSkills.concat(all.builtin).filter(match);
+    var artifacts=arts.filter(match);
 
     var h='';
-    h+='<div class="c-hub-top"><h1>'+esc(heading)+'</h1>';
-    h+='<div class="c-hub-search">'+ic(C_SVG.search)+'<input class="cHubQ" type="search" value="'+esc(C_HUB_Q)+'" placeholder="'+esc(cTr('بحث في Artifacts والمهارات…','Rechercher…','Search artifacts & skills'))+'"></div></div>';
-
-    h+='<div class="c-hub-bar"><div class="c-hub-tabs">';
-    [['artifacts','Artifacts',totalCount],
-     ['chats',cTr('الجلسات','Sessions','Chats'),cLoadSessions().length]].forEach(function(t){
-      h+='<button type="button" data-ht="'+t[0]+'" class="'+(C_HUB_TAB===t[0]?'on':'')+'">'+esc(t[1])+'<span class="c-hub-cnt">'+t[2]+'</span></button>';
+    h+='<div class="c-hub-bar">';
+    h+='<div class="c-hub-search" style="flex:1;max-width:440px">'+ic(C_SVG.search)+'<input class="cHubQ" type="search" value="'+esc(C_HUB_Q)+'" placeholder="'+esc(cTr('بحث…','Rechercher…','Search'))+'"></div>';
+    h+='<div class="c-hub-ctrls">';
+    h+='<div class="c-seg-tabs">';
+    [['all',cTr('الكل','Tout','All')],
+     ['connectors','Connectors'],
+     ['skills','Skills'],
+     ['artifacts','Artifacts']].forEach(function(t){
+      h+='<button type="button" data-ht="'+t[0]+'" class="'+(C_HUB_TAB===t[0]?'on':'')+'">'+esc(t[1])+'</button>';
     });
-    h+='</div><div class="c-hub-ctrls">';
-    if(C_HUB_TAB==='artifacts'){
-      h+='<select class="cHubType"><option value="all">'+esc(cTr('الكل','Tout','All types'))+'</option><option value="skill">'+esc(cTr('المهارات (Skills)','Skills','Skills'))+'</option><option value="connector">'+esc(cTr('الموصلات (Connectors)','Connecteurs','Connectors'))+'</option><option value="mcp">MCP</option></select>';
-      h+='<button type="button" class="c-new-btn cHubNew">'+esc(cTr('جديد ▾','Nouveau ▾','New ▾'))+'</button>';
-    }
+    h+='</div>';
+    h+='<button type="button" class="c-new-btn cHubNew">'+esc(cTr('إضافة ▾','Ajouter ▾','Add ▾'))+'</button>';
     h+='</div></div>';
 
-    if(C_HUB_TAB==='artifacts'){
-      if(active.length){
-        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('الموصلات والمهارات النشطة','Actifs','Active'))+'</b><span>'+active.length+'</span></div><div class="c-pgrid cGridActive"></div></div>';
-      }
-      if(builtin.length){
-        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('كل المهارات (من قاعدة البيانات)','Skills','Skills (Database)'))+'</b><span>'+builtin.length+'</span></div><div class="c-pgrid cGridBuiltin"></div></div>';
-      }
-      if(!active.length&&!builtin.length){
-        h+='<div class="mut">'+esc(cTr('لا توجد نتائج مطابقة','Aucun résultat','No matching artifacts'))+'</div>';
-      }
-    }else{
-      h+='<div class="c-hub-sec"><div class="c-pgrid cGridChats"></div></div>';
+    if(C_HUB_TAB==='all'||C_HUB_TAB==='connectors'){
+      h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Connectors</b><span>'+conns.length+'</span></div><div class="c-pgrid cGridConn"></div></div>';
+    }
+    if(C_HUB_TAB==='all'||C_HUB_TAB==='artifacts'){
+      h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Artifacts</b><span>'+artifacts.length+'</span></div><div class="c-pgrid cGridArt"></div></div>';
+    }
+    if(C_HUB_TAB==='all'||C_HUB_TAB==='skills'){
+      h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Skills</b><span>'+skills.length+'</span></div><div class="c-pgrid cGridSkill"></div></div>';
     }
 
     root.innerHTML=h;
 
     var qi=root.querySelector('.cHubQ');
     if(qi)qi.oninput=function(){C_HUB_Q=qi.value;cRenderHub();var n=root.querySelector('.cHubQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}};
-    var ts=root.querySelector('.cHubType');
-    if(ts){ts.value=C_HUB_TYPE;ts.onchange=function(){C_HUB_TYPE=ts.value;cRenderHub();};}
     root.querySelectorAll('[data-ht]').forEach(function(b){b.onclick=function(){C_HUB_TAB=b.dataset.ht;cRenderHub();};});
     var nb=root.querySelector('.cHubNew');
     if(nb)nb.onclick=function(e){e.stopPropagation();cOpenNewDropdown(nb);};
 
     var fillGrid=function(cls,list){
       var g=root.querySelector('.'+cls);if(!g)return;
+      if(!list.length){el(g,'div','mut',esc(cTr('لا توجد عناصر','Aucun élément','No items')));return;}
       list.forEach(function(item){
         var b=btn(g,'c-pcard',cCardHtml(item),function(){item.run();});
         b.title=item.desc||item.title;
       });
     };
-    fillGrid('cGridActive',active);
-    fillGrid('cGridBuiltin',builtin);
-
-    var gc=root.querySelector('.cGridChats');
-    if(gc){
-      var list=cLoadSessions().filter(function(x){return !q||x.title.toLowerCase().indexOf(q)>=0;});
-      if(!list.length)el(gc,'div','mut',esc(cTr('لا توجد جلسات محفوظة بعد','Aucune session','No saved sessions yet')));
-      list.forEach(function(x){
-        btn(gc,'c-pcard','<div class="c-pico skill">#</div><div class="c-pbody"><div class="c-pname"><span dir="auto">'+esc(x.title)+'</span></div><div class="c-pdesc">'+esc(new Date(x.ts).toLocaleDateString())+' · '+(x.msgs?x.msgs.length:0)+' msg</div></div>',function(){
-          cRestoreSession(x.id);
-        });
-      });
-    }
+    fillGrid('cGridConn',conns);
+    fillGrid('cGridArt',artifacts);
+    fillGrid('cGridSkill',skills);
   }
 
   function cRenderHub(){
@@ -1194,9 +1278,8 @@ export const CLAUDE_JS = String.raw`
     document.body.classList.toggle('c-subpane',p!=='tools');
     _origPane(p);
     if(p==='lib'||p==='plug'){
-      C_HUB_TAB='artifacts';
       cRenderHub();
-      ready.then(cLoadUserSkills);
+      ready.then(function(){cLoadUserSkills();cLoadD1Plugins();});
     }
     if(p==='tools'){$('p-tools').classList.remove('show-src');cUpdateTexts();cRenderRecents();}
   };
@@ -1213,6 +1296,7 @@ export const CLAUDE_JS = String.raw`
   pane('tools');
   ready.then(function(){
     cLoadUserSkills();
+    cLoadD1Plugins();
     cUpdateTexts();
     cRenderRecents();
     cRenderHub();
