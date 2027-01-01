@@ -20,6 +20,7 @@ import { SNOW_CSS, SNOW_JS } from './snow-page.js';
 import { SIM_CSS, SIM_JS } from '../modules/ecos-sim.js';
 import { LIB_CSS, LIB_HTML, LIB_JS } from './library-page.js';
 import { QU_CSS, QU_HTML, QU_JS } from './qupload-page.js';
+import { CLAUDE_CSS, CLAUDE_JS } from '../modules/claude-ui.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -149,6 +150,7 @@ ${SNOW_CSS}
 ${SIM_CSS}
 ${LIB_CSS}
 ${QU_CSS}
+${CLAUDE_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
   body{flex-direction:column}
@@ -176,18 +178,30 @@ ${QU_CSS}
 }
 @media(max-width:380px){.grid{grid-template-columns:1fr 1fr}.group button{padding:4px 7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+aside button[hidden],body.wide aside button[hidden]{display:none}
+.hm{max-width:680px;margin:0 auto;padding:14vh 16px 24px;text-align:center}
+.hm h1{font-weight:500;margin-bottom:24px}
+.cmp{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:20px;padding:12px;background:var(--card)}
+.cmp textarea{flex:1;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;resize:none;min-width:0}
+.cmp button{width:40px;height:40px;border-radius:12px;background:var(--ink);color:var(--bg)}
+.hch{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+.hch button{border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+.sk-f{display:flex;flex-direction:column;gap:10px}.sk-f input,.sk-f textarea{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink);font:inherit}.sk-f button{border:1px solid var(--line);border-radius:12px;padding:8px 14px}#skList div{display:flex;gap:8px;margin-top:8px;align-items:center}#skList span{flex:1}
 </style></head><body>
 <aside>
   <button id="wide" aria-label="menu"></button>
   <button id="new" class="solid"></button>
-  <button data-p="tools"></button>
-  <button data-p="mind"></button>
-  <button data-p="plug"></button>
-  <button data-p="lab"></button>
-  <button data-p="ws"></button>
   <button data-p="feed"></button>
   <button data-p="lib"></button>
-  <button data-p="up"></button>
+  <button data-p="con"></button>
+  <button data-p="skill"></button>
+  <button data-p="flow"></button>
+  <button data-p="plug"></button>
+  <button data-p="tools" hidden></button>
+  <button data-p="mind" hidden></button>
+  <button data-p="lab" hidden></button>
+  <button data-p="ws" hidden></button>
+  <button data-p="up" hidden></button>
   <button id="me" class="me" aria-haspopup="true"></button>
 </aside>
 <div class="pm" id="pm" hidden>
@@ -210,8 +224,12 @@ ${QU_CSS}
     <div class="group" dir="ltr"><button data-t="light"></button><button data-t="cream"></button><button data-t="dark"></button></div>
   </div></header>
   <div id="panes">
-    <section class="pane on" id="p-qb"><div class="wrap" id="home"></div></section>
-    <section class="pane" id="p-tools">${TOOLS_HTML}</section>
+    <section class="pane" id="p-home"><div class="hm"><h1>ماذا نفعل اليوم؟</h1><div class="cmp"><textarea id="hsay" rows="2" dir="auto" aria-label="رسالتك" placeholder="اكتب ما تريد..."></textarea><button id="hsend" aria-label="إرسال">↑</button></div><div class="hch"><button data-go="qb">بنك الأسئلة</button><button data-go="tools">الاستوديو</button><button data-go="mind">الخرائط الذهنية</button></div></div></section>
+    <section class="pane" id="p-con"><div class="wrap"><h2>Connectors</h2><p class="hsub">ربط المنصة بخدماتك وبياناتك</p><p class="hsub">قريباً</p></div></section>
+    <section class="pane" id="p-skill"><div class="wrap sk-f"><h2>Skills</h2><input id="skName" dir="ltr" placeholder="name (a-z, 0-9, -)" aria-label="اسم المهارة"><input id="skDesc" placeholder="الوصف" aria-label="الوصف"><textarea id="skBody" rows="6" dir="auto" placeholder="التعليمات" aria-label="التعليمات"></textarea><button id="skSave">حفظ</button><div id="skList"></div></div></section>
+    <section class="pane" id="p-flow"><div class="wrap"><h2>Workflows</h2><p class="hsub">خطوات مترابطة في محرر بصري</p><p class="hsub">قريباً</p></div></section>
+    <section class="pane" id="p-qb"><div class="wrap" id="home"></div></section>
+    <section class="pane on" id="p-tools">${TOOLS_HTML}</section>
     <section class="pane" id="p-mind"></section>
     <section class="pane" id="p-plug">${PLG_HTML}</section>
     <section class="pane" id="p-lab">${LAB_HTML}</section>
@@ -321,11 +339,25 @@ function setLang(l){
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
   var lb=document.querySelector('[data-p=lib]');if(lb){var lt0=tr({ar:'مكتبتي',fr:'Bibliothèque',en:'Library'});lb.innerHTML=ic('M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z')+'<span>'+esc(lt0)+'</span>';lb.title=lt0;lb.setAttribute('aria-label',lt0);}
+  navLang();
   profile();
   all('iframe',function(f){try{f.contentWindow.postMessage({lang:lang,dir:document.documentElement.dir},'*');}catch(e){}});
   draw();
   if(Z&&!$('quiz').hidden){nav();var cr=Z.rows[Z.i];if(Z.end)result(1);else if(cache[cr.id])paint(cache[cr.id],0);}
 }
+
+function navLang(){
+  [['feed','M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-4-4','Search'],['lib','M4 4h4v16H4zM10 4h4v16h-4zM16 5l4 1-3 14-4-1','Your library'],['con','M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3','Connectors'],['skill','M7 3h10v18H7zM10 8h4M10 12h4','Skills'],['flow','M4 4h6v6H4zM14 14h6v6h-6zM10 7h7v7','Workflows'],['plug','M8 6l-6 6 6 6M16 6l6 6-6 6','Artifacts']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(a[1])+'<span>'+a[2]+'</span>';b.title=a[2];b.setAttribute('aria-label',a[2]);});
+}
+
+function skApi(d){return post('/api/skills',d);}
+function skErr(){toast('تعذر: سجّل الدخول وتأكد من الاسم والتعليمات');}
+function skLoad(){skApi({act:'list'}).then(function(r){var L=$('skList');L.textContent='';(r.items||[]).forEach(function(x){
+  var d=el(L,'div','');el(d,'span','').textContent='/'+x.name+'  '+x.descr;
+  btn(d,'','استعمال',function(){pane('home');$('hsay').value='/'+x.name+' ';$('hsay').focus();});
+  btn(d,'','تعديل',function(){$('skName').value=x.name;$('skDesc').value=x.descr;$('skBody').value=x.body;});
+  btn(d,'','حذف',function(){skApi({act:'del',id:x.id}).then(skLoad,skErr);});
+});},skErr);}
 
 /* التنقل */
 var ready,mindOn;
@@ -442,7 +474,11 @@ all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'mo
 all('[data-l]',function(b){b.onclick=function(){setLang(b.dataset.l);};});
 all('[data-p]',function(b){b.onclick=function(){pane(b.dataset.p);};});
 $('wide').onclick=function(){document.body.classList.toggle('wide');};
-$('new').onclick=function(){pane('qb');all('[data-p]',function(b){b.classList.remove('on');});ready.then(function(){go('mode');});};
+document.querySelector('[data-p=skill]').addEventListener('click',function(){ready.then(skLoad);});
+$('skSave').onclick=function(){skApi({act:'save',name:$('skName').value,descr:$('skDesc').value,body:$('skBody').value}).then(function(){toast('تم الحفظ');skLoad();},skErr);};
+$('new').onclick=function(){$('hsay').value='';pane('home');};
+all('[data-go]',function(b){b.onclick=function(){pane(b.dataset.go);if(b.dataset.go==='qb')ready.then(function(){go('mode');});};});
+$('hsend').onclick=function(){var v=$('hsay').value.trim();if(!v)return;pane('tools');var t=$('say');if(t){t.value=v;t.dispatchEvent(new Event('input'));t.focus();}};
 var leaving=false;
 function logout(){
   if(leaving)return;
@@ -495,4 +531,5 @@ ready.then(function(){
   var qgs=new URLSearchParams(location.search).get('gs');
   if(qgs&&/^[a-z0-9_-]{4,32}$/i.test(qgs)){gsOpenId(qgs);}
 },function(){S.err=T.fail;draw();});
+${CLAUDE_JS}
 </script></body></html>`;

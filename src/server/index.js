@@ -19,6 +19,7 @@ import { handleQuizExtra } from './api/quiz-api.js';
 import { handleWorkspace, handleWsUpload, handleWsFile } from './api/workspace-api.js';
 import { handleResources } from './api/resources-api.js';
 import { handleLibrary } from './api/library-api.js';
+import { handleSkills, applySkill } from './api/skills-api.js';
 import { handleQUpload } from './api/qupload-api.js';
 import { ecgAnswers } from './modules/ecg-answers.js';
 
@@ -10381,7 +10382,8 @@ async function webRun(req, env0) {
       if (/^(fm|agc|ch|cm|qb|qq|lsm|lso|lsn):/.test(data)) return mmJson({ out: [{ t: "toast", text: "🚫" }] });
       await handleCallback(env, { id: "web", data, from, message: { message_id: Number(b.mid) || 1, chat } });
     } else {
-      const text = String(b.text || "").trim().slice(0, 4000);
+      let text = String(b.text || "").trim().slice(0, 4000);
+      if (text.startsWith("/") && !WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase())) text = (await applySkill(env0, user.id, text)) || text;
       const msg = { message_id: ++env.SINK.n, chat, from, text };
       if (text.startsWith("/")) {
         if (!WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase())) return mmJson({ err: "cmd" }, 400);
@@ -10733,6 +10735,7 @@ export default {
     if (req.method === "POST" && path === "/api/mm-file") return mmFile(req, env0);
     if (req.method === "GET" && path.startsWith("/api/file/")) return webFile(env0, path.slice(10));
     if (req.method === "POST" && path === "/api/run") return webRun(req, env0);
+    if (req.method === "POST" && path === "/api/skills") return handleSkills(req, env0, await authUser(env0, req, {}));
     if (req.method === "POST" && path === "/api/upload") return webUpload(req, env0);
     if (req.method === "POST" && path === "/api/me") return webMe(req, env0);
     if (req.method !== "POST") return new Response("OK");
