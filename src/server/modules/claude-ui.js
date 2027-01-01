@@ -229,6 +229,39 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   margin:0;padding:18px;font:12.5px/1.65 ui-monospace,Consolas,monospace;direction:ltr;text-align:left;
   white-space:pre-wrap;color:var(--c-ink);background:var(--c-bg);min-height:100%;
 }
+/* عارض الكود المرقّم والملوّن (مطابق لصورة Claude) */
+.c-code-wrap{
+  direction:ltr;text-align:left;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:12.5px;line-height:1.68;padding:14px 0 28px;background:var(--c-bg);min-height:100%;overflow:auto;
+  tab-size:2;
+}
+.c-code-row{display:flex;align-items:flex-start;padding:0 18px 0 0;min-width:max-content}
+.c-code-row:hover{background:color-mix(in srgb,var(--c-soft) 65%,transparent)}
+.c-code-ln{
+  width:48px;min-width:48px;padding:0 14px 0 10px;text-align:right;user-select:none;-webkit-user-select:none;
+  color:var(--c-mut);opacity:.62;font-size:12px;flex:none;
+}
+.c-code-txt{flex:1;min-width:0;white-space:pre;color:var(--c-ink)}
+/* ألوان التمييز البرمجي (Light & Cream) */
+.c-hl-tag{color:#0550ae}
+.c-hl-attr{color:#6639ba}
+.c-hl-str{color:#0a7e48}
+.c-hl-kw{color:#cf222e;font-weight:500}
+.c-hl-num{color:#0550ae}
+.c-hl-com{color:#6e7781;font-style:italic}
+.c-hl-prop{color:#8250df}
+.c-hl-val{color:#b31d28}
+.c-hl-fn{color:#0969da}
+/* ألوان التمييز البرمجي (Dark) */
+[data-theme=dark] .c-hl-tag{color:#7ee787}
+[data-theme=dark] .c-hl-attr{color:#d2a8ff}
+[data-theme=dark] .c-hl-str{color:#a5d6ff}
+[data-theme=dark] .c-hl-kw{color:#ff7b72}
+[data-theme=dark] .c-hl-num{color:#79c0ff}
+[data-theme=dark] .c-hl-com{color:#8b949e}
+[data-theme=dark] .c-hl-prop{color:#d2a8ff}
+[data-theme=dark] .c-hl-val{color:#ffa657}
+[data-theme=dark] .c-hl-fn{color:#79c0ff}
 .c-ap-body>#p-ecg,.c-ap-body>#p-drugs,.c-ap-body>#p-etio,.c-ap-body>#p-qb{display:block!important;position:relative!important;inset:auto!important;height:auto!important;min-height:100%;padding:12px}
 
 /* بطاقة الاختصار الصغيرة داخل الدردشة (مثل "Focus timer / Code · HTML") */
@@ -873,9 +906,7 @@ export const CLAUDE_JS = String.raw`
     body.innerHTML='';
 
     if(C_ART_MODE==='code'){
-      var pre=document.createElement('pre');
-      pre.textContent=cur.code||('// '+cur.title+'\n// '+(cur.sub||'Interactive Artifact'));
-      body.appendChild(pre);
+      cRenderCodeViewer(body,cur.code||('// '+cur.title+'\n// '+(cur.sub||'Interactive Artifact')));
       return;
     }
 
@@ -902,6 +933,38 @@ export const CLAUDE_JS = String.raw`
     }
   }
 
+  /* ===== تلوين الكود البرمجي مع أرقام الأسطر ===== */
+  function cHighlightLine(line){
+    var s=esc(line);
+    /* تعليقات */
+    if(/^\s*(\/\/|#|&lt;!--)/.test(s))return '<span class="c-hl-com">'+s+'</span>';
+    /* نصوص بين علامات اقتباس */
+    s=s.replace(/(&quot;[^&]*?&quot;|'[^']*?')/g,'<span class="c-hl-str">$1</span>');
+    /* وسوم HTML */
+    s=s.replace(/(&lt;\/?[a-zA-Z!][a-zA-Z0-9:-]*)/g,'<span class="c-hl-tag">$1</span>');
+    s=s.replace(/(\/?&gt;)/g,'<span class="c-hl-tag">$1</span>');
+    /* خصائص CSS و HEX */
+    s=s.replace(/(#[0-9a-fA-F]{3,8}\b)/g,'<span class="c-hl-val">$1</span>');
+    s=s.replace(/\b([a-z-]+)\s*:(?!\/)/g,'<span class="c-hl-prop">$1</span>:');
+    /* كلمات مفتاحية JS / Python */
+    s=s.replace(/\b(const|let|var|function|return|if|else|for|while|import|export|from|def|class|try|catch|async|await|new|true|false|null)\b/g,'<span class="c-hl-kw">$1</span>');
+    /* أرقام */
+    s=s.replace(/\b(\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|s|ms)?)\b/g,'<span class="c-hl-num">$1</span>');
+    return s;
+  }
+
+  function cRenderCodeViewer(container,code){
+    var lines=String(code||'').replace(/\r/g,'').split('\n');
+    var wrap=document.createElement('div');
+    wrap.className='c-code-wrap';
+    var html='';
+    for(var i=0;i<lines.length;i++){
+      html+='<div class="c-code-row"><span class="c-code-ln">'+(i+1)+'</span><span class="c-code-txt">'+cHighlightLine(lines[i]||' ')+'</span></div>';
+    }
+    wrap.innerHTML=html;
+    container.appendChild(wrap);
+  }
+
   function cOpenArtChipAndPanel(opts){
     pane('tools');
     tl().classList.remove('empty');
@@ -924,7 +987,7 @@ export const CLAUDE_JS = String.raw`
     if(!existing){C_ART_TABS.push(opts);}
     else{Object.assign(existing,opts);}
     C_ART_ACTIVE=opts.key;
-    C_ART_MODE='preview';
+    C_ART_MODE=opts.defaultMode||'preview';
     cRenderArtPanel();
   }
 
@@ -1429,13 +1492,21 @@ export const CLAUDE_JS = String.raw`
         restOut.forEach(function(o){
           if(!o||o.t!=='msg'||!o.text)return;
           cPushMsg('assistant',o.text);
-          var hm=/\x60\x60\x60html\s*\n([\s\S]*?)\x60\x60\x60/i.exec(o.text);
+          var hm=/\x60\x60\x60(html|svg|javascript|js|css|python|py|json)\s*\n([\s\S]*?)\x60\x60\x60/i.exec(o.text);
           if(hm){
-            var code=hm[1].trim();
+            var langTag=hm[1].toLowerCase();
+            var code=hm[2].trim();
+            var isVisual=(langTag==='html'||langTag==='svg');
             var tm=/<title>([^<]+)<\/title>/i.exec(code);
-            var title=(tm&&tm[1].trim())||'Artifact';
+            var title=(tm&&tm[1].trim())||(isVisual?'artifact.html':'code.'+langTag);
             var key='ai-art-'+Date.now();
-            cOpenArtChipAndPanel({key:key,cmd:'',letter:'</>',title:title,sub:'Code · HTML',plgCode:code,code:code});
+            cOpenArtChipAndPanel({
+              key:key,cmd:'',letter:'</>',title:title,
+              sub:'Code · '+langTag.toUpperCase(),
+              plgCode:isVisual?code:null,
+              code:code,
+              defaultMode:isVisual?'preview':'code'
+            });
           }
         });
       }catch(e){}
