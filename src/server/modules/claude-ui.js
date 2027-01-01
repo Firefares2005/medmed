@@ -229,7 +229,7 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   margin:0;padding:18px;font:12.5px/1.65 ui-monospace,Consolas,monospace;direction:ltr;text-align:left;
   white-space:pre-wrap;color:var(--c-ink);background:var(--c-bg);min-height:100%;
 }
-.c-ap-body>#p-ecg,.c-ap-body>#p-drugs,.c-ap-body>#p-etio{display:block!important;height:auto!important;min-height:100%;padding:12px}
+.c-ap-body>#p-ecg,.c-ap-body>#p-drugs,.c-ap-body>#p-etio,.c-ap-body>#p-qb{display:block!important;position:relative!important;inset:auto!important;height:auto!important;min-height:100%;padding:12px}
 
 /* بطاقة الاختصار الصغيرة داخل الدردشة (مثل "Focus timer / Code · HTML") */
 .c-art-chip{
@@ -599,8 +599,8 @@ export const CLAUDE_JS = String.raw`
     if(idx<0)return;
     var t=C_ART_TABS[idx];
     if(t.domId){
-      var node=$(t.domId),pv=$('plgView');
-      if(node&&pv){node.hidden=true;pv.appendChild(node);}
+      var node=$(t.domId),holder=t.domId==='p-qb'?$('panes'):$('plgView');
+      if(node&&holder){if(t.domId!=='p-qb')node.hidden=true;holder.appendChild(node);}
     }
     C_ART_TABS.splice(idx,1);
     if(C_ART_ACTIVE===key)C_ART_ACTIVE=C_ART_TABS.length?C_ART_TABS[C_ART_TABS.length-1].key:null;
@@ -648,6 +648,8 @@ export const CLAUDE_JS = String.raw`
       var n=$(id),pv=$('plgView');
       if(n&&pv&&n.parentNode===body){n.hidden=true;pv.appendChild(n);}
     });
+    var qbNode=$('p-qb'),panesEl=$('panes');
+    if(qbNode&&panesEl&&qbNode.parentNode===body){panesEl.appendChild(qbNode);}
     body.innerHTML='';
 
     if(C_ART_MODE==='code'){
@@ -809,6 +811,8 @@ export const CLAUDE_JS = String.raw`
         pv.appendChild(node);
       }
     });
+    var qbNode=$('p-qb'),panesEl=$('panes');
+    if(qbNode&&panesEl&&qbNode.parentNode!==panesEl){panesEl.appendChild(qbNode);}
     C_MOUNTED={};
   }
 
@@ -838,10 +842,18 @@ export const CLAUDE_JS = String.raw`
         run:function(){
           cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:cTr('مونيتور حي','Live monitor','Live ICU monitor'),domId:'p-etio',onMount:function(){if(typeof etiInit==='function')etiInit();}});
         }},
-      {id:'ecos-sim',kind:'skill',icon:'skill',letter:'O',cmd:'/ecos',title:'ecos-sim',
-        label:cTr('محاكاة ECOS','Simulation ECOS','OSCE simulator'),
-        desc:cTr('محاكاة امتحان تطبيقي مع تقييم فوري','Simulation d’examen pratique ECOS','Interactive practical exam simulation'),
-        run:function(){cInsertOrRun('/ecos-sim ');}},
+      {id:'ecos-sim',kind:'skill',icon:'ecg',letter:'O',cmd:'/ecos-ecg',title:'ecos-ecg',
+        label:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
+        desc:cTr('امتحان تطبيقي كامل بمؤقت: رسم ECG عشوائي أو ملف مرفق وتصحيح من 10 نقاط','Examen chronométré : ECG aléatoire ou fichier et grille de 10 points','Full timed OSCE exam: random ECG or uploaded file with 10-point rubric'),
+        run:function(){
+          cOpenArtChipAndPanel({
+            key:'ecos-ecg',cmd:'/ecos-ecg',letter:'O',
+            title:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
+            sub:'Interactive Artifact · sinusale',
+            domId:'p-qb',
+            onMount:function(){if(typeof go==='function')go('sim');else if(typeof drawSim==='function')drawSim();}
+          });
+        }},
       {id:'mind-map',kind:'skill',icon:'skill',letter:'M',cmd:'/mind-map',title:'mind-map',
         label:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),
         desc:cTr('محرر خرائط ذهنية وتوليد بالذكاء الاصطناعي','Éditeur visuel de cartes mentales','Visual mind-map editor with AI branching'),
@@ -974,6 +986,18 @@ export const CLAUDE_JS = String.raw`
 
   function cArtifactsList(){
     var built=[
+      {id:'art-ecos-ecg',kind:'artifact',icon:'ecg',letter:'O',title:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
+        desc:cTr('امتحان تطبيقي كامل بمؤقت: رسم ECG عشوائي أو ملف وتصحيح من 10 نقاط','Examen ECOS chronométré avec ECG aléatoire ou fichier','Full timed ECOS ECG simulator with 10-point grading'),
+        sub:'Artifact · sinusale',verified:true,
+        run:function(){
+          cOpenArtChipAndPanel({
+            key:'ecos-ecg',cmd:'/ecos-ecg',letter:'O',
+            title:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
+            sub:'Interactive Artifact · sinusale',
+            domId:'p-qb',
+            onMount:function(){if(typeof go==='function')go('sim');else if(typeof drawSim==='function')drawSim();}
+          });
+        }},
       {id:'art-ecg',kind:'artifact',icon:'ecg',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),
         desc:cTr('ورقة تخطيط قلب 12 اشتقاقاً لأكثر من 50 حالة','ECG 12 dérivations, +50 cas','12-lead ECG generator, 50+ cases'),
         sub:'Artifact · sinusale',verified:true,
@@ -1193,7 +1217,7 @@ export const CLAUDE_JS = String.raw`
           if(sc){$('say').value='';grow();cCloseSlash();cRunSkillScriptInline(dbSk.name,sc,rest);return;}
         }
         var inter=cBuiltinSkills().filter(function(s){
-          return (s.id===cmd0||(s.cmd&&s.cmd.slice(1)===cmd0))&&(s.id==='ecg-generator'||s.id==='drugs-guide'||s.id==='icu-room'||s.id==='mind-map'||s.id==='skill-creator');
+          return (s.id===cmd0||(s.cmd&&s.cmd.slice(1)===cmd0)||cmd0==='ecos')&&(s.id==='ecos-sim'||s.id==='ecg-generator'||s.id==='drugs-guide'||s.id==='icu-room'||s.id==='mind-map'||s.id==='skill-creator');
         })[0];
         if(inter){$('say').value='';grow();cCloseSlash();inter.run();return;}
       }
