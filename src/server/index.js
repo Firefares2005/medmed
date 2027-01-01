@@ -19,7 +19,8 @@ import { handleQuizExtra } from './api/quiz-api.js';
 import { handleWorkspace, handleWsUpload, handleWsFile } from './api/workspace-api.js';
 import { handleResources } from './api/resources-api.js';
 import { handleLibrary } from './api/library-api.js';
-import { handleSkills, applySkill } from './api/skills-api.js';
+import { handleSkills, applySkill, getAllUserAndSystemSkills } from './api/skills-api.js';
+import { thinkAndRespond } from './modules/thinking.js';
 import { handleQUpload } from './api/qupload-api.js';
 import { ecgAnswers } from './modules/ecg-answers.js';
 
@@ -10461,40 +10462,50 @@ async function webRun(req, env0) {
       await handleCallback(env, { id: "web", data, from, message: { message_id: Number(b.mid) || 1, chat } });
     } else {
       let text = String(b.text || "").trim().slice(0, 4000);
-      if (b.connector === "qbank" && text) {
-        const qbRes = await qbankChatConnector(env, text);
-        if (qbRes.questions.length) {
-          env.SINK.out.push({ t: "qbank", id: ++env.SINK.n, title: qbRes.title, source: qbRes.source, questions: qbRes.questions });
-        } else {
-          env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: "لم أجد أسئلة مطابقة لطلبك حالياً. جرّب كتابة اسم المادة أو الدرس بوضوح." });
-        }
-        return mmJson({ out: env.SINK.out });
-      }
-      const isSkill = text.startsWith("/") && !WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase()) ? await applySkill(env0, user.id, text) : null;
-      if (isSkill) text = isSkill;
-      const msg = { message_id: ++env.SINK.n, chat, from, text };
-      if (!isSkill && text.startsWith("/")) {
-        if (!WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase())) return mmJson({ err: "cmd" }, 400);
+      const isWebCmd = text.startsWith("/") && WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase());
+
+      if (isWebCmd) {
+        const msg = { message_id: ++env.SINK.n, chat, from, text };
         const rt = await webSrc(env, user.id, b.src);
         if (rt) msg.reply_to_message = rt;
         await handle(env, msg);
       } else if (b.audio) {
         const m = await webMeta(env, user.id, b.audio);
         if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
-        msg.audio = { file_id: `web:${b.audio}`, file_unique_id: b.audio, file_name: m.name, file_size: m.size };
-        if (b.replyText) {
-          msg.reply_to_message = { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) };
-        }
+        const msg = { message_id: ++env.SINK.n, chat, from, text, audio: { file_id: `web:${b.audio}`, file_unique_id: b.audio, file_name: m.name, file_size: m.size } };
+        if (b.replyText) msg.reply_to_message = { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) };
         await handle(env, msg);
-      } else if (b.replyText && !isSkill) {
-        msg.reply_to_message = { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) };
+      } else if (b.replyText && !text.startsWith("/")) {
+        const msg = { message_id: ++env.SINK.n, chat, from, text, reply_to_message: { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) } };
         await handle(env, msg);
       } else {
         if (!text) return mmJson({ err: "bad" }, 400);
-        const srcText = b.src && b.src.text ? `\n\n[محتوى مرجعي مرفق]:\n${String(b.src.text).slice(0, 12000)}` : "";
-        const sysPrompt = "أنت مساعد ذكي عام ومفيد اسمك sinusale. أجب بوضوح وبأسلوب منظم وودود وبنفس لغة المستخدم (العربية أو الفرنسية أو الإنجليزية). استخدم المهارات (skills) عند الحاجة.";
-        const reply = await askGroq(env, sysPrompt, text + srcText, 4000, false, 30000);
-        env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: String(reply || "").trim() || "…" });
+        const srcText = b.src && b.src.text ? String(b.src.text) : "";
+        const skillsList = await getAllUserAndSystemSkills(env0, user.id);
+        const res = await thinkAndRespond({
+          env,
+          text,
+          srcText,
+          modelId: b.model || "nephron",
+          effort: b.effort || "medium",
+          connector: b.connector || null,
+          skills: skillsList,
+          callGroq: (opts) => groqChat(env, opts),
+          callOpenRouter: (opts) =>
+            hfChat(env, opts).catch(() =>
+              groqChat(env, { model: MODEL, messages: opts.messages, maxTokens: opts.maxTokens || 4000, timeoutMs: 35000 })
+            ),
+          runQBank: (qText) => qbankChatConnector(env, qText),
+        });
+        if (res.qbank) {
+          if (res.qbank.questions.length) {
+            env.SINK.out.push({ t: "qbank", id: ++env.SINK.n, title: res.qbank.title, source: res.qbank.source, questions: res.qbank.questions, thinking: res.thinking, model: res.model, effort: res.effort });
+          } else {
+            env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: "لم أجد أسئلة مطابقة لطلبك حالياً. جرّب كتابة اسم المادة أو الدرس بوضوح.", thinking: res.thinking, model: res.model, effort: res.effort });
+          }
+        } else {
+          env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: res.text, thinking: res.thinking, model: res.model, effort: res.effort });
+        }
       }
     }
   } catch (e) {

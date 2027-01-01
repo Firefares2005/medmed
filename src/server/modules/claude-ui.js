@@ -161,8 +161,36 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   width:32px;height:32px;min-width:32px;border-radius:9px;border:0;background:transparent;color:var(--c-mut);
 }
 #p-tools .crow #plus:hover,#p-tools .crow #plus.open{background:var(--c-soft);color:var(--c-ink)}
-.c-model-lbl{font-size:12.5px;color:var(--c-mut);font-weight:500;padding:0 6px;white-space:nowrap}
-.c-model-lbl b{color:var(--c-ink);font-weight:600}
+.c-model-btn{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:9px;
+  border:1px solid transparent;background:transparent;color:var(--c-mut);font-size:12.5px;font-weight:500;
+  white-space:nowrap;cursor:pointer;
+}
+.c-model-btn:hover,.c-model-btn.open{background:var(--c-soft);color:var(--c-ink)}
+.c-model-btn b{color:var(--c-ink);font-weight:600}
+.c-model-pop{min-width:296px;padding:6px}
+.c-mp-it{
+  display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;
+  border-radius:10px;padding:9px 11px;text-align:start;justify-content:flex-start;cursor:pointer;
+}
+.c-mp-it:hover{background:var(--c-soft)}
+.c-mp-txt{flex:1;min-width:0}
+.c-mp-top{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--c-ink)}
+.c-mp-badge{font-size:10.5px;font-weight:500;border:1px solid var(--c-line);border-radius:6px;padding:0 6px;color:var(--c-mut)}
+.c-mp-desc{font-size:12px;color:var(--c-mut);margin-top:2px}
+.c-mp-chk{color:var(--c-blue);font-weight:700;font-size:14px;flex:none}
+/* كتلة التفكير المنظم القابلة للطي */
+.c-think{
+  border:1px solid var(--c-line);border-radius:12px;background:var(--c-side);
+  padding:8px 12px;margin-bottom:6px;font-size:13px;
+}
+.c-think summary{
+  cursor:pointer;font-weight:500;color:var(--c-mut);list-style:none;display:flex;align-items:center;gap:7px;
+  user-select:none;
+}
+.c-think summary::-webkit-details-marker{display:none}
+.c-think[open] summary{color:var(--c-ink);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--c-line)}
+.c-think-body{color:var(--c-mut);line-height:1.65;white-space:pre-wrap;font-size:12.5px}
 #p-tools #mic{width:32px;height:32px;min-width:32px;border-radius:9px;color:var(--c-mut)}
 #p-tools #mic:hover{background:var(--c-soft);color:var(--c-ink)}
 #p-tools #send{
@@ -603,7 +631,7 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   #p-tools.has-art .pn-out{width:100%!important;border-inline-end:0!important}
   .c-hub{padding:16px 14px 36px}
   .c-hub-top h1{font-size:24px}
-  .c-plan-pill,.c-model-lbl{display:none}
+  .c-plan-pill,.c-model-btn span.c-eff-lbl{display:none}
   aside .c-brand-row,aside .c-recents{display:none!important}
   aside{flex-direction:row!important;padding:5px 8px calc(5px + env(safe-area-inset-bottom))!important}
   #p-tools .pn-src{top:0;inset-inline-start:0!important;width:100%!important;max-width:100%!important}
@@ -641,6 +669,13 @@ export const CLAUDE_JS = String.raw`
   var C_DETAIL_ITEM=null;
   var C_DETAIL_RETURN='plug';
   var C_ACTIVE_CONNECTOR=null;
+  var C_MODEL=get('c_model')||'nephron';
+  var C_EFFORT=get('c_effort')||'medium';
+  var C_MODEL_LIST=[
+    {id:'cortex',name:'Cortex',badge:'Ultra 550B',desc:cTr('الأقوى للتفكير العميق والمهام المعقدة (OpenRouter)','Ultra 550B (OpenRouter)','For your toughest challenges (Nemotron Ultra 550B)')},
+    {id:'nephron',name:'Nephron',badge:'GPT-OSS 120B',desc:cTr('متوازن وعالي الكفاءة للمهام اليومية والطبية','Équilibré (GPT-OSS 120B)','Most efficient for everyday & medical tasks')},
+    {id:'shiro',name:'Shiro',badge:'Fast',desc:cTr('الأسرع للإجابات السريعة','Le plus rapide','Fastest for quick answers')}
+  ];
   var C_MOUNTED={};
   var C_PLUS_EL=null,C_SUB_EL=null,C_TIP_EL=null,C_SLASH_EL=null,C_SLASH_IDX=0,C_SLASH_LIST=[];
 
@@ -1406,13 +1441,20 @@ export const CLAUDE_JS = String.raw`
       hero.insertBefore(gr,hero.firstChild);
     }
 
-    /* وسم النموذج في شريط الإدخال */
+    /* زر اختيار الموديل والجهد في شريط الإدخال (مثل Claude) */
     var crow=document.querySelector('#p-tools .crow');
     if(crow){
-      var ml=document.createElement('span');
-      ml.className='c-model-lbl';
-      ml.innerHTML='<b>sinusale</b>';
-      crow.insertBefore(ml,$('mic'));
+      var mb=document.createElement('button');
+      mb.type='button';
+      mb.id='cModelBtn';
+      mb.className='c-model-btn';
+      crow.insertBefore(mb,$('mic'));
+      mb.onclick=function(e){
+        e.stopPropagation();
+        if(C_PLUS_EL)cCloseMenus();
+        else cOpenModelMenu(mb);
+      };
+      cUpdateModelBtn();
     }
 
     /* تهيئة #p-lib و #p-plug لعرض نفس صفحة Artifacts فوراً */
@@ -1450,7 +1492,7 @@ export const CLAUDE_JS = String.raw`
       if(C_ACTIVE_CONNECTOR==='qbank'&&v.charAt(0)!=='/'){
         cPushMsg('user',v);
         $('say').value='';grow();
-        return run({text:v,connector:'qbank',src:srcBody()},v,{n:'sinusale QBank',i:'chat',c:1});
+        return run({text:v,connector:'qbank',model:C_MODEL,effort:C_EFFORT,src:srcBody()},v,{n:'sinusale QBank',i:'chat',c:1});
       }
 
       if(v.charAt(0)==='/'){
@@ -1469,20 +1511,30 @@ export const CLAUDE_JS = String.raw`
       if(v.charAt(0)==='/'){
         var a=actOf(v);
         SIM=!!(a&&a[4]==='sim'&&!(a[3]&1));drawAtts();
-        return run({text:v,src:srcBody()},v,a?{n:tr(a[2]),i:a[0],c:1}:{n:v.split(/\s+/)[0],i:'chat',c:1});
+        return run({text:v,model:C_MODEL,effort:C_EFFORT,src:srcBody()},v,a?{n:tr(a[2]),i:a[0],c:1}:{n:v.split(/\s+/)[0],i:'chat',c:1});
       }
-      if(SRC)return run({text:'/ask '+v,src:srcBody()},v,{n:tr(ACTS[7][2]),i:'chat',c:1});
-      if(SIM)return run({text:v,replyText:lastBot()},v,{n:'',i:'user',c:1});
-      return run({text:v,src:null},v,{n:'',i:'chat',c:1});
+      if(SRC)return run({text:'/ask '+v,model:C_MODEL,effort:C_EFFORT,src:srcBody()},v,{n:tr(ACTS[7][2]),i:'chat',c:1});
+      if(SIM)return run({text:v,model:C_MODEL,effort:C_EFFORT,replyText:lastBot()},v,{n:'',i:'user',c:1});
+      return run({text:v,model:C_MODEL,effort:C_EFFORT,src:null},v,{n:'',i:'chat',c:1});
     };
     $('send').onclick=sendNow;
 
-    /* حفظ رد المساعد + فتح أي Artifact HTML تلقائياً في اللوحة الجانبية + عرض جلسة QBank */
+    /* حفظ رد المساعد + عرض التفكير المنظم + فتح أي Artifact تلقائياً في اللوحة الجانبية + عرض جلسة QBank */
+    function cRenderThinking(thinking,model,effort){
+      if(!thinking)return;
+      var feed=$('feed');if(!feed)return;
+      var det=document.createElement('details');
+      det.className='c-think';
+      det.innerHTML='<summary><span>💭 '+esc(cTr('التفكير المنظم','Réflexion','Thinking'))+' · '+esc(model||'Nephron')+' ('+esc(effort||'medium')+')</span></summary><div class="c-think-body" dir="auto">'+esc(thinking)+'</div>';
+      feed.appendChild(det);
+    }
+
     var _origApplyOut=applyOut;
     applyOut=function(out){
       var restOut=[];
       var qbItems=[];
       (out||[]).forEach(function(o){
+        if(o&&o.thinking)cRenderThinking(o.thinking,o.model,o.effort);
         if(o&&o.t==='qbank')qbItems.push(o);
         else restOut.push(o);
       });
@@ -1528,7 +1580,7 @@ export const CLAUDE_JS = String.raw`
     $('say').addEventListener('input',cOnSlashInput);
 
     document.addEventListener('click',function(e){
-      if(C_PLUS_EL&&!e.target.closest('.c-pop')&&!e.target.closest('#plus'))cCloseMenus();
+      if(C_PLUS_EL&&!e.target.closest('.c-pop')&&!e.target.closest('#plus')&&!e.target.closest('#cModelBtn'))cCloseMenus();
       if(C_SLASH_EL&&!e.target.closest('.c-slash')&&!e.target.closest('#say'))cCloseSlash();
     });
 
@@ -1566,11 +1618,68 @@ export const CLAUDE_JS = String.raw`
   }
 
   /* ===== قائمة (+) المنبثقة ===== */
+  /* ===== اختيار الموديل (Shiro / Nephron / Cortex) والجهد (Low / Medium / High) ===== */
+  function cUpdateModelBtn(){
+    var b=$('cModelBtn');if(!b)return;
+    var m=C_MODEL_LIST.filter(function(x){return x.id===C_MODEL;})[0]||C_MODEL_LIST[1];
+    var effLbl={low:cTr('منخفض','Faible','Low'),medium:cTr('متوسط','Moyen','Medium'),high:cTr('عالي','Élevé','High')}[C_EFFORT]||'Medium';
+    b.innerHTML='<b>'+esc(m.name)+'</b> <span class="c-eff-lbl">'+esc(effLbl)+'</span> <span style="font-size:10px;opacity:.7">▾</span>';
+  }
+
+  function cOpenEffortSub(anchor){
+    if(C_SUB_EL){C_SUB_EL.remove();C_SUB_EL=null;}
+    var r=anchor.getBoundingClientRect();
+    var sub=document.createElement('div');
+    sub.className='c-pop c-pop-sub';
+    sub.style.minWidth='170px';
+    [['low',cTr('منخفض (سريع)','Faible','Low')],
+     ['medium',cTr('متوسط (متوازن)','Moyen','Medium')],
+     ['high',cTr('عالي (تفكير عميق)','Élevé','High')]].forEach(function(e){
+      btn(sub,'c-pop-it',
+        '<span>'+esc(e[1])+'</span>'+(C_EFFORT===e[0]?'<span class="c-meta c-mp-chk">✓</span>':''),
+        function(){C_EFFORT=e[0];set('c_effort',C_EFFORT);cUpdateModelBtn();cCloseMenus();}
+      );
+    });
+    document.body.appendChild(sub);
+    var left=rtl()?(r.left-sub.offsetWidth-6):(r.right+6);
+    if(left<8||left+sub.offsetWidth>innerWidth-8)left=Math.max(8,Math.min(innerWidth-sub.offsetWidth-8,r.left));
+    sub.style.left=left+'px';
+    sub.style.top=Math.max(12,Math.min(innerHeight-sub.offsetHeight-12,r.top-10))+'px';
+    C_SUB_EL=sub;
+  }
+
+  function cOpenModelMenu(anchor){
+    cCloseMenus();
+    anchor.classList.add('open');
+    var r=anchor.getBoundingClientRect();
+    var pop=document.createElement('div');
+    pop.className='c-pop c-model-pop';
+    C_MODEL_LIST.forEach(function(m){
+      var b=btn(pop,'c-mp-it',
+        '<div class="c-mp-txt"><div class="c-mp-top"><span>'+esc(m.name)+'</span><span class="c-mp-badge">'+esc(m.badge)+'</span></div><div class="c-mp-desc">'+esc(m.desc)+'</div></div>'+
+        (C_MODEL===m.id?'<span class="c-mp-chk">✓</span>':''),
+        function(){C_MODEL=m.id;set('c_model',C_MODEL);cUpdateModelBtn();cCloseMenus();}
+      );
+    });
+    el(pop,'hr','');
+    var effLbl={low:'Low',medium:'Medium',high:'High'}[C_EFFORT]||'Medium';
+    var effBtn=btn(pop,'c-pop-it','<span>'+esc(cTr('الجهد (Effort)','Effort','Effort'))+'</span><span class="c-meta">'+esc(effLbl)+' '+ic(C_SVG.arrow)+'</span>',function(ev){
+      ev.stopPropagation();cOpenEffortSub(effBtn);
+    });
+    effBtn.onmouseenter=function(){cOpenEffortSub(effBtn);};
+
+    document.body.appendChild(pop);
+    pop.style.top=Math.max(12,r.top-pop.offsetHeight-8)+'px';
+    pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,rtl()?r.left:r.right-pop.offsetWidth))+'px';
+    C_PLUS_EL=pop;
+  }
+
   function cCloseMenus(){
     if(C_PLUS_EL){C_PLUS_EL.remove();C_PLUS_EL=null;}
     if(C_SUB_EL){C_SUB_EL.remove();C_SUB_EL=null;}
     if(C_TIP_EL){C_TIP_EL.remove();C_TIP_EL=null;}
     var p=$('plus');if(p)p.classList.remove('open');
+    var mb=$('cModelBtn');if(mb)mb.classList.remove('open');
   }
   function cShowTip(anchor,title,desc){
     if(C_TIP_EL){C_TIP_EL.remove();C_TIP_EL=null;}

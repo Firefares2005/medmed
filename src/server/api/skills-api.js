@@ -100,6 +100,26 @@ export async function handleSkills(req, env, user) {
   return json({ err: "bad" }, 400);
 }
 
+// جلب كل المهارات (الخاصة بالمستخدم + المدمجة) لاستخدامها في وحدة التفكير
+export async function getAllUserAndSystemSkills(env, uid) {
+  await ensureSystemSkills(env);
+  try {
+    const r = await env.DB.prepare(
+      "SELECT name,descr,body FROM skills WHERE uid=0 OR uid=? ORDER BY CASE WHEN uid=0 THEN 1 ELSE 0 END, name"
+    ).bind(uid || -1).all();
+    const seen = new Set();
+    const out = [];
+    for (const row of r.results || []) {
+      if (seen.has(row.name)) continue;
+      seen.add(row.name);
+      out.push(row);
+    }
+    return out;
+  } catch {
+    return SYSTEM_SKILLS;
+  }
+}
+
 // "/name طلب" => تعليمات المهارة من جدول skills (مهارة المستخدم أولاً ثم المهارة المدمجة uid=0)
 export async function applySkill(env, uid, text) {
   const m = /^\/([a-z0-9-]{2,30})(?:\s+([\s\S]*))?$/i.exec(text);
