@@ -385,7 +385,8 @@ export const CLAUDE_JS = String.raw`
   var C_CHATS_KEY='c_recent_chats_v1';
   var C_CUSTOM_CONN_KEY='c_custom_connectors_v1';
   var C_USER_SKILLS=[];
-  var C_HUB_TAB='plugins';
+  var C_DB_SKILLS=[];
+  var C_HUB_TAB='artifacts';
   var C_HUB_Q='';
   var C_HUB_TYPE='all';
   var C_SHOW_ALL_BUILTIN=false;
@@ -519,27 +520,44 @@ export const CLAUDE_JS = String.raw`
   }
 
   function cAllPlugins(){
-    var userSkills=(C_USER_SKILLS||[]).map(function(s){
+    var builtins=cBuiltinSkills();
+    var byName={};
+    builtins.forEach(function(b){byName[b.title]=b;});
+    var dbSkills=(C_DB_SKILLS||[]).map(function(s){
+      var match=byName[s.name];
+      if(match&&s.builtin){
+        return {
+          id:'skill-'+s.id,kind:'skill',active:true,builtin:true,icon:match.icon,letter:match.letter,
+          cmd:match.cmd||('/'+s.name),title:s.name,label:match.label,desc:s.descr||match.desc,run:match.run
+        };
+      }
       return {
-        id:'uskill-'+s.id,kind:'skill',active:true,icon:'skill',letter:'/',cmd:'/'+s.name,title:s.name,
-        label:'/'+s.name,desc:s.descr||s.body.slice(0,80),userSkill:s,
+        id:'uskill-'+s.id,kind:'skill',active:!s.builtin,builtin:!!s.builtin,icon:'skill',letter:'/',
+        cmd:'/'+s.name,title:s.name,label:'/'+s.name,desc:s.descr||(s.body||'').slice(0,80),userSkill:s,
         run:function(){cInsertOrRun('/'+s.name+' ');}
       };
     });
+    var userSkills=dbSkills.filter(function(s){return !s.builtin;});
+    var builtinList=dbSkills.filter(function(s){return s.builtin;});
+    if(!builtinList.length)builtinList=builtins;
     return {
       connectors:cBuiltinConnectors().concat(cCustomConnectors()),
-      builtin:cBuiltinSkills(),
+      builtin:builtinList,
       userSkills:userSkills
     };
   }
 
   function cLoadUserSkills(){
-    if(typeof guest==='function'&&guest())return Promise.resolve([]);
-    return post('/api/skills',{act:'list'}).then(function(r){
-      C_USER_SKILLS=r.items||[];
+    return fetch('/api/skills',{
+      method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+(TOK||'')},
+      body:JSON.stringify({act:'list'})
+    }).then(function(r){return r.json();}).then(function(r){
+      C_DB_SKILLS=r.items||[];
+      C_USER_SKILLS=C_DB_SKILLS.filter(function(s){return !s.builtin;});
       cRenderHub();
-      return C_USER_SKILLS;
-    }).catch(function(){return C_USER_SKILLS;});
+      return C_DB_SKILLS;
+    }).catch(function(){return C_DB_SKILLS;});
   }
 
   function cOpenInteractivePlugin(idx){
@@ -645,32 +663,13 @@ export const CLAUDE_JS = String.raw`
       hero.insertBefore(gr,hero.firstChild);
     }
 
-    /* إضافة مبدّل Chat | Tools ووسم النموذج في شريط الإدخال */
+    /* إضافة وسم النموذج فقط في شريط الإدخال (بدون زر الأدوات) */
     var crow=document.querySelector('#p-tools .crow');
     if(crow){
-      var seg=document.createElement('div');
-      seg.className='c-mode-seg';
-      seg.innerHTML='<button type="button" id="cModeChat" class="on"></button><button type="button" id="cModeTools"></button>';
-      var sp=crow.querySelector('.sp');
-      crow.insertBefore(seg,sp);
-
       var ml=document.createElement('span');
       ml.className='c-model-lbl';
       ml.innerHTML='<b>sinusale</b>';
       crow.insertBefore(ml,$('mic'));
-
-      $('cModeChat').onclick=function(){
-        $('p-tools').classList.remove('show-src','show-std');
-        $('cModeChat').classList.add('on');
-        $('cModeTools').classList.remove('on');
-      };
-      $('cModeTools').onclick=function(){
-        var on=!$('p-tools').classList.contains('show-std');
-        $('p-tools').classList.toggle('show-std',on);
-        $('p-tools').classList.toggle('show-src',on);
-        $('cModeTools').classList.toggle('on',on);
-        $('cModeChat').classList.toggle('on',!on);
-      };
     }
 
     /* إضافة عنصر شريط العودة لصفحة بنك الأسئلة */
@@ -704,13 +703,26 @@ export const CLAUDE_JS = String.raw`
       else cOpenPlusMenu(e.currentTarget);
     };
 
-    /* تسجيل المحادثات عند الإرسال */
-    var origSend=$('send').onclick;
-    $('send').onclick=function(){
-      var v=$('say')?$('say').value.trim():'';
-      if(v)cSaveChat(v);
-      return origSend.apply(this,arguments);
+    /* دردشة عادية مثل Claude بدون اشتراط رفع ملف */
+    sendNow=function(){
+      var v=$('say').value.trim();
+      if(needLogin())return;
+      if(PEND){if(!v)return toast(tr(TX.askph));return fire(PEND,v);}
+      if(!v)return;
+      cSaveChat(v);
+      $('say').value='';grow();
+      if(v.charAt(0)==='/'){
+        var a=actOf(v);
+        SIM=!!(a&&a[4]==='sim'&&!(a[3]&1));drawAtts();
+        return run({text:v,src:srcBody()},v,a?{n:tr(a[2]),i:a[0],c:1}:{n:v.split(/\s+/)[0],i:'chat',c:1});
+      }
+      if(SRC)return run({text:'/ask '+v,src:srcBody()},v,{n:tr(ACTS[7][2]),i:'chat',c:1});
+      if(SIM)return run({text:v,replyText:lastBot()},v,{n:'',i:'user',c:1});
+      return run({text:v,src:null},v,{n:'',i:'chat',c:1});
     };
+
+    /* تسجيل المحادثات عند الإرسال */
+    $('send').onclick=sendNow;
     $('say').addEventListener('keydown',function(e){
       if(C_SLASH_EL&&C_SLASH_LIST.length){
         if(e.key==='ArrowDown'){e.preventDefault();C_SLASH_IDX=(C_SLASH_IDX+1)%C_SLASH_LIST.length;cRenderSlash();return;}
@@ -756,9 +768,6 @@ export const CLAUDE_JS = String.raw`
       pp.innerHTML='<span>'+esc(cTr('الخطة المجانية','Offre gratuite','Free plan'))+'</span> · <button type="button" id="cUpgBtn">'+esc(cTr('ترقية','Mettre à niveau','Upgrade'))+'</button>';
       var ub=$('cUpgBtn');if(ub)ub.onclick=function(){if(typeof openSub==='function')openSub();else openSettings('acc');};
     }
-    var mc=$('cModeChat'),mt=$('cModeTools');
-    if(mc)mc.textContent=cTr('محادثة','Chat','Chat');
-    if(mt)mt.textContent=cTr('الأدوات','Outils','Tools');
     var rt=$('cRecTitle');if(rt)rt.textContent=cTr('المحادثات والمهام','Discussions et tâches','Chats and tasks');
     var qbB=document.querySelector('#cQbBack span'),qbT=$('cQbTitle');
     if(qbB)qbB.textContent=cTr('رجوع','Retour','Back');
@@ -843,8 +852,8 @@ export const CLAUDE_JS = String.raw`
     var sub=document.createElement('div');
     sub.className='c-pop c-pop-sub';
     sub.innerHTML='<div class="c-pop-search"><input type="search" id="cSubQ" placeholder="'+esc(cTr('بحث في المهارات…','Rechercher…','Search plugins'))+'"></div><div class="c-pop-scroll" id="cSubList"></div><hr>';
-    var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>'+esc(cTr('إضافة أو إدارة الإضافات','Gérer les plugins','Add or manage plugins'))+'</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
-      cCloseMenus();C_HUB_TAB='plugins';pane('lib');
+    var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>'+esc(cTr('إدارة المهارات والـ Artifacts','Gérer les Artifacts','Add or manage Artifacts'))+'</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
+      cCloseMenus();C_HUB_TAB='artifacts';pane('lib');
     });
     mng.style.fontWeight='600';
 
@@ -860,7 +869,7 @@ export const CLAUDE_JS = String.raw`
       var ql=String(q||'').toLowerCase().trim();
       var all=cAllPlugins();
       var items=[
-        {title:cTr('الموصلات (Connectors)','Connecteurs','Connectors'),desc:cTr('بنوك الأسئلة وMCP وخدمات خارجية','Banques de questions & MCP','Question Bank, MCP & external services'),ico:C_SVG.conn,run:function(){C_HUB_TAB='plugins';C_HUB_TYPE='connector';pane('lib');}},
+        {title:cTr('الموصلات (Connectors)','Connecteurs','Connectors'),desc:cTr('بنوك الأسئلة وMCP وخدمات خارجية','Banques de questions & MCP','Question Bank, MCP & external services'),ico:C_SVG.conn,run:function(){C_HUB_TAB='artifacts';C_HUB_TYPE='connector';pane('lib');}},
         {title:cTr('الملفات والمصادر','Fichiers et sources','Files'),desc:cTr('رفع وإدارة ملفات المحادثة','Importer et gérer les fichiers','Upload and manage chat source files'),ico:C_SVG.file,run:function(){$('p-tools').classList.add('show-src');}}
       ];
       items.forEach(function(it){
@@ -954,19 +963,18 @@ export const CLAUDE_JS = String.raw`
 
     h+='<div class="c-hub-bar"><div class="c-hub-tabs">';
     [['recents',cTr('الأخيرة','Récents','Recents')],
-     ['artifacts',cTr('المخرجات','Artefacts','Artifacts')],
-     ['chats',cTr('المحادثات','Chats','Chats')],
-     ['plugins',cTr('الإضافات','Plugins','Plugins'),all.userSkills.length+all.connectors.filter(function(c){return c.active;}).length]].forEach(function(t){
+     ['artifacts','Artifacts',all.userSkills.length+all.builtin.length+all.connectors.filter(function(c){return c.active;}).length],
+     ['chats',cTr('المحادثات','Chats','Chats')]].forEach(function(t){
       h+='<button type="button" data-ht="'+t[0]+'" class="'+(C_HUB_TAB===t[0]?'on':'')+'">'+esc(t[1])+(t[2]?'<span class="c-hub-cnt">'+t[2]+'</span>':'')+'</button>';
     });
     h+='</div><div class="c-hub-ctrls">';
-    if(C_HUB_TAB==='plugins'){
+    if(C_HUB_TAB==='artifacts'){
       h+='<select id="cHubType"><option value="all">'+esc(cTr('الكل','Tout','All types'))+'</option><option value="skill">'+esc(cTr('المهارات (Skills)','Skills','Skills'))+'</option><option value="connector">'+esc(cTr('الموصلات (Connectors)','Connecteurs','Connectors'))+'</option><option value="mcp">MCP</option></select>';
       h+='<button type="button" class="c-new-btn" id="cHubNew">'+esc(cTr('جديد ▾','Nouveau ▾','New ▾'))+'</button>';
     }
     h+='</div></div>';
 
-    if(C_HUB_TAB==='plugins'){
+    if(C_HUB_TAB==='artifacts'){
       if(active.length){
         h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('نشطة (Active)','Actifs','Active'))+'</b><span>'+active.length+'</span></div><div class="c-pgrid" id="cGridActive"></div></div>';
       }

@@ -10383,23 +10383,32 @@ async function webRun(req, env0) {
       await handleCallback(env, { id: "web", data, from, message: { message_id: Number(b.mid) || 1, chat } });
     } else {
       let text = String(b.text || "").trim().slice(0, 4000);
-      if (text.startsWith("/") && !WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase())) text = (await applySkill(env0, user.id, text)) || text;
+      const isSkill = text.startsWith("/") && !WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase()) ? await applySkill(env0, user.id, text) : null;
+      if (isSkill) text = isSkill;
       const msg = { message_id: ++env.SINK.n, chat, from, text };
-      if (text.startsWith("/")) {
+      if (!isSkill && text.startsWith("/")) {
         if (!WEB_CMDS.has(text.split(/\s+/)[0].toLowerCase())) return mmJson({ err: "cmd" }, 400);
         const rt = await webSrc(env, user.id, b.src);
         if (rt) msg.reply_to_message = rt;
-      } else {
-        if (b.audio) {
-          const m = await webMeta(env, user.id, b.audio);
-          if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
-          msg.audio = { file_id: `web:${b.audio}`, file_unique_id: b.audio, file_name: m.name, file_size: m.size };
-        } else if (!text) return mmJson({ err: "bad" }, 400);
+        await handle(env, msg);
+      } else if (b.audio) {
+        const m = await webMeta(env, user.id, b.audio);
+        if (!m || m.kind !== "audio") return mmJson({ err: "bad" }, 400);
+        msg.audio = { file_id: `web:${b.audio}`, file_unique_id: b.audio, file_name: m.name, file_size: m.size };
         if (b.replyText) {
           msg.reply_to_message = { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) };
         }
+        await handle(env, msg);
+      } else if (b.replyText && !isSkill) {
+        msg.reply_to_message = { message_id: 1, from: { is_bot: true }, text: String(b.replyText).slice(0, 4000) };
+        await handle(env, msg);
+      } else {
+        if (!text) return mmJson({ err: "bad" }, 400);
+        const srcText = b.src && b.src.text ? `\n\n[محتوى مرجعي مرفق]:\n${String(b.src.text).slice(0, 12000)}` : "";
+        const sysPrompt = "أنت مساعد ذكي عام ومفيد اسمك sinusale. أجب بوضوح وبأسلوب منظم وودود وبنفس لغة المستخدم (العربية أو الفرنسية أو الإنجليزية). استخدم المهارات (skills) عند الحاجة.";
+        const reply = await askGroq(env, sysPrompt, text + srcText, 4000, false, 30000);
+        env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: String(reply || "").trim() || "…" });
       }
-      await handle(env, msg);
     }
   } catch (e) {
     env.SINK.out.push({ t: "msg", id: ++env.SINK.n, text: `❌ خطأ داخلي: ${trunc(e?.message || e, 300)}` });
