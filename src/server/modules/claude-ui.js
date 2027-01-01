@@ -1,37 +1,37 @@
-/* claude-ui.js : إعادة تصميم واجهة الموقع بأسلوب هادئ ومنظم (بدون أي تغيير على قاعدة البيانات أو الـ APIs) */
+/* claude-ui.js : واجهة موحّدة بأسلوب Claude — المحادثة هي الشاشة الوحيدة، كل شيء Skill،
+   جلب المهارات من قاعدة البيانات، حفظ الجلسات لكل مستخدم، وفتح المهارات التفاعلية داخل الدردشة مباشرة */
 
 export const CLAUDE_CSS = String.raw`
-/* ===== خطوط وهوية عامة ===== */
+/* ===== هوية بصرية هادئة ومتناسقة ===== */
 :root{
-  --c-bg:#ffffff;--c-side:#f9f8f6;--c-card:#ffffff;--c-soft:#f3f1ec;--c-hover:#efece6;
-  --c-ink:#141413;--c-mut:#6c6a63;--c-line:#e7e4dc;--c-accent:#c96442;--c-blue:#2563eb;
-  --c-shadow:0 12px 36px -12px rgba(20,20,19,.18),0 2px 8px -2px rgba(20,20,19,.06);
+  --c-bg:#ffffff;--c-side:#f7f6f3;--c-card:#ffffff;--c-soft:#f2f0eb;--c-hover:#eae7e0;
+  --c-ink:#141413;--c-mut:#6e6b64;--c-line:#e6e2da;--c-accent:#c96442;--c-blue:#2563eb;
+  --c-shadow:0 16px 40px -14px rgba(20,20,19,.18),0 2px 8px -2px rgba(20,20,19,.06);
 }
 [data-theme=cream]{
   --c-bg:#f6efdf;--c-side:#efe6d1;--c-card:#fcf7ea;--c-soft:#e8dec6;--c-hover:#e2d7bc;
   --c-ink:#2b2417;--c-mut:#7a6e55;--c-line:#dfd2b4;
 }
 [data-theme=dark]{
-  --c-bg:#141413;--c-side:#1c1b1a;--c-card:#1f1e1d;--c-soft:#2a2927;--c-hover:#31302d;
-  --c-ink:#f5f4f0;--c-mut:#9b9890;--c-line:#33312e;--c-accent:#d97757;--c-blue:#60a5fa;
+  --c-bg:#141413;--c-side:#1b1a19;--c-card:#201f1d;--c-soft:#292825;--c-hover:#32302d;
+  --c-ink:#f5f4f0;--c-mut:#9b9890;--c-line:#33312d;--c-accent:#d97757;--c-blue:#60a5fa;
   --c-shadow:0 18px 44px -12px rgba(0,0,0,.55),0 2px 8px -2px rgba(0,0,0,.3);
 }
 body{background:var(--c-bg);color:var(--c-ink)}
 
-/* ===== الشريط الجانبي (مطابق للصورة 1 و 4) ===== */
+/* ===== الشريط الجانبي النظيف: New + Your library + Explore artifacts + Sessions ===== */
 aside{
   width:64px;background:var(--c-side);border-inline-end:1px solid var(--c-line);
   padding:12px 8px 10px;gap:2px;align-items:center;
 }
-body.wide aside{width:248px;align-items:stretch;padding:12px 10px 10px}
-aside .c-brand-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:0 4px;min-height:36px}
+body.wide aside{width:254px;align-items:stretch;padding:12px 10px 10px}
+aside .c-brand-row{display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:0 4px;min-height:36px}
 aside .c-brand-name{display:none;font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;letter-spacing:-.4px;color:var(--c-ink);white-space:nowrap}
 body.wide aside .c-brand-name{display:inline}
 aside #wide{
   border:0;background:transparent;min-width:34px;width:34px;height:34px;padding:0;border-radius:8px;color:var(--c-mut);flex:none;
 }
 aside #wide:hover{background:var(--c-hover);color:var(--c-ink)}
-body.wide aside #wide{width:32px;height:32px}
 aside button{
   border:0;background:transparent;border-radius:9px;height:36px;min-width:36px;padding:0 10px;gap:10px;
   font-size:13.5px;font-weight:500;color:var(--c-ink);box-shadow:none;animation:none;
@@ -42,33 +42,39 @@ aside button:hover svg{transform:none;color:var(--c-ink)}
 aside button.on:not(.solid){background:var(--c-soft);color:var(--c-ink);font-weight:600}
 aside button.on:not(.solid) svg{color:var(--c-ink)}
 aside button#new{
-  background:var(--c-hover);color:var(--c-ink);border:1px solid transparent;margin-bottom:4px;font-weight:600;
+  background:var(--c-card);color:var(--c-ink);border:1px solid var(--c-line);margin-bottom:6px;font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.04);
 }
-aside button#new:hover{background:var(--c-soft);border-color:var(--c-line)}
+aside button#new:hover{background:var(--c-hover)}
 aside button#new svg{color:var(--c-ink)}
-aside .c-beta{
-  display:none;font-size:10px;font-weight:600;color:var(--c-mut);border:1px solid var(--c-line);
-  border-radius:6px;padding:1px 6px;margin-inline-start:auto;line-height:1.3;
-}
-body.wide aside .c-beta{display:inline-block}
-aside button[data-p=mind],aside button[data-p=lab],aside button[data-p=ws],
-aside button[data-p=up],aside button[data-p=con],aside button[data-p=skill],
-aside button[data-p=flow],aside button[data-p=tools],aside button[data-p=qb]{display:none!important}
-aside button[data-p=feed],aside button[data-p=proj],aside button[data-p=lib],aside button[data-p=plug]{display:flex!important}
 
-/* سجل المحادثات في الشريط الجانبي (Chats and tasks) */
-.c-recents{display:none;flex:1;min-height:0;overflow-y:auto;margin-top:14px;padding-top:10px;border-top:1px solid transparent;scrollbar-width:thin}
+/* إزالة Search و Projects وجميع التبويبات القديمة نهائياً */
+aside button[data-p=feed],aside button[data-p=proj],aside button[data-p=mind],
+aside button[data-p=lab],aside button[data-p=ws],aside button[data-p=up],
+aside button[data-p=con],aside button[data-p=skill],aside button[data-p=flow],
+aside button[data-p=tools],aside button[data-p=qb]{display:none!important}
+aside button[data-p=lib],aside button[data-p=plug]{display:flex!important}
+
+/* سجل الجلسات لكل مستخدم (Chats and tasks) */
+.c-recents{display:none;flex:1;min-height:0;overflow-y:auto;margin-top:14px;padding-top:10px;border-top:1px solid var(--c-line);scrollbar-width:thin}
 body.wide .c-recents{display:flex;flex-direction:column}
-.c-rec-hd{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 6px;font-size:12px;font-weight:600;color:var(--c-mut)}
-.c-rec-hd button{height:24px!important;min-width:24px!important;width:24px!important;padding:0!important;border-radius:6px!important}
-.c-rec-list{display:flex;flex-direction:column;gap:1px}
+.c-rec-hd{display:flex;align-items:center;justify-content:space-between;padding:2px 8px 6px;font-size:11.5px;font-weight:600;color:var(--c-mut);letter-spacing:.02em}
+.c-rec-list{display:flex;flex-direction:column;gap:2px}
+.c-rec-row{display:flex;align-items:center;gap:2px;border-radius:8px;padding-inline-end:2px}
+.c-rec-row:hover,.c-rec-row.on{background:var(--c-hover)}
 .c-rec-item{
-  display:flex!important;align-items:center!important;justify-content:flex-start!important;
-  height:32px!important;padding:0 10px!important;border-radius:8px!important;font-size:13px!important;
-  color:var(--c-mut)!important;font-weight:400!important;text-align:start;overflow:hidden;
+  flex:1;min-width:0;display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  height:32px!important;padding:0 8px!important;border-radius:8px!important;font-size:13px!important;
+  color:var(--c-mut)!important;font-weight:400!important;text-align:start;overflow:hidden;background:transparent!important;
 }
-.c-rec-item:hover{background:var(--c-hover)!important;color:var(--c-ink)!important}
+.c-rec-row:hover .c-rec-item,.c-rec-row.on .c-rec-item{color:var(--c-ink)!important;font-weight:500!important}
 .c-rec-item .c-rec-t{display:inline!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.c-rec-del{
+  width:24px!important;min-width:24px!important;height:24px!important;padding:0!important;border-radius:6px!important;
+  opacity:0;color:var(--c-mut)!important;background:transparent!important;display:grid!important;place-items:center!important;
+}
+.c-rec-row:hover .c-rec-del{opacity:.8}
+.c-rec-del:hover{opacity:1!important;color:var(--no)!important;background:var(--c-soft)!important}
 .c-rec-empty{font-size:12px;color:var(--c-mut);padding:6px 10px;opacity:.75}
 
 /* زر الملف الشخصي */
@@ -76,10 +82,8 @@ aside .me{margin-top:auto;height:44px;padding:0 6px;border-radius:10px}
 aside .me:hover{background:var(--c-hover)}
 aside .me .pav{width:28px;height:28px;min-width:28px;max-width:28px;font-size:12px;background:#1f6f54;color:#fff}
 aside .me span{font-size:13px;font-weight:500}
-body.wide aside .me .c-plan{display:inline;font-size:11.5px;color:var(--c-mut);font-weight:400}
-aside .me .c-plan{display:none}
 
-/* الهيدر العلوي: نظيف جداً بدون ازدحام */
+/* الهيدر العلوي */
 main>header{
   height:48px;padding:0 16px;border-bottom:0;background:transparent;position:relative;z-index:4;
 }
@@ -89,31 +93,28 @@ body.c-subpane #title{opacity:1;pointer-events:auto;color:var(--c-ink)}
   display:inline-flex;align-items:center;gap:6px;background:var(--c-soft);border:1px solid var(--c-line);
   border-radius:999px;padding:4px 12px;font-size:12px;color:var(--c-mut);position:absolute;left:50%;transform:translateX(-50%);
 }
-.c-plan-pill a,.c-plan-pill button{
+.c-plan-pill button{
   border:0;background:transparent;padding:0;color:var(--c-blue);font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;
 }
 body.c-subpane .c-plan-pill{display:none}
 header .group{border-color:var(--c-line);background:var(--c-card)}
 
-/* ===== شاشة المحادثة الرئيسية (#p-tools) بأسلوب الصورة 1 ===== */
+/* ===== شاشة المحادثة الرئيسية (#p-tools) ===== */
 #p-tools.on{display:block;overflow:hidden;background:var(--c-bg)}
 #p-tools .tl{
   display:block!important;grid-template-columns:none!important;grid-template-areas:none!important;
   height:100%;max-width:none;padding:0;margin:0;position:relative;
 }
-#p-tools .rz,#p-tools .tabs{display:none!important}
-/* إخفاء اللوحتين الجانبيتين افتراضياً لجعل الشاشة نظيفة مثل الصورة 1 */
-#p-tools .pn-src,#p-tools .pn-std{
+#p-tools .rz,#p-tools .tabs,#p-tools .pn-std{display:none!important}
+#p-tools .pn-src{
   position:fixed!important;top:48px;bottom:0;width:300px;max-width:88vw;z-index:30;
   background:var(--c-side)!important;border:0!important;box-shadow:var(--c-shadow)!important;
   transition:transform .25s var(--ease),opacity .2s;display:flex!important;opacity:0;pointer-events:none;
+  inset-inline-start:254px;transform:translateX(-16px);
 }
-#p-tools .pn-src{inset-inline-start:248px;transform:translateX(-16px)}
-#p-tools .pn-std{inset-inline-end:0;transform:translateX(16px)}
 [dir=rtl] #p-tools .pn-src{transform:translateX(16px)}
-[dir=rtl] #p-tools .pn-std{transform:translateX(-16px)}
 body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
-#p-tools.show-src .pn-src,#p-tools.show-std .pn-std{opacity:1;pointer-events:auto;transform:none}
+#p-tools.show-src .pn-src{opacity:1;pointer-events:auto;transform:none}
 
 #p-tools .pn-out{
   position:relative!important;height:100%!important;width:100%!important;background:var(--c-bg)!important;
@@ -127,64 +128,47 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 #p-tools .pn-out>.pn-h #clr{background:var(--c-card);border:1px solid var(--c-line);width:32px;height:32px;min-width:32px;border-radius:8px}
 #p-tools .pn-out>.pn-h #outS{height:30px;border-radius:999px;background:var(--c-soft)}
 
-/* حالة البداية (Empty Chat): توسيط التحية ومربع المحادثة */
+/* حالة البداية (Empty Chat) */
 #p-tools .tl.empty .pn-out{
   justify-content:center;align-items:center;padding:0 20px 10vh;
 }
 #p-tools .tl.empty .tbody{
-  flex:0 0 auto;width:100%;max-width:700px;padding:0 0 22px;overflow:visible;
+  flex:0 0 auto;width:100%;max-width:720px;padding:0 0 22px;overflow:visible;
 }
 #p-tools .tl.empty .hero{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   max-width:none;padding:0;margin:0;text-align:center;
 }
-#p-tools .tl.empty .hero .lg{
-  display:none!important;
-}
+#p-tools .tl.empty .hero .lg,#p-tools .tl.empty .hero h1:not(.c-greet),#p-tools .tl.empty .hero p,#p-tools .tl.empty .starts{display:none!important}
 #p-tools .c-greet{
   display:flex;align-items:center;justify-content:center;gap:12px;margin:0;
   font-family:Georgia,'IBM Plex Sans Arabic',serif;font-size:clamp(28px,4vw,40px);font-weight:400;
   letter-spacing:-.5px;color:var(--c-ink);line-height:1.25;
 }
 #p-tools .c-greet svg{width:34px;height:34px;color:var(--c-accent);flex:none}
-#p-tools .tl.empty .hero h1,#p-tools .tl.empty .hero p,#p-tools .tl.empty .starts{display:none!important}
 #p-tools .tl.empty .tl-dock{
-  flex:0 0 auto;width:100%;max-width:680px;padding:0;background:transparent;
+  flex:0 0 auto;width:100%;max-width:700px;padding:0;background:transparent;
 }
 
 /* مربع المحادثة (Composer) */
 #p-tools .comp{
-  max-width:700px;width:100%;margin:0 auto;background:var(--c-card);
+  max-width:720px;width:100%;margin:0 auto;background:var(--c-card);
   border:1px solid var(--c-line);border-radius:20px;padding:12px 14px 10px;
-  box-shadow:0 4px 20px -10px rgba(0,0,0,.09);transition:border-color .2s,box-shadow .2s;position:relative;
+  box-shadow:0 4px 22px -10px rgba(0,0,0,.09);transition:border-color .2s,box-shadow .2s;position:relative;
 }
 #p-tools .comp:focus-within{
-  border-color:color-mix(in srgb,var(--c-ink) 28%,var(--c-line));
-  box-shadow:0 10px 30px -12px rgba(0,0,0,.14);
+  border-color:color-mix(in srgb,var(--c-ink) 26%,var(--c-line));
+  box-shadow:0 12px 32px -14px rgba(0,0,0,.14);
 }
 #p-tools #say{
-  font-size:15px;min-height:40px;max-height:200px;padding:4px 4px 8px;line-height:1.55;background:transparent;color:var(--c-ink);
+  font-size:15px;min-height:42px;max-height:200px;padding:4px 4px 8px;line-height:1.55;background:transparent;color:var(--c-ink);
 }
 #p-tools .crow{gap:6px;margin-top:4px;align-items:center}
 #p-tools .crow #plus{
   width:32px;height:32px;min-width:32px;border-radius:9px;border:0;background:transparent;color:var(--c-mut);
 }
 #p-tools .crow #plus:hover,#p-tools .crow #plus.open{background:var(--c-soft);color:var(--c-ink)}
-.c-mode-seg{
-  display:inline-flex;align-items:center;background:var(--c-soft);border-radius:10px;padding:2px;gap:2px;margin-inline-start:2px;
-}
-.c-mode-seg button{
-  height:28px!important;min-width:0!important;width:auto!important;padding:0 11px!important;
-  border:0!important;border-radius:8px!important;background:transparent!important;
-  font-size:12.5px!important;font-weight:500!important;color:var(--c-mut)!important;
-}
-.c-mode-seg button.on{
-  background:var(--c-card)!important;color:var(--c-ink)!important;font-weight:600!important;
-  box-shadow:0 1px 3px rgba(0,0,0,.08);
-}
-.c-model-lbl{
-  font-size:12.5px;color:var(--c-mut);font-weight:500;padding:0 6px;white-space:nowrap;
-}
+.c-model-lbl{font-size:12.5px;color:var(--c-mut);font-weight:500;padding:0 6px;white-space:nowrap}
 .c-model-lbl b{color:var(--c-ink);font-weight:600}
 #p-tools #mic{width:32px;height:32px;min-width:32px;border-radius:9px;color:var(--c-mut)}
 #p-tools #mic:hover{background:var(--c-soft);color:var(--c-ink)}
@@ -193,11 +177,45 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 }
 #p-tools #send:hover{filter:brightness(1.06)}
 
-/* ===== قائمة (+) المنبثقة + قائمة Plugins الفرعية (مطابقة للصورة 2) ===== */
+/* ===== بطاقة Artifact التفاعلية داخل المحادثة (ECG / Drugs / ICU / Mindmap / QB) ===== */
+.c-inline-art{
+  width:100%;background:var(--c-card);border:1px solid var(--c-line);border-radius:18px;
+  overflow:hidden;box-shadow:0 10px 30px -20px rgba(0,0,0,.22);margin:4px 0;
+}
+.c-inline-art.full{
+  position:fixed;inset:12px;z-index:65;margin:0;border-radius:18px;display:flex;flex-direction:column;
+  box-shadow:0 28px 80px -20px rgba(0,0,0,.45);
+}
+.c-ia-h{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--c-line);
+  background:var(--c-side);flex:none;
+}
+.c-ia-ico{
+  width:30px;height:30px;border-radius:8px;background:var(--c-soft);border:1px solid var(--c-line);
+  display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--c-ink);flex:none;
+}
+.c-ia-t{flex:1;min-width:0}
+.c-ia-t b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-ia-t small{display:block;font-size:11.5px;color:var(--c-mut)}
+.c-ia-a{display:flex;gap:4px;flex:none}
+.c-ia-a button{
+  height:28px;min-width:28px;padding:0 9px;border-radius:8px;border:1px solid var(--c-line);
+  background:var(--c-card);font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:4px;
+}
+.c-ia-b{
+  position:relative;overflow:auto;min-height:460px;max-height:72vh;background:var(--c-bg);padding:0;
+}
+.c-inline-art.full .c-ia-b{flex:1;max-height:none}
+.c-ia-b iframe{width:100%;height:560px;border:0;display:block}
+.c-inline-art.full .c-ia-b iframe{height:100%}
+.c-ia-b>#p-ecg,.c-ia-b>#p-drugs,.c-ia-b>#p-etio{display:block!important;height:auto!important;min-height:460px}
+.c-ia-b .wrap{max-width:none;padding:16px}
+
+/* ===== قائمة (+) المنبثقة + قائمة Skills الفرعية ===== */
 .c-pop{
-  position:fixed;z-index:55;min-width:236px;background:var(--c-card);border:1px solid var(--c-line);
+  position:fixed;z-index:55;min-width:242px;background:var(--c-card);border:1px solid var(--c-line);
   border-radius:14px;padding:6px;box-shadow:var(--c-shadow);display:flex;flex-direction:column;gap:1px;
-  animation:fade .16s ease-out backwards;
+  animation:fade .15s ease-out backwards;
 }
 .c-pop hr{border:0;border-top:1px solid var(--c-line);margin:5px 4px}
 .c-pop-it{
@@ -205,29 +223,24 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   border-radius:9px;padding:8px 10px;font-size:13.5px;font-weight:500;color:var(--c-ink);
   text-align:start;justify-content:flex-start;
 }
-.c-pop-it:hover,.c-pop-it.active{background:var(--c-soft)}
+.c-pop-it:hover{background:var(--c-soft)}
 .c-pop-it svg{width:16px;height:16px;color:var(--c-mut);flex:none}
 .c-pop-it .c-meta{margin-inline-start:auto;font-size:11.5px;color:var(--c-mut);display:inline-flex;align-items:center;gap:4px}
-.c-pop-it .c-warn{color:#b45309;font-size:11.5px;background:#fef3c7;border-radius:999px;padding:1px 6px;font-weight:600}
 .c-pop-it .c-kbd{font-size:10px;border:1px solid var(--c-line);border-radius:4px;padding:0 4px;color:var(--c-mut);font-family:ui-monospace,Consolas,monospace}
-.c-pop-search{
-  padding:4px 6px 6px;border-bottom:1px solid var(--c-line);margin-bottom:4px;
-}
-.c-pop-search input{
-  margin:0;height:30px;max-width:none;border:0;background:transparent;padding:0 6px;font-size:13px;box-shadow:none!important;
-}
+.c-pop-search{padding:4px 6px 6px;border-bottom:1px solid var(--c-line);margin-bottom:4px}
+.c-pop-search input{margin:0;height:30px;max-width:none;border:0;background:transparent;padding:0 6px;font-size:13px;box-shadow:none!important}
 .c-pop-scroll{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}
-.c-pop-sub{z-index:56;min-width:250px}
+.c-pop-sub{z-index:56;min-width:256px}
 .c-tip{
-  position:fixed;z-index:58;width:240px;background:#141413;color:#f5f4f0;border-radius:10px;
+  position:fixed;z-index:58;width:244px;background:#141413;color:#f5f4f0;border-radius:10px;
   padding:10px 12px;font-size:12px;line-height:1.5;box-shadow:0 12px 30px rgba(0,0,0,.35);pointer-events:none;
 }
 .c-tip b{display:block;font-size:12.5px;margin-bottom:3px;color:#fff}
 
-/* ===== الإكمال التلقائي للأوامر / (مطابق للصورة 3) ===== */
+/* ===== الإكمال التلقائي للأوامر / ===== */
 .c-slash{
-  position:absolute;bottom:calc(100% + 8px);inset-inline-start:0;width:min(380px,100%);
-  max-height:260px;overflow-y:auto;background:var(--c-card);border:1px solid var(--c-line);
+  position:absolute;bottom:calc(100% + 8px);inset-inline-start:0;width:min(410px,100%);
+  max-height:280px;overflow-y:auto;background:var(--c-card);border:1px solid var(--c-line);
   border-radius:14px;padding:6px;box-shadow:var(--c-shadow);z-index:50;display:flex;flex-direction:column;gap:2px;
 }
 .c-slash-it{
@@ -240,29 +253,23 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 }
 .c-slash-desc{font-size:12px;color:var(--c-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .c-slash-tag{font-size:10px;border:1px solid var(--c-line);border-radius:5px;padding:1px 5px;color:var(--c-mut);flex:none}
-.c-active-skill{
-  display:inline-flex;align-items:center;gap:5px;color:var(--c-blue);background:color-mix(in srgb,var(--c-blue) 10%,transparent);
-  border-radius:7px;padding:2px 8px;font-size:12.5px;font-weight:600;margin-inline-end:6px;font-family:ui-monospace,Consolas,monospace;
-}
 
-/* ===== صفحة Your library & Plugins / Skills / Connectors / MCP (مطابقة للصورة 4) ===== */
-.c-hub{max-width:1040px;margin:0 auto;padding:26px 28px 60px}
-.c-hub-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+/* ===== صفحة Artifacts & Skills & Connectors (Your library + Explore artifacts) ===== */
+.c-hub{max-width:1060px;margin:0 auto;padding:28px 28px 64px;min-height:100%}
+.c-hub-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .c-hub-top h1{
   font-family:Georgia,'IBM Plex Sans Arabic',serif;font-size:30px;font-weight:500;letter-spacing:-.4px;margin:0;color:var(--c-ink);
 }
-.c-hub-search{
-  position:relative;width:240px;max-width:100%;
-}
+.c-hub-search{position:relative;width:250px;max-width:100%}
 .c-hub-search svg{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--c-mut);pointer-events:none}
 .c-hub-search input{
-  margin:0;height:34px;border-radius:9px;padding:0 12px;padding-inline-start:34px;font-size:13px;
+  margin:0;height:36px;border-radius:10px;padding:0 12px;padding-inline-start:34px;font-size:13px;
   background:var(--c-soft);border:1px solid transparent;
 }
 .c-hub-search input:focus{background:var(--c-card);border-color:var(--c-line);box-shadow:none}
 .c-hub-bar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  border-bottom:1px solid var(--c-line);margin-bottom:20px;
+  border-bottom:1px solid var(--c-line);margin-bottom:22px;
 }
 .c-hub-tabs{display:flex;gap:18px;align-items:center}
 .c-hub-tabs button{
@@ -275,29 +282,29 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 .c-hub-cnt{font-size:11px;background:var(--c-soft);border-radius:6px;padding:0 6px;color:var(--c-mut)}
 .c-hub-ctrls{display:flex;align-items:center;gap:8px;padding-bottom:8px}
 .c-hub-ctrls select,.c-new-btn{
-  height:32px;border:1px solid var(--c-line);border-radius:8px;background:var(--c-card);color:var(--c-ink);
-  font-size:12.5px;font-weight:500;padding:0 11px;cursor:pointer;
+  height:33px;border:1px solid var(--c-line);border-radius:9px;background:var(--c-card);color:var(--c-ink);
+  font-size:12.5px;font-weight:500;padding:0 12px;cursor:pointer;
 }
 .c-new-btn{
   background:var(--c-ink);color:var(--c-bg);border-color:var(--c-ink);font-weight:600;
   display:inline-flex;align-items:center;gap:6px;
 }
-.c-hub-sec{margin-bottom:26px}
-.c-hub-sec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.c-hub-sec{margin-bottom:28px}
+.c-hub-sec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .c-hub-sec-h b{font-size:13px;font-weight:600;color:var(--c-ink)}
 .c-hub-sec-h span{font-size:12px;color:var(--c-mut)}
-.c-hub-sec-h button{border:0;background:transparent;padding:2px 6px;font-size:12px;color:var(--c-mut);font-weight:500}
+.c-hub-sec-h button{border:0;background:transparent;padding:2px 8px;font-size:12px;color:var(--c-mut);font-weight:500}
 .c-hub-sec-h button:hover{color:var(--c-ink)}
 .c-pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .c-pcard{
   display:flex;align-items:flex-start;gap:12px;width:100%;text-align:start;justify-content:flex-start;
-  padding:13px 14px;border-radius:12px;border:1px solid transparent;background:transparent;
-  transition:background-color .15s,border-color .15s;min-height:66px;
+  padding:14px;border-radius:14px;border:1px solid var(--c-line);background:var(--c-card);
+  transition:background-color .15s,border-color .15s,transform .15s,box-shadow .15s;min-height:74px;
 }
-.c-pcard:hover{background:var(--c-soft);border-color:var(--c-line)}
+.c-pcard:hover{background:var(--c-soft);border-color:color-mix(in srgb,var(--c-ink) 22%,var(--c-line));transform:translateY(-1px);box-shadow:0 8px 20px -14px rgba(0,0,0,.22)}
 .c-pico{
-  width:38px;height:38px;min-width:38px;border-radius:10px;border:1px solid var(--c-line);
-  background:var(--c-card);display:grid;place-items:center;font-size:15px;font-weight:700;color:var(--c-ink);
+  width:40px;height:40px;min-width:40px;border-radius:10px;border:1px solid var(--c-line);
+  background:var(--c-soft);display:grid;place-items:center;font-size:15px;font-weight:700;color:var(--c-ink);
 }
 .c-pico.conn{background:#eef4ff;border-color:#d8e6ff;color:#1d4ed8}
 .c-pico.mcp{background:#ecfdf5;border-color:#d1fae5;color:#047857}
@@ -309,18 +316,8 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 .c-pname{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--c-ink);line-height:1.3}
 .c-pname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .c-pver{width:13px;height:13px;color:var(--c-mut);flex:none}
-.c-pdesc{font-size:12.5px;color:var(--c-mut);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-pdesc{font-size:12.5px;color:var(--c-mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .c-pbadge{font-size:10px;border:1px solid var(--c-line);border-radius:5px;padding:0 5px;color:var(--c-mut);font-weight:500;flex:none}
-.c-pbanner{
-  display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;
-  background:var(--c-soft);border:1px solid var(--c-line);font-size:13px;color:var(--c-ink);margin-bottom:20px;
-}
-.c-pbanner button{margin-inline-start:auto;height:28px;border-radius:8px;font-size:12px;padding:0 10px}
-.c-browse-link{
-  display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:6px 0;
-  font-size:13.5px;color:var(--c-mut);font-weight:500;margin-top:8px;
-}
-.c-browse-link:hover{color:var(--c-ink)}
 
 /* مودال إنشاء Skill / Connector / MCP */
 .c-modal-ov{
@@ -342,12 +339,9 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 }
 .c-modal-f{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--c-line);background:var(--c-side)}
 
-/* شريط عودة خفيف عند فتح موصل أو مهارة تفاعلية (Question Bank / ECG / Drugs / ICU / Mindmap) */
-.c-backbar{
-  display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--c-line);
-  background:var(--c-side);font-size:13px;font-weight:600;
-}
-.c-backbar button{height:28px;padding:0 10px;border-radius:8px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px}
+/* شريط عودة للـ Artifacts في #p-plug */
+#p-lib,#p-plug{overflow:auto!important;background:var(--c-bg)}
+#p-plug .c-hub-wrap{min-height:100%}
 
 /* استجابة الهاتف */
 @media(max-width:960px){.c-pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -358,18 +352,18 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   .c-plan-pill,.c-model-lbl{display:none}
   aside .c-brand-row,aside .c-recents{display:none!important}
   aside{flex-direction:row!important;padding:5px 8px calc(5px + env(safe-area-inset-bottom))!important}
-  #p-tools .pn-src,#p-tools .pn-std{top:0;inset-inline-start:0!important;inset-inline-end:0!important;width:100%!important;max-width:100%!important}
+  #p-tools .pn-src{top:0;inset-inline-start:0!important;width:100%!important;max-width:100%!important}
+  .c-ia-b{min-height:380px}
 }
 `;
 
 export const CLAUDE_JS = String.raw`
-/* ========== طبقة الواجهة المنظمة (Skills + Connectors + MCP + Chat Home) ========== */
+/* ========== طبقة الواجهة الموحدة: كل شيء داخل الدردشة + Artifacts + جلسات محفوظة لكل مستخدم ========== */
 (function(){
   var C_SVG={
     star:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2.2l1.45 6.4 5.7-3.25-3.25 5.7 6.4 1.45-6.4 1.45 3.25 5.7-5.7-3.25L12 22.8l-1.45-6.4-5.7 3.25 3.25-5.7L1.7 12.5l6.4-1.45-3.25-5.7 5.7 3.25z"/></svg>',
     plug:'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
     grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
-    folder:'M3 6h6l2 3h10v11H3z',
     lib:'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4 1-3 14-4-1',
     compass:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M16.2 7.8l-2.1 6.3-6.3 2.1 2.1-6.3z',
     search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4',
@@ -380,127 +374,267 @@ export const CLAUDE_JS = String.raw`
     check:'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',
     conn:'M8 12h8M12 8v8M5 12a7 7 0 1 0 14 0a7 7 0 0 0-14 0',
     mcp:'M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4',
-    back:'M15 18l-6-6 6-6'
+    trash:'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14',
+    full:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'
   };
-  var C_CHATS_KEY='c_recent_chats_v1';
   var C_CUSTOM_CONN_KEY='c_custom_connectors_v1';
-  var C_USER_SKILLS=[];
   var C_DB_SKILLS=[];
+  var C_USER_SKILLS=[];
   var C_HUB_TAB='artifacts';
   var C_HUB_Q='';
   var C_HUB_TYPE='all';
-  var C_SHOW_ALL_BUILTIN=false;
+  var C_SHOW_ALL_BUILTIN=true;
+  var C_CUR_SESSION=null;
+  var C_MOUNTED={};
   var C_PLUS_EL=null,C_SUB_EL=null,C_TIP_EL=null,C_SLASH_EL=null,C_SLASH_IDX=0,C_SLASH_LIST=[];
 
   function cTr(ar,fr,en){return tr({ar:ar,fr:fr,en:en});}
   function cGetJSON(k,def){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v!=null?v:def;}catch(e){return def;}}
   function cSetJSON(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 
-  /* ===== قائمة المهارات المدمجة (كل أدوات الموقع تتحول إلى Skills) ===== */
+  /* ===== معرّف المستخدم الحالي لعزل الجلسات ===== */
+  function cUid(){
+    try{
+      if(TOK&&TOK.indexOf('.')>0){
+        var p=TOK.split('.')[0];
+        if(p)return p;
+      }
+      var tu=tgUser&&tgUser();
+      if(tu&&tu.id)return 'tg_'+tu.id;
+    }catch(e){}
+    return 'guest';
+  }
+  function cSessKey(){return 'c_sessions_u_'+cUid();}
+  function cLoadSessions(){return cGetJSON(cSessKey(),[]);}
+  function cSaveSessions(list){cSetJSON(cSessKey(),(list||[]).slice(0,30));}
+
+  function cEnsureSession(firstText){
+    if(C_CUR_SESSION)return C_CUR_SESSION;
+    var title=String(firstText||cTr('محادثة جديدة','Nouvelle discussion','New chat')).trim().replace(/\s+/g,' ').slice(0,60);
+    C_CUR_SESSION='s_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);
+    var list=cLoadSessions();
+    list.unshift({id:C_CUR_SESSION,title:title,ts:Date.now(),msgs:[]});
+    cSaveSessions(list);
+    cRenderRecents();
+    return C_CUR_SESSION;
+  }
+  function cPushMsg(role,text){
+    var sid=cEnsureSession(role==='user'?text:'');
+    var list=cLoadSessions();
+    var s=list.filter(function(x){return x.id===sid;})[0];
+    if(!s){s={id:sid,title:String(text||'').slice(0,60),ts:Date.now(),msgs:[]};list.unshift(s);}
+    s.msgs=s.msgs||[];
+    s.msgs.push({role:role,text:String(text||'').slice(0,12000),ts:Date.now()});
+    s.ts=Date.now();
+    cSaveSessions(list);
+    cRenderRecents();
+  }
+  function cRestoreSession(sid){
+    var list=cLoadSessions();
+    var s=list.filter(function(x){return x.id===sid;})[0];
+    if(!s)return;
+    cStashInteractive();
+    C_CUR_SESSION=s.id;
+    pane('tools');
+    var feed=$('feed');
+    if(feed)feed.innerHTML='';
+    ITEMS={};PEND=null;SIM=false;
+    (s.msgs||[]).forEach(function(m){
+      if(m.role==='user'){
+        el(feed,'div','msg me').textContent=m.text;
+      }else{
+        var d=el(feed,'div','msg bot plain');
+        var md=el(d,'div','md');md.setAttribute('dir','auto');
+        md.innerHTML=(typeof tmd==='function')?tmd(m.text):esc(m.text);
+      }
+    });
+    tl().classList.toggle('empty',!(s.msgs&&s.msgs.length));
+    tstate();cRenderRecents();
+  }
+  function cDeleteSession(sid){
+    var list=cLoadSessions().filter(function(x){return x.id!==sid;});
+    cSaveSessions(list);
+    if(C_CUR_SESSION===sid){cNewChat();}
+    else cRenderRecents();
+  }
+  function cNewChat(){
+    cStashInteractive();
+    C_CUR_SESSION=null;
+    var feed=$('feed');if(feed)feed.innerHTML='';
+    ITEMS={};PEND=null;SIM=false;
+    tl().classList.add('empty');
+    drawAtts();tstate();
+    pane('tools');cRenderRecents();
+    var say=$('say');if(say){say.value='';grow();setTimeout(function(){say.focus();},50);}
+  }
+
+  /* ===== إرجاع العناصر التفاعلية (ECG / Drugs / ICU / QB) لمكانها الآمن قبل مسح المحادثة ===== */
+  function cStashInteractive(){
+    var pv=$('plgView');
+    ['p-ecg','p-drugs','p-etio'].forEach(function(id){
+      var node=$(id);
+      if(node&&pv&&node.parentNode!==pv){
+        node.hidden=true;
+        pv.appendChild(node);
+      }
+    });
+    C_MOUNTED={};
+  }
+
+  /* ===== تشغيل أي مهارة تفاعلية كبطاقة Artifact داخل صفحة الدردشة نفسها ===== */
+  function cMountInlineArtifact(opts){
+    pane('tools');
+    tl().classList.remove('empty');
+    var feed=$('feed');
+    cEnsureSession(opts.title);
+
+    var oldCard=document.querySelector('[data-ia-key="'+opts.key+'"]');
+    if(oldCard){tscroll(oldCard,'start');return;}
+
+    var userMsg=el(feed,'div','msg me');
+    userMsg.textContent=opts.cmd||('/'+opts.key);
+
+    var card=el(feed,'div','msg c-inline-art');
+    card.setAttribute('data-ia-key',opts.key);
+    card.innerHTML=
+      '<div class="c-ia-h">'+
+        '<span class="c-ia-ico">'+esc(opts.letter||'A')+'</span>'+
+        '<div class="c-ia-t"><b dir="auto">'+esc(opts.title)+'</b><small dir="auto">'+esc(opts.sub||'Artifact')+'</small></div>'+
+        '<div class="c-ia-a">'+
+          '<button type="button" class="c-ia-full" title="Fullscreen">'+ic(C_SVG.full)+'</button>'+
+          '<button type="button" class="c-ia-close" title="Close">✕</button>'+
+        '</div>'+
+      '</div>'+
+      '<div class="c-ia-b"></div>';
+    var body=card.querySelector('.c-ia-b');
+
+    if(opts.domId){
+      var node=$(opts.domId);
+      if(node){
+        node.hidden=false;
+        body.appendChild(node);
+        C_MOUNTED[opts.key]=node;
+        if(typeof opts.onMount==='function'){try{opts.onMount();}catch(e){}}
+      }
+    }else if(opts.iframe){
+      body.innerHTML='<iframe src="'+esc(opts.iframe)+'" loading="lazy"></iframe>';
+    }
+
+    card.querySelector('.c-ia-full').onclick=function(){card.classList.toggle('full');};
+    card.querySelector('.c-ia-close').onclick=function(){
+      if(opts.domId){
+        var node=$(opts.domId),pv=$('plgView');
+        if(node&&pv){node.hidden=true;pv.appendChild(node);}
+      }
+      card.remove();tstate();
+    };
+    tstate();
+    tscroll(card,'start');
+  }
+
+  /* ===== قائمة المهارات المدمجة (تعمل مباشرة داخل الدردشة كـ Artifacts / Skills) ===== */
   function cBuiltinSkills(){
     return [
       {id:'ecg-generator',kind:'skill',icon:'ecg',letter:'E',cmd:'/ecg',title:'ecg-generator',
         label:cTr('مولّد ECG','Générateur ECG','ECG generator'),
         desc:cTr('ورقة تخطيط قلب 12 اشتقاقاً مع أكثر من 50 حالة تفاعلية','ECG 12 dérivations interactif (+50 cas)','Interactive 12-lead ECG generator with 50+ cases'),
-        run:function(){cOpenInteractivePlugin(0);}},
+        run:function(){
+          cMountInlineArtifact({key:'ecg',cmd:'/ecg-generator',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),sub:cTr('مهارة تفاعلية — 12 اشتقاقاً','Interactive skill','Interactive 12-lead ECG'),domId:'p-ecg',onMount:function(){if(typeof ecgInit==='function')ecgInit();}});
+        }},
       {id:'drugs-guide',kind:'skill',icon:'drug',letter:'D',cmd:'/drugs',title:'drugs-guide',
         label:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),
         desc:cTr('بحث في الأدوية والبدائل والتداخلات الدوائية','Médicaments, génériques et interactions','Search medicines, generics & interactions'),
-        run:function(){cOpenInteractivePlugin(1);}},
+        run:function(){
+          cMountInlineArtifact({key:'drugs',cmd:'/drugs-guide',letter:'D',title:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),sub:cTr('مهارة تفاعلية','Interactive skill','Interactive pharmacy guide'),domId:'p-drugs',onMount:function(){if(typeof drgInit==='function')drgInit();}});
+        }},
       {id:'icu-room',kind:'skill',icon:'icu',letter:'I',cmd:'/icu',title:'icu-room',
         label:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),
         desc:cTr('مونيتور حي و56 حالة إنعاش مع الأسباب والتكفل','Moniteur live, 56 situations de réanimation','Live monitor with 56 ICU scenarios & quizzes'),
-        run:function(){cOpenInteractivePlugin(2);}},
+        run:function(){
+          cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:cTr('مونيتور حي','Live monitor','Live ICU monitor'),domId:'p-etio',onMount:function(){if(typeof etioInit==='function')etioInit();}});
+        }},
       {id:'ecos-sim',kind:'skill',icon:'skill',letter:'O',cmd:'/ecos',title:'ecos-sim',
         label:cTr('محاكاة ECOS','Simulation ECOS','OSCE simulator'),
         desc:cTr('محاكاة امتحان تطبيقي مع تقييم فوري','Simulation d’examen pratique ECOS','Interactive practical exam simulation'),
-        run:function(){cInsertOrRun('/ecos');}},
-      {id:'mind-map',kind:'skill',icon:'skill',letter:'M',cmd:'/schema',title:'mind-map',
+        run:function(){cInsertOrRun('/ecos-sim ');}},
+      {id:'mind-map',kind:'skill',icon:'skill',letter:'M',cmd:'/mind-map',title:'mind-map',
         label:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),
         desc:cTr('محرر خرائط ذهنية وتوليد بالذكاء الاصطناعي','Éditeur visuel de cartes mentales','Visual mind-map editor with AI branching'),
-        run:function(){pane('mind');}},
-      {id:'summary-pdf',kind:'skill',icon:'skill',letter:'S',cmd:'/explain short',title:'summary-pdf',
+        run:function(){
+          cMountInlineArtifact({key:'mind',cmd:'/mind-map',letter:'M',title:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),sub:'Interactive Artifact',iframe:'/mind?lang='+lang});
+        }},
+      {id:'summary-pdf',kind:'skill',icon:'skill',letter:'S',cmd:'/summary-pdf',title:'summary-pdf',
         label:cTr('ملخص PDF','Résumé PDF','Summary PDF'),
-        desc:cTr('تلخيص الدروس والملفات بصيغة مركّزة ومنظمة','Résumer un cours ou PDF de façon structurée','Create concise structured summaries from files'),
-        run:function(){cInsertOrRun('/explain short');}},
-      {id:'detailed-explain',kind:'skill',icon:'skill',letter:'X',cmd:'/explain long',title:'detailed-explain',
+        desc:cTr('تلخيص الدروس والملفات بصيغة مركّزة ومنظمة','Résumer un cours ou PDF','Create concise structured summaries'),
+        run:function(){cInsertOrRun('/summary-pdf ');}},
+      {id:'detailed-explain',kind:'skill',icon:'skill',letter:'X',cmd:'/detailed-explain',title:'detailed-explain',
         label:cTr('شرح مفصل','Explication détaillée','Detailed explanation'),
-        desc:cTr('شرح معمّق خطوة بخطوة للمصدر المرفق','Explication approfondie du document','Step-by-step deep explanation of any document'),
-        run:function(){cInsertOrRun('/explain long');}},
-      {id:'mcq-quiz',kind:'skill',icon:'skill',letter:'Q',cmd:'/quiz',title:'mcq-quiz',
+        desc:cTr('شرح معمّق خطوة بخطوة لأي موضوع','Explication approfondie','Step-by-step deep explanation'),
+        run:function(){cInsertOrRun('/detailed-explain ');}},
+      {id:'mcq-quiz',kind:'skill',icon:'skill',letter:'Q',cmd:'/mcq-quiz',title:'mcq-quiz',
         label:cTr('توليد أسئلة QCM','Générer QCM','MCQ generator'),
-        desc:cTr('تحويل أي ملف أو نص إلى اختبار تفاعلي مع تصحيح','Convertir un cours en QCM interactifs','Turn any text or file into interactive MCQs'),
-        run:function(){cInsertOrRun('/quiz');}},
-      {id:'notes-maker',kind:'skill',icon:'skill',letter:'N',cmd:'/notes',title:'notes-maker',
+        desc:cTr('توليد أسئلة اختيار من متعدد مع تصحيح وشرح','Générer des QCM interactifs','Generate MCQs with explanations'),
+        run:function(){cInsertOrRun('/mcq-quiz ');}},
+      {id:'notes-maker',kind:'skill',icon:'skill',letter:'N',cmd:'/notes-maker',title:'notes-maker',
         label:cTr('نقاط الدرس','Notes de cours','Lesson notes'),
-        desc:cTr('استخراج أهم النقاط في قائمة مرتّبة','Extraire les points essentiels','Extract key points as clean bullet notes'),
-        run:function(){cInsertOrRun('/notes');}},
-      {id:'summary-table',kind:'skill',icon:'skill',letter:'T',cmd:'/table',title:'summary-table',
+        desc:cTr('استخراج أهم النقاط في قائمة مرتّبة','Extraire les points essentiels','Extract key bullet notes'),
+        run:function(){cInsertOrRun('/notes-maker ');}},
+      {id:'summary-table',kind:'skill',icon:'skill',letter:'T',cmd:'/summary-table',title:'summary-table',
         label:cTr('جدول مقارنة','Tableau résumé','Summary table'),
-        desc:cTr('بناء جدول منظم للمفاهيم والمقارنات','Créer un tableau comparatif structuré','Generate clean structured comparison tables'),
-        run:function(){cInsertOrRun('/table');}},
-      {id:'differential-dx',kind:'skill',icon:'skill',letter:'V',cmd:'/vs',title:'differential-dx',
+        desc:cTr('بناء جدول منظم للمفاهيم والمقارنات','Créer un tableau comparatif','Generate structured comparison tables'),
+        run:function(){cInsertOrRun('/summary-table ');}},
+      {id:'differential-dx',kind:'skill',icon:'skill',letter:'V',cmd:'/differential-dx',title:'differential-dx',
         label:cTr('جدول فروق','Différentiel','Differential table'),
-        desc:cTr('مقارنة سريعة بين موضوعين أو تشخيصين','Comparaison rapide entre deux concepts','Fast side-by-side comparison table'),
-        run:function(){cInsertOrRun('/vs ');}},
-      {id:'patient-sim',kind:'skill',icon:'skill',letter:'P',cmd:'/patient',title:'patient-sim',
+        desc:cTr('مقارنة سريعة بين موضوعين أو تشخيصين','Comparaison rapide','Side-by-side comparison table'),
+        run:function(){cInsertOrRun('/differential-dx ');}},
+      {id:'patient-sim',kind:'skill',icon:'skill',letter:'P',cmd:'/patient-sim',title:'patient-sim',
         label:cTr('مريض افتراضي','Patient simulé','Simulated patient'),
         desc:cTr('محاورة حالة افتراضية خطوة بخطوة','Entretien clinique simulé','Interactive virtual case conversation'),
-        run:function(){cInsertOrRun('/patient');}},
-      {id:'thorax-xray',kind:'skill',icon:'skill',letter:'R',cmd:'/thorax',title:'thorax-xray',
+        run:function(){cInsertOrRun('/patient-sim ');}},
+      {id:'thorax-xray',kind:'skill',icon:'skill',letter:'R',cmd:'/thorax-xray',title:'thorax-xray',
         label:cTr('حالة أشعة صدر','Télé-thorax','Chest X-ray case'),
-        desc:cTr('تدريب تفاعلي على قراءة صور الصدر','Entraînement à la lecture thoracique','Practice chest X-ray interpretation'),
-        run:function(){cInsertOrRun('/thorax');}},
-      {id:'tlt-reader',kind:'skill',icon:'skill',letter:'L',cmd:'/tlt',title:'tlt-reader',
+        desc:cTr('تدريب تفاعلي على قراءة صور الصدر','Lecture thoracique','Practice chest X-ray interpretation'),
+        run:function(){cInsertOrRun('/thorax-xray ');}},
+      {id:'tlt-reader',kind:'skill',icon:'skill',letter:'L',cmd:'/tlt-reader',title:'tlt-reader',
         label:cTr('تفسير TLT','Lecture TLT','TLT reader'),
-        desc:cTr('تحليل صورة أشعة مرفقة','Analyser une image radiologique','Analyze an uploaded radiology image'),
-        run:function(){cInsertOrRun('/tlt');}},
+        desc:cTr('تحليل صورة أشعة صدر مرفقة','Analyser une image radiologique','Analyze radiology images'),
+        run:function(){cInsertOrRun('/tlt-reader ');}},
       {id:'observation',kind:'skill',icon:'skill',letter:'C',cmd:'/observation',title:'observation',
         label:cTr('كتابة Observation','Observation','Observation note'),
-        desc:cTr('توليد نموذج حالة مكتوبة منظمة','Générer une observation structurée','Generate a structured written observation'),
-        run:function(){cInsertOrRun('/observation');}},
-      {id:'big-case',kind:'skill',icon:'skill',letter:'B',cmd:'/bigcase',title:'big-case',
+        desc:cTr('توليد نموذج حالة مكتوبة منظمة','Observation structurée','Structured written observation'),
+        run:function(){cInsertOrRun('/observation ');}},
+      {id:'big-case',kind:'skill',icon:'skill',letter:'B',cmd:'/big-case',title:'big-case',
         label:cTr('حالة ضخمة','Grand cas','Big case'),
-        desc:cTr('تحليل حالة مركبة من المصدر المرفق','Cas complexe à partir du document','Complex multi-step case from your source'),
-        run:function(){cInsertOrRun('/bigcase');}},
+        desc:cTr('تحليل حالة مركبة متعددة الخطوات','Cas complexe','Multi-step complex case'),
+        run:function(){cInsertOrRun('/big-case ');}},
       {id:'transcribe',kind:'skill',icon:'skill',letter:'A',cmd:'/transcribe',title:'transcribe',
         label:cTr('تفريغ صوت','Transcrire','Audio transcribe'),
-        desc:cTr('تحويل التسجيلات الصوتية إلى نص مكتوب','Transcrire un enregistrement audio','Convert audio recordings into clean text'),
-        run:function(){cInsertOrRun('/transcribe');}},
-      {id:'audio-sum',kind:'skill',icon:'skill',letter:'U',cmd:'/audiosum',title:'audio-sum',
+        desc:cTr('تحويل التسجيلات الصوتية إلى نص','Transcrire un audio','Convert audio into text'),
+        run:function(){cInsertOrRun('/transcribe ');}},
+      {id:'audio-sum',kind:'skill',icon:'skill',letter:'U',cmd:'/audio-sum',title:'audio-sum',
         label:cTr('تلخيص صوت','Résumé audio','Audio summary'),
-        desc:cTr('تلخيص المحاضرات الصوتية مباشرة','Résumer directement un audio','Summarize audio lectures automatically'),
-        run:function(){cInsertOrRun('/audiosum');}},
-      {id:'text-to-pdf',kind:'skill',icon:'skill',letter:'F',cmd:'/pdf',title:'text-to-pdf',
+        desc:cTr('تلخيص المحاضرات الصوتية','Résumer un audio','Summarize audio lectures'),
+        run:function(){cInsertOrRun('/audio-sum ');}},
+      {id:'text-to-pdf',kind:'skill',icon:'skill',letter:'F',cmd:'/text-to-pdf',title:'text-to-pdf',
         label:cTr('تصدير PDF','Texte → PDF','Text to PDF'),
-        desc:cTr('تحويل النص أو الملخص إلى ملف PDF جاهز','Exporter un texte en PDF','Export notes or text into a clean PDF'),
-        run:function(){cInsertOrRun('/pdf');}},
+        desc:cTr('تجهيز وتنسيق النص للتصدير PDF','Exporter en PDF','Prepare structured PDF text'),
+        run:function(){cInsertOrRun('/text-to-pdf ');}},
       {id:'skill-creator',kind:'skill',icon:'skill',letter:'+',cmd:'/skill-creator',title:'skill-creator',
         label:'skill-creator',
-        desc:cTr('إنشاء مهارات جديدة وتعديل المهارات الموجودة وحفظها في حسابك','Créer et modifier des skills personnalisés','Create new skills, modify existing ones, and save them to your account'),
+        desc:cTr('إنشاء مهارات جديدة وتعديلها وحفظها في قاعدة البيانات','Créer et modifier des skills','Create and save custom skills in database'),
         run:function(){cOpenSkillModal();}}
     ];
   }
 
-  /* ===== الموصلات الموحدة (بنوك الأسئلة = Connector واحد فقط!) ===== */
+  /* ===== الموصلات الموحدة (بنوك الأسئلة = Connector واحد فقط، يفتح داخل الدردشة!) ===== */
   function cBuiltinConnectors(){
     return [
       {id:'qbank-connector',kind:'connector',active:true,icon:'conn',letter:'QB',title:cTr('بنوك الأسئلة','Banques de questions','Question Bank'),
-        desc:cTr('موصل موحّد لبنك الأسئلة QCM وحالات الامتحان التطبيقي ECOS','Connecteur unique QCM et cas ECOS','Unified connector for QCM & practical exam banks'),
+        desc:cTr('موصل موحّد لبنك الأسئلة QCM وحالات الامتحان التطبيقي ECOS','Connecteur unique QCM et ECOS','Unified connector for QCM & practical exam banks'),
         verified:true,
-        run:function(){pane('qb');ready.then(function(){go('mode');});}},
-      {id:'community-feed',kind:'connector',active:true,icon:'conn',letter:'F',title:cTr('المحتوى العام','Flux communautaire','Community Feed'),
-        desc:cTr('تصفح الدروس والمنشورات المشتركة','Parcourir les cours partagés','Browse shared lessons and public notes'),
-        verified:true,
-        run:function(){pane('feed');}},
-      {id:'workspace-mcp',kind:'mcp',active:true,icon:'mcp',letter:'W',title:'Workspace MCP',
-        desc:cTr('ملاحظاتك ومشاريعك ومجلداتك السحابية','Vos notes, projets et dossiers','Your cloud notes, projects & folders'),
-        verified:true,
-        run:function(){pane('ws');}},
-      {id:'lab-mcp',kind:'mcp',active:false,icon:'mcp',letter:'L',title:'Lab MCP',
-        desc:cTr('أدوات التجارب والتوليد المتقدم','Outils de laboratoire avancés','Advanced lab & generation workspace'),
-        verified:true,
-        run:function(){pane('lab');}}
+        run:function(){
+          pane('qb');ready.then(function(){go('mode');});
+        }}
     ];
   }
 
@@ -557,14 +691,7 @@ export const CLAUDE_JS = String.raw`
       C_USER_SKILLS=C_DB_SKILLS.filter(function(s){return !s.builtin;});
       cRenderHub();
       return C_DB_SKILLS;
-    }).catch(function(){return C_DB_SKILLS;});
-  }
-
-  function cOpenInteractivePlugin(idx){
-    pane('plug');
-    ready.then(function(){
-      if(typeof PLUGINS!=='undefined'&&PLUGINS[idx]&&typeof plgOpen==='function')plgOpen(PLUGINS[idx]);
-    });
+    }).catch(function(){cRenderHub();return C_DB_SKILLS;});
   }
 
   function cInsertOrRun(cmd){
@@ -576,43 +703,40 @@ export const CLAUDE_JS = String.raw`
     s.focus();
   }
 
-  /* ===== سجل المحادثات الأخير (Chats and tasks) ===== */
-  function cSaveChat(text){
-    var t=String(text||'').trim().replace(/\s+/g,' ').slice(0,64);
-    if(!t)return;
-    var list=cGetJSON(C_CHATS_KEY,[]).filter(function(x){return x.t!==t;});
-    list.unshift({t:t,ts:Date.now()});
-    cSetJSON(C_CHATS_KEY,list.slice(0,18));
-    cRenderRecents();
-  }
+  /* ===== عرض الجلسات المحفوظة في الشريط الجانبي (لكل مستخدم وحده) ===== */
   function cRenderRecents(){
     var box=$('cRecList');if(!box)return;
-    var list=cGetJSON(C_CHATS_KEY,[]);
+    var list=cLoadSessions();
     box.innerHTML='';
     if(!list.length){
-      el(box,'div','c-rec-empty',esc(cTr('لا توجد محادثات بعد','Aucune discussion','No chats yet')));
+      el(box,'div','c-rec-empty',esc(cTr('لا توجد جلسات بعد','Aucune session','No sessions yet')));
       return;
     }
-    list.slice(0,12).forEach(function(item){
-      var b=btn(box,'c-rec-item','<span class="c-rec-t" dir="auto">'+esc(item.t)+'</span>',function(){
-        pane('tools');var s=$('say');if(s){s.value=item.t;s.dispatchEvent(new Event('input'));s.focus();}
+    list.forEach(function(item){
+      var row=el(box,'div','c-rec-row'+(item.id===C_CUR_SESSION?' on':''));
+      var b=btn(row,'c-rec-item','<span class="c-rec-t" dir="auto">'+esc(item.title)+'</span>',function(){
+        cRestoreSession(item.id);
       });
-      b.title=item.t;
+      b.title=item.title;
+      var del=btn(row,'c-rec-del',ic(C_SVG.trash),function(ev){
+        ev.stopPropagation();
+        cDeleteSession(item.id);
+      });
+      del.title=cTr('حذف','Supprimer','Delete');
     });
   }
 
-  /* ===== بناء الشريط الجانبي والهيكل العلوي ===== */
+  /* ===== بناء الهيكل ===== */
   function cSetupShell(){
     var aside=document.querySelector('aside');
     if(!aside||aside.dataset.claudeReady)return;
     aside.dataset.claudeReady='1';
 
-    /* توسيع الشريط الجانبي افتراضياً على سطح المكتب */
     if(!window.matchMedia||!window.matchMedia('(max-width:700px)').matches){
       document.body.classList.add('wide');
     }
 
-    /* صف العلامة التجارية (مثل Claude) */
+    /* صف العلامة التجارية */
     var brand=document.createElement('div');
     brand.className='c-brand-row';
     var wideBtn=$('wide');
@@ -623,29 +747,13 @@ export const CLAUDE_JS = String.raw`
     brand.appendChild(bname);
     aside.insertBefore(brand,aside.firstChild);
 
-    /* زر Projects (يفتح Workspace) */
-    var projBtn=document.createElement('button');
-    projBtn.setAttribute('data-p','proj');
-    projBtn.onclick=function(){pane('ws');};
-    var libBtn=aside.querySelector('[data-p=lib]');
-    aside.insertBefore(projBtn,libBtn);
-
-    /* نقل زر Explore (plug) بعد Your library */
-    var plugBtn=aside.querySelector('[data-p=plug]');
-    if(plugBtn&&libBtn)aside.insertBefore(plugBtn,libBtn.nextSibling);
-
-    /* قسم سجل المحادثات */
+    /* قسم سجل الجلسات */
     var rec=document.createElement('div');
     rec.className='c-recents';
-    rec.innerHTML='<div class="c-rec-hd"><span id="cRecTitle"></span><button type="button" id="cRecClr" title="Clear"></button></div><div class="c-rec-list" id="cRecList"></div>';
+    rec.innerHTML='<div class="c-rec-hd"><span id="cRecTitle"></span></div><div class="c-rec-list" id="cRecList"></div>';
     aside.insertBefore(rec,$('me'));
-    var clrBtn=rec.querySelector('#cRecClr');
-    if(clrBtn){
-      clrBtn.innerHTML=ic('M3 6h18M8 6v12M16 6v12');
-      clrBtn.onclick=function(){cSetJSON(C_CHATS_KEY,[]);cRenderRecents();};
-    }
 
-    /* شريط الخطة في المنتصف أعلى المحادثة */
+    /* شريط الخطة */
     var hdr=document.querySelector('main > header');
     if(hdr){
       var pill=document.createElement('div');
@@ -654,7 +762,7 @@ export const CLAUDE_JS = String.raw`
       hdr.appendChild(pill);
     }
 
-    /* استبدال الـ Hero داخل #p-tools بالتحية الهادئة */
+    /* التحية في شاشة المحادثة */
     var hero=document.querySelector('#p-tools .hero');
     if(hero){
       var gr=document.createElement('h1');
@@ -663,7 +771,7 @@ export const CLAUDE_JS = String.raw`
       hero.insertBefore(gr,hero.firstChild);
     }
 
-    /* إضافة وسم النموذج فقط في شريط الإدخال (بدون زر الأدوات) */
+    /* وسم النموذج في شريط الإدخال */
     var crow=document.querySelector('#p-tools .crow');
     if(crow){
       var ml=document.createElement('span');
@@ -672,44 +780,47 @@ export const CLAUDE_JS = String.raw`
       crow.insertBefore(ml,$('mic'));
     }
 
-    /* إضافة عنصر شريط العودة لصفحة بنك الأسئلة */
-    var qb=document.getElementById('p-qb');
-    if(qb&&!qb.querySelector('.c-backbar')){
-      var bb=document.createElement('div');
-      bb.className='c-backbar';
-      bb.innerHTML='<button type="button" id="cQbBack">'+ic(C_SVG.back)+'<span></span></button><span id="cQbTitle"></span>';
-      qb.insertBefore(bb,qb.firstChild);
-      bb.querySelector('#cQbBack').onclick=function(){pane('lib');};
-    }
-
-    /* استبدال #p-lib بمركز المكتبة والمهارات والموصلات (مطابق للصورة 4) */
+    /* تهيئة #p-lib و #p-plug لعرض نفس صفحة Artifacts فوراً */
     var plib=$('p-lib');
-    if(plib&&!plib.dataset.claudeHub){
-      plib.dataset.claudeHub='1';
-      plib.innerHTML='<div class="c-hub" id="cHub"></div>';
+    if(plib){plib.innerHTML='<div class="c-hub" id="cHub"></div>';}
+    var pplug=$('p-plug');
+    if(pplug&&!$('cHubExplore')){
+      var wrap=document.createElement('div');
+      wrap.className='c-hub-wrap';
+      wrap.innerHTML='<div class="c-hub" id="cHubExplore"></div>';
+      pplug.insertBefore(wrap,pplug.firstChild);
+      var plgList=$('plgList');if(plgList)plgList.style.display='none';
+      var plgProf=$('plgProf');if(plgProf)plgProf.style.display='none';
     }
 
-    /* زر #new يعود دائماً إلى المحادثة الرئيسية (#p-tools) ويبدأ جلسة جديدة */
-    $('new').onclick=function(){
-      var clr=$('clr');if(clr)clr.click();
-      pane('tools');
-      var s=$('say');if(s)setTimeout(function(){s.focus();},60);
-    };
+    /* زر + New يبدأ جلسة جديدة */
+    $('new').onclick=cNewChat;
+    $('clr').onclick=cNewChat;
 
-    /* ربط زر + بقائمة Plugins المنبثقة (الصورة 2) */
+    /* زر + يفتح قائمة Skills & Artifacts */
     $('plus').onclick=function(e){
       e.stopPropagation();
       if(C_PLUS_EL)cCloseMenus();
       else cOpenPlusMenu(e.currentTarget);
     };
 
-    /* دردشة عادية مثل Claude بدون اشتراط رفع ملف */
+    /* دردشة عادية مثل Claude + حفظ الجلسة لكل مستخدم */
     sendNow=function(){
       var v=$('say').value.trim();
       if(needLogin())return;
       if(PEND){if(!v)return toast(tr(TX.askph));return fire(PEND,v);}
       if(!v)return;
-      cSaveChat(v);
+
+      /* إذا كان الأمر مطابقاً لمهارة تفاعلية (ECG / Drugs / ICU / Mind Map) نفتحها مباشرة داخل الدردشة */
+      if(v.charAt(0)==='/'){
+        var cmd0=v.split(/\s+/)[0].slice(1).toLowerCase();
+        var inter=cBuiltinSkills().filter(function(s){
+          return (s.id===cmd0||(s.cmd&&s.cmd.slice(1)===cmd0))&&(s.id==='ecg-generator'||s.id==='drugs-guide'||s.id==='icu-room'||s.id==='mind-map'||s.id==='skill-creator');
+        })[0];
+        if(inter){$('say').value='';grow();cCloseSlash();inter.run();return;}
+      }
+
+      cPushMsg('user',v);
       $('say').value='';grow();
       if(v.charAt(0)==='/'){
         var a=actOf(v);
@@ -720,9 +831,19 @@ export const CLAUDE_JS = String.raw`
       if(SIM)return run({text:v,replyText:lastBot()},v,{n:'',i:'user',c:1});
       return run({text:v,src:null},v,{n:'',i:'chat',c:1});
     };
-
-    /* تسجيل المحادثات عند الإرسال */
     $('send').onclick=sendNow;
+
+    /* حفظ رد المساعد في الجلسة أيضاً */
+    var _origApplyOut=applyOut;
+    applyOut=function(out){
+      _origApplyOut(out);
+      try{
+        (out||[]).forEach(function(o){
+          if(o&&o.t==='msg'&&o.text)cPushMsg('assistant',o.text);
+        });
+      }catch(e){}
+    };
+
     $('say').addEventListener('keydown',function(e){
       if(C_SLASH_EL&&C_SLASH_LIST.length){
         if(e.key==='ArrowDown'){e.preventDefault();C_SLASH_IDX=(C_SLASH_IDX+1)%C_SLASH_LIST.length;cRenderSlash();return;}
@@ -735,23 +856,17 @@ export const CLAUDE_JS = String.raw`
           return;
         }
       }
-      if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
-        var v=$('say').value.trim();if(v)cSaveChat(v);
-      }
     },true);
-
-    /* إكمال تلقائي عند كتابة / */
     $('say').addEventListener('input',cOnSlashInput);
 
-    /* إغلاق القوائم عند النقر بالخارج */
     document.addEventListener('click',function(e){
       if(C_PLUS_EL&&!e.target.closest('.c-pop')&&!e.target.closest('#plus'))cCloseMenus();
       if(C_SLASH_EL&&!e.target.closest('.c-slash')&&!e.target.closest('#say'))cCloseSlash();
     });
 
-    /* فتح التبويب الرئيسي (tools) مباشرة */
     cUpdateTexts();
     cRenderRecents();
+    cRenderHub();
   }
 
   function cUpdateTexts(){
@@ -768,29 +883,24 @@ export const CLAUDE_JS = String.raw`
       pp.innerHTML='<span>'+esc(cTr('الخطة المجانية','Offre gratuite','Free plan'))+'</span> · <button type="button" id="cUpgBtn">'+esc(cTr('ترقية','Mettre à niveau','Upgrade'))+'</button>';
       var ub=$('cUpgBtn');if(ub)ub.onclick=function(){if(typeof openSub==='function')openSub();else openSettings('acc');};
     }
-    var rt=$('cRecTitle');if(rt)rt.textContent=cTr('المحادثات والمهام','Discussions et tâches','Chats and tasks');
-    var qbB=document.querySelector('#cQbBack span'),qbT=$('cQbTitle');
-    if(qbB)qbB.textContent=cTr('رجوع','Retour','Back');
-    if(qbT)qbT.textContent=cTr('موصل بنوك الأسئلة','Connecteur Banques de questions','Question Bank Connector');
+    var rt=$('cRecTitle');if(rt)rt.textContent=cTr('جلساتك','Vos sessions','Your chats');
 
-    /* تسميات الشريط الجانبي المنظم */
-    var newB=$('new');if(newB)newB.innerHTML=ic(I.plus)+'<span>'+esc(cTr('جديد','Nouveau','New'))+'</span>';
+    /* الشريط الجانبي: فقط New + Your library + Explore artifacts */
+    var newB=$('new');if(newB)newB.innerHTML=ic(I.plus)+'<span>'+esc(cTr('جلسة جديدة','Nouveau','New'))+'</span>';
     var navs=[
-      ['feed',C_SVG.search,cTr('بحث','Rechercher','Search')],
-      ['proj',C_SVG.folder,cTr('المشاريع','Projets','Projects')],
       ['lib',C_SVG.lib,cTr('مكتبتك','Bibliothèque','Your library')],
-      ['plug',C_SVG.compass,cTr('استكشف','Explorer','Explore'),'<em class="c-beta">Beta</em>']
+      ['plug',C_SVG.compass,'Explore artifacts']
     ];
     navs.forEach(function(a){
       var b=document.querySelector('aside [data-p='+a[0]+']');
       if(b){
-        b.innerHTML=ic(a[1])+'<span>'+esc(a[2])+'</span>'+(a[3]||'');
+        b.innerHTML=ic(a[1])+'<span>'+esc(a[2])+'</span>';
         b.title=a[2];b.setAttribute('aria-label',a[2]);
       }
     });
   }
 
-  /* ===== قائمة (+) المنبثقة (الصورة 2) ===== */
+  /* ===== قائمة (+) المنبثقة ===== */
   function cCloseMenus(){
     if(C_PLUS_EL){C_PLUS_EL.remove();C_PLUS_EL=null;}
     if(C_SUB_EL){C_SUB_EL.remove();C_SUB_EL=null;}
@@ -804,9 +914,9 @@ export const CLAUDE_JS = String.raw`
     tip.className='c-tip';
     tip.innerHTML='<b>'+esc(title)+'</b>'+esc(desc);
     document.body.appendChild(tip);
-    var left=rtl()?(r.left-248):(r.right+8);
+    var left=rtl()?(r.left-252):(r.right+8);
     if(left<8)left=r.right+8;
-    if(left+248>innerWidth)left=Math.max(8,r.left-248);
+    if(left+252>innerWidth)left=Math.max(8,r.left-252);
     tip.style.left=left+'px';
     tip.style.top=Math.max(8,Math.min(innerHeight-110,r.top))+'px';
     C_TIP_EL=tip;
@@ -819,7 +929,6 @@ export const CLAUDE_JS = String.raw`
     pop.className='c-pop';
     var addItem=function(icon,label,extra,onClick,onHover){
       var b=btn(pop,'c-pop-it',ic(icon)+'<span>'+esc(label)+'</span>'+(extra?'<span class="c-meta">'+extra+'</span>':''),function(ev){
-        if(onHover&&!onClick)return;
         cCloseMenus();onClick(ev);
       });
       if(onHover)b.onmouseenter=function(){onHover(b);};
@@ -827,10 +936,9 @@ export const CLAUDE_JS = String.raw`
     };
     addItem(C_SVG.up,cTr('رفع ملف','Importer','Upload'),'<span class="c-kbd">Ctrl+U</span>',function(){if(!needLogin())$('fi').click();});
     addItem(C_SVG.file,cTr('لصق نص كمصدر','Coller un texte','Paste text'),'',function(){$('p-tools').classList.add('show-src');if(typeof openPaste==='function')openPaste();});
-    addItem(C_SVG.grid,cTr('مخرجاتك ومهاراتك','Vos artefacts','Your artifacts'),'',function(){C_HUB_TAB='artifacts';pane('lib');});
-    addItem(C_SVG.folder,cTr('إضافة إلى مشروع','Ajouter à un projet','Add to project'),ic(C_SVG.arrow),function(){pane('ws');});
+    addItem(C_SVG.grid,'Explore artifacts','',function(){pane('plug');});
     el(pop,'hr','');
-    var plgBtn=addItem(C_SVG.plug,cTr('المهارات والإضافات','Plugins & Skills','Plugins'),ic(C_SVG.arrow),function(ev){
+    var plgBtn=addItem(C_SVG.plug,cTr('المهارات (Skills)','Skills','Skills'),ic(C_SVG.arrow),function(ev){
       ev.stopPropagation();cOpenPluginsSub(plgBtn);
     },function(b){cOpenPluginsSub(b);});
     el(pop,'hr','');
@@ -851,9 +959,9 @@ export const CLAUDE_JS = String.raw`
     var r=anchor.getBoundingClientRect();
     var sub=document.createElement('div');
     sub.className='c-pop c-pop-sub';
-    sub.innerHTML='<div class="c-pop-search"><input type="search" id="cSubQ" placeholder="'+esc(cTr('بحث في المهارات…','Rechercher…','Search plugins'))+'"></div><div class="c-pop-scroll" id="cSubList"></div><hr>';
-    var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>'+esc(cTr('إدارة المهارات والـ Artifacts','Gérer les Artifacts','Add or manage Artifacts'))+'</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
-      cCloseMenus();C_HUB_TAB='artifacts';pane('lib');
+    sub.innerHTML='<div class="c-pop-search"><input type="search" id="cSubQ" placeholder="'+esc(cTr('بحث في المهارات…','Rechercher…','Search skills'))+'"></div><div class="c-pop-scroll" id="cSubList"></div><hr>';
+    var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>Explore artifacts</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
+      cCloseMenus();pane('plug');
     });
     mng.style.fontWeight='600';
 
@@ -868,16 +976,6 @@ export const CLAUDE_JS = String.raw`
       var box=sub.querySelector('#cSubList');box.innerHTML='';
       var ql=String(q||'').toLowerCase().trim();
       var all=cAllPlugins();
-      var items=[
-        {title:cTr('الموصلات (Connectors)','Connecteurs','Connectors'),desc:cTr('بنوك الأسئلة وMCP وخدمات خارجية','Banques de questions & MCP','Question Bank, MCP & external services'),ico:C_SVG.conn,run:function(){C_HUB_TAB='artifacts';C_HUB_TYPE='connector';pane('lib');}},
-        {title:cTr('الملفات والمصادر','Fichiers et sources','Files'),desc:cTr('رفع وإدارة ملفات المحادثة','Importer et gérer les fichiers','Upload and manage chat source files'),ico:C_SVG.file,run:function(){$('p-tools').classList.add('show-src');}}
-      ];
-      items.forEach(function(it){
-        if(ql&&it.title.toLowerCase().indexOf(ql)<0)return;
-        var b=btn(box,'c-pop-it',ic(it.ico)+'<span>'+esc(it.title)+'</span><span class="c-meta">'+ic(C_SVG.arrow)+'</span>',function(){cCloseMenus();it.run();});
-        b.onmouseenter=function(){cShowTip(b,it.title,it.desc);};
-      });
-      el(box,'hr','');
       all.userSkills.concat(all.builtin).forEach(function(sk){
         var hay=(sk.title+' '+sk.label+' '+sk.desc+' '+(sk.cmd||'')).toLowerCase();
         if(ql&&hay.indexOf(ql)<0)return;
@@ -890,7 +988,7 @@ export const CLAUDE_JS = String.raw`
     if(qi){qi.oninput=function(){fill(qi.value);};}
   }
 
-  /* ===== الإكمال التلقائي للأمر / (الصورة 3) ===== */
+  /* ===== الإكمال التلقائي / ===== */
   function cCloseSlash(){
     if(C_SLASH_EL){C_SLASH_EL.remove();C_SLASH_EL=null;}
     C_SLASH_LIST=[];C_SLASH_IDX=0;
@@ -904,7 +1002,7 @@ export const CLAUDE_JS = String.raw`
     C_SLASH_LIST=all.userSkills.concat(all.builtin).filter(function(sk){
       if(!q)return true;
       return (sk.title+' '+(sk.cmd||'')+' '+sk.label+' '+sk.desc).toLowerCase().indexOf(q)>=0;
-    }).slice(0,10);
+    }).slice(0,12);
     if(!C_SLASH_LIST.length){cCloseSlash();return;}
     C_SLASH_IDX=0;
     cRenderSlash();
@@ -924,22 +1022,22 @@ export const CLAUDE_JS = String.raw`
         '<span class="c-slash-tag">skill</span>',
         function(){cCloseSlash();sk.run();}
       );
-      b.onmouseenter=function(){C_SLASH_IDX=i;all('.c-slash-it',function(el,k){el.classList.toggle('on',k===i);});};
+      b.onmouseenter=function(){C_SLASH_IDX=i;all('.c-slash-it',function(x,k){x.classList.toggle('on',k===i);});};
     });
   }
 
-  /* ===== مركز المكتبة والمهارات والموصلات (الصورة 4) ===== */
+  /* ===== رسم صفحة Artifacts داخل كل من #cHub (library) و #cHubExplore (explore artifacts) ===== */
   function cCardHtml(item){
     var icCls=item.icon==='conn'?'conn':item.icon==='mcp'?'mcp':item.icon==='ecg'?'ecg':item.icon==='drug'?'drug':item.icon==='icu'?'icu':'skill';
-    var badge=item.kind==='connector'?'<span class="c-pbadge">Connector</span>':item.kind==='mcp'?'<span class="c-pbadge">MCP</span>':'';
+    var badge=item.kind==='connector'?'<span class="c-pbadge">Connector</span>':item.kind==='mcp'?'<span class="c-pbadge">MCP</span>':'<span class="c-pbadge">Skill</span>';
     var ver=item.verified?'<span class="c-pver">'+ic(C_SVG.check)+'</span>':'';
     return '<div class="c-pico '+icCls+'">'+esc(item.letter)+'</div>'+
       '<div class="c-pbody"><div class="c-pname"><span dir="auto">'+esc(item.title)+'</span>'+ver+badge+'</div>'+
       '<div class="c-pdesc" dir="auto">'+esc(item.desc||'')+'</div></div>';
   }
 
-  function cRenderHub(){
-    var root=$('cHub');if(!root)return;
+  function cRenderHubInto(root,heading){
+    if(!root)return;
     var all=cAllPlugins();
     var q=C_HUB_Q.toLowerCase().trim();
     var match=function(x){
@@ -953,90 +1051,83 @@ export const CLAUDE_JS = String.raw`
     };
 
     var active=all.connectors.filter(function(c){return c.active;}).concat(all.userSkills).filter(match);
-    var notActive=all.connectors.filter(function(c){return !c.active;}).filter(match);
     var builtin=all.builtin.filter(match);
-    var shownBuiltin=C_SHOW_ALL_BUILTIN?builtin:builtin.slice(0,6);
+    var totalCount=all.userSkills.length+all.builtin.length+all.connectors.length;
 
     var h='';
-    h+='<div class="c-hub-top"><h1>'+esc(cTr('مكتبتك','Votre bibliothèque','Your library'))+'</h1>';
-    h+='<div class="c-hub-search">'+ic(C_SVG.search)+'<input id="cHubQ" type="search" value="'+esc(C_HUB_Q)+'" placeholder="'+esc(cTr('بحث في الإضافات…','Rechercher…','Search plugins'))+'"></div></div>';
+    h+='<div class="c-hub-top"><h1>'+esc(heading)+'</h1>';
+    h+='<div class="c-hub-search">'+ic(C_SVG.search)+'<input class="cHubQ" type="search" value="'+esc(C_HUB_Q)+'" placeholder="'+esc(cTr('بحث في Artifacts والمهارات…','Rechercher…','Search artifacts & skills'))+'"></div></div>';
 
     h+='<div class="c-hub-bar"><div class="c-hub-tabs">';
-    [['recents',cTr('الأخيرة','Récents','Recents')],
-     ['artifacts','Artifacts',all.userSkills.length+all.builtin.length+all.connectors.filter(function(c){return c.active;}).length],
-     ['chats',cTr('المحادثات','Chats','Chats')]].forEach(function(t){
-      h+='<button type="button" data-ht="'+t[0]+'" class="'+(C_HUB_TAB===t[0]?'on':'')+'">'+esc(t[1])+(t[2]?'<span class="c-hub-cnt">'+t[2]+'</span>':'')+'</button>';
+    [['artifacts','Artifacts',totalCount],
+     ['chats',cTr('الجلسات','Sessions','Chats'),cLoadSessions().length]].forEach(function(t){
+      h+='<button type="button" data-ht="'+t[0]+'" class="'+(C_HUB_TAB===t[0]?'on':'')+'">'+esc(t[1])+'<span class="c-hub-cnt">'+t[2]+'</span></button>';
     });
     h+='</div><div class="c-hub-ctrls">';
     if(C_HUB_TAB==='artifacts'){
-      h+='<select id="cHubType"><option value="all">'+esc(cTr('الكل','Tout','All types'))+'</option><option value="skill">'+esc(cTr('المهارات (Skills)','Skills','Skills'))+'</option><option value="connector">'+esc(cTr('الموصلات (Connectors)','Connecteurs','Connectors'))+'</option><option value="mcp">MCP</option></select>';
-      h+='<button type="button" class="c-new-btn" id="cHubNew">'+esc(cTr('جديد ▾','Nouveau ▾','New ▾'))+'</button>';
+      h+='<select class="cHubType"><option value="all">'+esc(cTr('الكل','Tout','All types'))+'</option><option value="skill">'+esc(cTr('المهارات (Skills)','Skills','Skills'))+'</option><option value="connector">'+esc(cTr('الموصلات (Connectors)','Connecteurs','Connectors'))+'</option><option value="mcp">MCP</option></select>';
+      h+='<button type="button" class="c-new-btn cHubNew">'+esc(cTr('جديد ▾','Nouveau ▾','New ▾'))+'</button>';
     }
     h+='</div></div>';
 
     if(C_HUB_TAB==='artifacts'){
       if(active.length){
-        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('نشطة (Active)','Actifs','Active'))+'</b><span>'+active.length+'</span></div><div class="c-pgrid" id="cGridActive"></div></div>';
+        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('الموصلات والمهارات النشطة','Actifs','Active'))+'</b><span>'+active.length+'</span></div><div class="c-pgrid cGridActive"></div></div>';
       }
       if(builtin.length){
-        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('مهارات مدمجة مع sinusale','Inclus avec sinusale','Included with sinusale'))+'</b>'+(builtin.length>6?'<button type="button" id="cShowAllBtn">'+(C_SHOW_ALL_BUILTIN?esc(cTr('عرض أقل','Voir moins','Show less')):esc(cTr('عرض الكل','Voir tout','Show all'))+' '+builtin.length)+'</button>':'')+'</div><div class="c-pgrid" id="cGridBuiltin"></div></div>';
+        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('كل المهارات (من قاعدة البيانات)','Skills','Skills (Database)'))+'</b><span>'+builtin.length+'</span></div><div class="c-pgrid cGridBuiltin"></div></div>';
       }
-      if(notActive.length){
-        h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>'+esc(cTr('موصلات غير نشطة','Non actifs','Not active'))+'</b></div><div class="c-pgrid" id="cGridOff"></div></div>';
+      if(!active.length&&!builtin.length){
+        h+='<div class="mut">'+esc(cTr('لا توجد نتائج مطابقة','Aucun résultat','No matching artifacts'))+'</div>';
       }
-      h+='<button type="button" class="c-browse-link" id="cGoExplore">'+esc(cTr('تصفح في استكشف ←','Parcourir dans Explorer →','Browse in Explore →'))+'</button>';
-    }else if(C_HUB_TAB==='chats'){
-      var chats=cGetJSON(C_CHATS_KEY,[]).filter(function(x){return !q||x.t.toLowerCase().indexOf(q)>=0;});
-      h+='<div class="c-hub-sec"><div class="c-pgrid" id="cGridChats"></div></div>';
     }else{
-      h+='<div class="c-hub-sec"><div class="c-pbanner"><span>'+esc(cTr('افتح المشاريع أو أدوات التوليد أو الخرائط الذهنية للوصول لكل ملفاتك.','Accédez à vos projets, cartes et fichiers.','Access your projects, mind maps, and saved items.'))+'</span><button type="button" id="cOpenWs">'+esc(cTr('المشاريع','Projets','Projects'))+'</button></div><div class="c-pgrid" id="cGridQuick"></div></div>';
+      h+='<div class="c-hub-sec"><div class="c-pgrid cGridChats"></div></div>';
     }
 
     root.innerHTML=h;
 
-    var qi=$('cHubQ');if(qi)qi.oninput=function(){C_HUB_Q=qi.value;cRenderHub();var n=$('cHubQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}};
-    var ts=$('cHubType');if(ts){ts.value=C_HUB_TYPE;ts.onchange=function(){C_HUB_TYPE=ts.value;cRenderHub();};}
-    all('[data-ht]',function(b){b.onclick=function(){C_HUB_TAB=b.dataset.ht;cRenderHub();};});
-    var sa=$('cShowAllBtn');if(sa)sa.onclick=function(){C_SHOW_ALL_BUILTIN=!C_SHOW_ALL_BUILTIN;cRenderHub();};
-    var ge=$('cGoExplore');if(ge)ge.onclick=function(){pane('plug');};
-    var ow=$('cOpenWs');if(ow)ow.onclick=function(){pane('ws');};
-    var nb=$('cHubNew');if(nb)nb.onclick=function(e){e.stopPropagation();cOpenNewDropdown(nb);};
+    var qi=root.querySelector('.cHubQ');
+    if(qi)qi.oninput=function(){C_HUB_Q=qi.value;cRenderHub();var n=root.querySelector('.cHubQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}};
+    var ts=root.querySelector('.cHubType');
+    if(ts){ts.value=C_HUB_TYPE;ts.onchange=function(){C_HUB_TYPE=ts.value;cRenderHub();};}
+    root.querySelectorAll('[data-ht]').forEach(function(b){b.onclick=function(){C_HUB_TAB=b.dataset.ht;cRenderHub();};});
+    var nb=root.querySelector('.cHubNew');
+    if(nb)nb.onclick=function(e){e.stopPropagation();cOpenNewDropdown(nb);};
 
-    var fillGrid=function(id,list){
-      var g=$(id);if(!g)return;
+    var fillGrid=function(cls,list){
+      var g=root.querySelector('.'+cls);if(!g)return;
       list.forEach(function(item){
         var b=btn(g,'c-pcard',cCardHtml(item),function(){item.run();});
         b.title=item.desc||item.title;
       });
     };
     fillGrid('cGridActive',active);
-    fillGrid('cGridBuiltin',shownBuiltin);
-    fillGrid('cGridOff',notActive);
+    fillGrid('cGridBuiltin',builtin);
 
-    var gc=$('cGridChats');
+    var gc=root.querySelector('.cGridChats');
     if(gc){
-      var list=cGetJSON(C_CHATS_KEY,[]).filter(function(x){return !q||x.t.toLowerCase().indexOf(q)>=0;});
-      if(!list.length)el(gc,'div','mut',esc(cTr('لا توجد محادثات محفوظة بعد','Aucune discussion','No saved chats yet')));
+      var list=cLoadSessions().filter(function(x){return !q||x.title.toLowerCase().indexOf(q)>=0;});
+      if(!list.length)el(gc,'div','mut',esc(cTr('لا توجد جلسات محفوظة بعد','Aucune session','No saved sessions yet')));
       list.forEach(function(x){
-        btn(gc,'c-pcard','<div class="c-pico skill">#</div><div class="c-pbody"><div class="c-pname"><span dir="auto">'+esc(x.t)+'</span></div><div class="c-pdesc">'+esc(new Date(x.ts).toLocaleDateString())+'</div></div>',function(){
-          pane('tools');var s=$('say');if(s){s.value=x.t;s.dispatchEvent(new Event('input'));s.focus();}
+        btn(gc,'c-pcard','<div class="c-pico skill">#</div><div class="c-pbody"><div class="c-pname"><span dir="auto">'+esc(x.title)+'</span></div><div class="c-pdesc">'+esc(new Date(x.ts).toLocaleDateString())+' · '+(x.msgs?x.msgs.length:0)+' msg</div></div>',function(){
+          cRestoreSession(x.id);
         });
       });
     }
-    var gq=$('cGridQuick');
-    if(gq){
-      fillGrid('cGridQuick',all.connectors.slice(0,2).concat(all.builtin.slice(0,4)));
-    }
   }
 
-  /* ===== قائمة New v (الصورة 4) ===== */
+  function cRenderHub(){
+    cRenderHubInto($('cHub'),cTr('مكتبتك','Votre bibliothèque','Your library'));
+    cRenderHubInto($('cHubExplore'),'Explore artifacts');
+  }
+
+  /* ===== قائمة New v ===== */
   function cOpenNewDropdown(anchor){
     cCloseMenus();
     var r=anchor.getBoundingClientRect();
     var pop=document.createElement('div');
     pop.className='c-pop';
     var add=function(ico,txt,fn){btn(pop,'c-pop-it',ic(ico)+'<span>'+esc(txt)+'</span>',function(){cCloseMenus();fn();});};
-    add(C_SVG.up,cTr('رفع إضافة (Plugin)','Importer un plugin','Upload plugin'),function(){pane('plug');});
     add(C_SVG.conn,cTr('إضافة موصل / MCP مخصص','Ajouter un connecteur MCP','Add custom connector / MCP'),cOpenConnectorModal);
     add(C_SVG.file,cTr('إنشاء مهارة (Skill)','Créer un skill','Create a skill'),cOpenSkillModal);
     add('M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z',cTr('الإنشاء بالذكاء الاصطناعي','Créer avec l’IA','Create with AI'),function(){cInsertOrRun('/skill-creator ');});
@@ -1046,7 +1137,7 @@ export const CLAUDE_JS = String.raw`
     C_PLUS_EL=pop;
   }
 
-  /* ===== مودال إنشاء Skill (مربوط مباشرة بـ /api/skills وقاعدة البيانات) ===== */
+  /* ===== مودال إنشاء Skill (يحفظ في جدول skills بقاعدة البيانات) ===== */
   function cOpenSkillModal(){
     var ov=document.createElement('div');
     ov.className='c-modal-ov';
@@ -1102,8 +1193,12 @@ export const CLAUDE_JS = String.raw`
     cCloseMenus();cCloseSlash();
     document.body.classList.toggle('c-subpane',p!=='tools');
     _origPane(p);
-    if(p==='lib'){ready.then(function(){cLoadUserSkills();cRenderHub();});}
-    if(p==='tools'){$('p-tools').classList.remove('show-src','show-std');cUpdateTexts();}
+    if(p==='lib'||p==='plug'){
+      C_HUB_TAB='artifacts';
+      cRenderHub();
+      ready.then(cLoadUserSkills);
+    }
+    if(p==='tools'){$('p-tools').classList.remove('show-src');cUpdateTexts();cRenderRecents();}
   };
   var _origSetLang=setLang;
   setLang=function(l){
@@ -1113,9 +1208,14 @@ export const CLAUDE_JS = String.raw`
     cRenderHub();
   };
 
-  /* تشغيل التهيئة */
+  /* تهيئة فورية */
   cSetupShell();
   pane('tools');
-  ready.then(function(){cLoadUserSkills();cUpdateTexts();});
+  ready.then(function(){
+    cLoadUserSkills();
+    cUpdateTexts();
+    cRenderRecents();
+    cRenderHub();
+  });
 })();
 `;
