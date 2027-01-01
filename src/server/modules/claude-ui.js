@@ -89,14 +89,7 @@ main>header{
 }
 #title{font-size:14px;font-weight:600;color:var(--c-mut);opacity:0;pointer-events:none}
 body.c-subpane #title{opacity:1;pointer-events:auto;color:var(--c-ink)}
-.c-plan-pill{
-  display:inline-flex;align-items:center;gap:6px;background:var(--c-soft);border:1px solid var(--c-line);
-  border-radius:999px;padding:4px 12px;font-size:12px;color:var(--c-mut);position:absolute;left:50%;transform:translateX(-50%);
-}
-.c-plan-pill button{
-  border:0;background:transparent;padding:0;color:var(--c-blue);font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;
-}
-body.c-subpane .c-plan-pill{display:none}
+.c-plan-pill{display:none!important}
 header .group{border-color:var(--c-line);background:var(--c-card)}
 
 /* ===== شاشة المحادثة الرئيسية (#p-tools) ===== */
@@ -145,7 +138,7 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
   font-family:Georgia,'IBM Plex Sans Arabic',serif;font-size:clamp(28px,4vw,40px);font-weight:400;
   letter-spacing:-.5px;color:var(--c-ink);line-height:1.25;
 }
-#p-tools .c-greet svg{width:34px;height:34px;color:var(--c-accent);flex:none}
+#p-tools .c-greet svg{display:none!important}
 #p-tools .tl.empty .tl-dock{
   flex:0 0 auto;width:100%;max-width:700px;padding:0;background:transparent;
 }
@@ -324,6 +317,76 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 .c-pdesc{font-size:12.5px;color:var(--c-mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .c-pbadge{font-size:10px;border:1px solid var(--c-line);border-radius:5px;padding:0 5px;color:var(--c-mut);font-weight:500;flex:none}
 
+/* ===== صفحة تفاصيل المهارة / الإضافة (مطابقة للصورة) ===== */
+.c-dt{max-width:980px;margin:0 auto;padding:22px 28px 64px}
+.c-dt-back{
+  display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:4px 8px;
+  border-radius:8px;font-size:13px;font-weight:500;color:var(--c-mut);margin-bottom:16px;
+}
+.c-dt-back:hover{background:var(--c-soft);color:var(--c-ink)}
+.c-dt-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.c-dt-ico{
+  width:52px;height:52px;min-width:52px;border-radius:14px;border:1px solid var(--c-line);
+  background:var(--c-soft);display:grid;place-items:center;font-size:20px;font-weight:700;color:var(--c-ink);overflow:hidden;
+}
+.c-dt-ico img{width:100%;height:100%;object-fit:cover;display:block}
+.c-dt-meta{flex:1;min-width:180px}
+.c-dt-title{display:flex;align-items:center;gap:8px;font-size:24px;font-weight:600;color:var(--c-ink);line-height:1.25}
+.c-dt-sub{font-size:13px;color:var(--c-mut);margin-top:3px;direction:ltr;unicode-bidi:isolate}
+.c-dt-acts{display:flex;align-items:center;gap:8px;flex:none}
+.c-dt-acts .c-dt-add{
+  height:36px;padding:0 18px;border-radius:9px;border:1px solid var(--c-ink);
+  background:var(--c-ink);color:var(--c-bg);font-size:13.5px;font-weight:600;
+}
+.c-dt-acts .c-dt-add.added{background:var(--c-card);color:var(--c-ink);border-color:var(--c-line)}
+.c-dt-acts .c-dt-btn{
+  height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--c-line);background:var(--c-card);
+  color:var(--c-ink);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px;
+}
+.c-dt-tabs{display:flex;gap:20px;border-bottom:1px solid var(--c-line);margin-bottom:20px}
+.c-dt-tabs button{
+  border:0;background:transparent;border-radius:0;padding:10px 2px;font-size:13.5px;font-weight:500;
+  color:var(--c-mut);position:relative;display:inline-flex;align-items:center;gap:6px;
+}
+.c-dt-tabs button.on{color:var(--c-ink);font-weight:600}
+.c-dt-tabs button.on::after{content:'';position:absolute;inset:auto 0 -1px 0;height:2px;background:var(--c-ink);border-radius:2px}
+.c-dt-body{font-size:14.5px;line-height:1.75;color:var(--c-ink)}
+.c-dt-card{
+  background:var(--c-card);border:1px solid var(--c-line);border-radius:14px;padding:16px 18px;margin-top:16px;
+}
+.c-dt-card pre{
+  margin:8px 0 0;padding:12px;border-radius:10px;background:var(--c-soft);border:1px solid var(--c-line);
+  font:12.5px/1.6 ui-monospace,Consolas,monospace;overflow-x:auto;direction:ltr;text-align:left;
+}
+.c-files-box{
+  display:grid;grid-template-columns:240px minmax(0,1fr);border:1px solid var(--c-line);
+  border-radius:14px;overflow:hidden;background:var(--c-card);min-height:380px;
+}
+.c-files-tree{
+  background:var(--c-side);border-inline-end:1px solid var(--c-line);padding:12px 8px;
+  display:flex;flex-direction:column;gap:2px;font-size:13px;
+}
+.c-ft-dir{padding:6px 10px;font-weight:600;color:var(--c-mut);font-size:12px}
+.c-ft-it{
+  display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;
+  border-radius:8px;padding:7px 10px;font-size:13px;color:var(--c-ink);text-align:start;justify-content:flex-start;
+  font-family:ui-monospace,Consolas,monospace;
+}
+.c-ft-it:hover{background:var(--c-hover)}
+.c-ft-it.on{background:var(--c-soft);font-weight:600}
+.c-files-view{display:flex;flex-direction:column;min-width:0}
+.c-fv-h{
+  display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--c-line);
+  font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--c-mut);background:var(--c-card);
+}
+.c-fv-b{flex:1;padding:18px 20px;overflow:auto;font-size:13.5px;line-height:1.7}
+.c-fv-b pre{margin:0;font:12.5px/1.6 ui-monospace,Consolas,monospace;direction:ltr;text-align:left;white-space:pre-wrap}
+.c-empty-lib{
+  text-align:center;padding:42px 20px;border:1px dashed var(--c-line);border-radius:16px;background:var(--c-side);color:var(--c-mut);
+}
+.c-empty-lib b{display:block;color:var(--c-ink);font-size:15px;margin-bottom:6px}
+.c-empty-lib button{margin-top:12px;background:var(--c-ink);color:var(--c-bg);border-color:var(--c-ink);border-radius:9px;padding:8px 16px;font-weight:600}
+
 /* مودال إنشاء Skill / Connector / MCP */
 .c-modal-ov{
   position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.42);backdrop-filter:blur(4px);
@@ -351,7 +414,8 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 /* استجابة الهاتف */
 @media(max-width:960px){.c-pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){
-  .c-pgrid{grid-template-columns:1fr}
+  .c-pgrid,.c-files-box{grid-template-columns:1fr}
+  .c-files-tree{border-inline-end:0;border-bottom:1px solid var(--c-line)}
   .c-hub{padding:16px 14px 36px}
   .c-hub-top h1{font-size:24px}
   .c-plan-pill,.c-model-lbl{display:none}
@@ -389,8 +453,58 @@ export const CLAUDE_JS = String.raw`
   var C_HUB_TAB='all';
   var C_HUB_Q='';
   var C_CUR_SESSION=null;
+  var C_DETAIL_ITEM=null;
+  var C_DETAIL_RETURN='plug';
   var C_MOUNTED={};
   var C_PLUS_EL=null,C_SUB_EL=null,C_TIP_EL=null,C_SLASH_EL=null,C_SLASH_IDX=0,C_SLASH_LIST=[];
+
+  function cAddedKey(){return 'c_added_u_'+cUid();}
+  function cGetAdded(){return cGetJSON(cAddedKey(),[]);}
+  function cIsAdded(id){return cGetAdded().indexOf(id)>=0;}
+  function cToggleAdd(id){
+    var list=cGetAdded();
+    var idx=list.indexOf(id);
+    if(idx>=0)list.splice(idx,1);else list.push(id);
+    cSetJSON(cAddedKey(),list);
+    return idx<0;
+  }
+
+  /* استخراج سكربت برمجي اختياري من body المهارة */
+  function cExtractScript(body){
+    var m=/\x60\x60\x60js-script\s*\n([\s\S]*?)\x60\x60\x60/i.exec(String(body||''));
+    return m?m[1].trim():'';
+  }
+  function cStripScript(body){
+    return String(body||'').replace(/\x60\x60\x60js-script\s*\n[\s\S]*?\x60\x60\x60/ig,'').trim();
+  }
+  function cRunSkillScriptInline(title,script,inputText){
+    pane('tools');
+    tl().classList.remove('empty');
+    var feed=$('feed');
+    cEnsureSession(title);
+    var card=el(feed,'div','msg c-inline-art');
+    card.innerHTML=
+      '<div class="c-ia-h">'+
+        '<span class="c-ia-ico">&lt;/&gt;</span>'+
+        '<div class="c-ia-t"><b dir="auto">'+esc(title)+'</b><small>Script Output</small></div>'+
+        '<div class="c-ia-a"><button type="button" class="c-ia-full" title="Fullscreen">'+ic(C_SVG.full)+'</button><button type="button" class="c-ia-close" title="Close">✕</button></div>'+
+      '</div>'+
+      '<div class="c-ia-b" style="min-height:180px;max-height:460px"></div>';
+    var body=card.querySelector('.c-ia-b');
+    card.querySelector('.c-ia-full').onclick=function(){card.classList.toggle('full');};
+    card.querySelector('.c-ia-close').onclick=function(){card.remove();tstate();};
+    var iframe=document.createElement('iframe');
+    iframe.setAttribute('sandbox','allow-scripts');
+    iframe.style.cssText='width:100%;height:260px;border:0;background:#fff';
+    var safeInput=JSON.stringify(String(inputText||''));
+    var html='<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Inter,sans-serif;padding:14px;margin:0;color:#141413;font-size:14px;line-height:1.6}pre{background:#f3f1ec;padding:10px;border-radius:8px;overflow:auto}</style></head><body><div id="out"></div><script>'+
+      'var INPUT='+safeInput+';var _out=document.getElementById("out");function print(x){var p=document.createElement("pre");p.textContent=typeof x==="object"?JSON.stringify(x,null,2):String(x);_out.appendChild(p);}'+
+      'try{'+script.replace(/<\/script/gi,'<\\/script')+'}catch(e){print("Error: "+e.message);}'+
+      '<\/script></body></html>';
+    iframe.srcdoc=html;
+    body.appendChild(iframe);
+    tstate();tscroll(card,'start');
+  }
 
   function cTr(ar,fr,en){return tr({ar:ar,fr:fr,en:en});}
   function cGetJSON(k,def){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v!=null?v:def;}catch(e){return def;}}
@@ -767,8 +881,13 @@ export const CLAUDE_JS = String.raw`
       }
       return {
         id:'uskill-'+s.id,kind:'skill',active:!s.builtin,builtin:!!s.builtin,icon:'skill',letter:'/',
-        cmd:'/'+s.name,title:s.name,label:'/'+s.name,desc:s.descr||(s.body||'').slice(0,80),userSkill:s,
-        run:function(){cInsertOrRun('/'+s.name+' ');}
+        cmd:'/'+s.name,title:s.name,label:'/'+s.name,desc:s.descr||cStripScript(s.body||'').slice(0,80),
+        body:s.body||'',userSkill:s,script:cExtractScript(s.body||''),
+        run:function(){
+          var sc=cExtractScript(s.body||'');
+          if(sc){cRunSkillScriptInline(s.name,sc,'');}
+          else cInsertOrRun('/'+s.name+' ');
+        }
       };
     });
     var userSkills=dbSkills.filter(function(s){return !s.builtin;});
@@ -914,6 +1033,12 @@ export const CLAUDE_JS = String.raw`
       /* إذا كان الأمر مطابقاً لمهارة تفاعلية (ECG / Drugs / ICU / Mind Map) نفتحها مباشرة داخل الدردشة */
       if(v.charAt(0)==='/'){
         var cmd0=v.split(/\s+/)[0].slice(1).toLowerCase();
+        var rest=v.slice(cmd0.length+1).trim();
+        var dbSk=(C_DB_SKILLS||[]).filter(function(s){return s.name.toLowerCase()===cmd0;})[0];
+        if(dbSk){
+          var sc=cExtractScript(dbSk.body||'');
+          if(sc){$('say').value='';grow();cCloseSlash();cRunSkillScriptInline(dbSk.name,sc,rest);return;}
+        }
         var inter=cBuiltinSkills().filter(function(s){
           return (s.id===cmd0||(s.cmd&&s.cmd.slice(1)===cmd0))&&(s.id==='ecg-generator'||s.id==='drugs-guide'||s.id==='icu-room'||s.id==='mind-map'||s.id==='skill-creator');
         })[0];
@@ -974,22 +1099,19 @@ export const CLAUDE_JS = String.raw`
     var gr=$('cGreet');
     if(gr){
       var hi=nm?cTr('مرحباً، ','Bonjour, ','Welcome, ')+esc(nm):cTr('كيف أساعدك اليوم؟','Comment puis-je vous aider ?','How can I help you today?');
-      gr.innerHTML=C_SVG.star+'<span dir="auto">'+hi+'</span>';
+      gr.innerHTML='<span dir="auto">'+hi+'</span>';
     }
     var say=$('say');
     if(say&&!SRC&&!PEND)say.placeholder=cTr('كيف أساعدك اليوم؟ (اكتب / للمهارات)','Comment puis-je vous aider ? (/ pour les skills)','How can I help you today? (type / for skills)');
     var pp=$('cPlanPill');
-    if(pp){
-      pp.innerHTML='<span>'+esc(cTr('الخطة المجانية','Offre gratuite','Free plan'))+'</span> · <button type="button" id="cUpgBtn">'+esc(cTr('ترقية','Mettre à niveau','Upgrade'))+'</button>';
-      var ub=$('cUpgBtn');if(ub)ub.onclick=function(){if(typeof openSub==='function')openSub();else openSettings('acc');};
-    }
+    if(pp)pp.innerHTML='';
     var rt=$('cRecTitle');if(rt)rt.textContent=cTr('جلساتك','Vos sessions','Your chats');
 
-    /* الشريط الجانبي: فقط New + Your library + Explore artifacts */
+    /* الشريط الجانبي: New + Your library + Explore */
     var newB=$('new');if(newB)newB.innerHTML=ic(I.plus)+'<span>'+esc(cTr('جلسة جديدة','Nouveau','New'))+'</span>';
     var navs=[
       ['lib',C_SVG.lib,cTr('مكتبتك','Bibliothèque','Your library')],
-      ['plug',C_SVG.compass,'Explore artifacts']
+      ['plug',C_SVG.compass,'Explore']
     ];
     navs.forEach(function(a){
       var b=document.querySelector('aside [data-p='+a[0]+']');
@@ -1036,7 +1158,7 @@ export const CLAUDE_JS = String.raw`
     };
     addItem(C_SVG.up,cTr('رفع ملف','Importer','Upload'),'<span class="c-kbd">Ctrl+U</span>',function(){if(!needLogin())$('fi').click();});
     addItem(C_SVG.file,cTr('لصق نص كمصدر','Coller un texte','Paste text'),'',function(){$('p-tools').classList.add('show-src');if(typeof openPaste==='function')openPaste();});
-    addItem(C_SVG.grid,'Explore artifacts','',function(){pane('plug');});
+    addItem(C_SVG.grid,'Explore','',function(){pane('plug');});
     el(pop,'hr','');
     var plgBtn=addItem(C_SVG.plug,cTr('المهارات (Skills)','Skills','Skills'),ic(C_SVG.arrow),function(ev){
       ev.stopPropagation();cOpenPluginsSub(plgBtn);
@@ -1060,7 +1182,7 @@ export const CLAUDE_JS = String.raw`
     var sub=document.createElement('div');
     sub.className='c-pop c-pop-sub';
     sub.innerHTML='<div class="c-pop-search"><input type="search" id="cSubQ" placeholder="'+esc(cTr('بحث في المهارات…','Rechercher…','Search skills'))+'"></div><div class="c-pop-scroll" id="cSubList"></div><hr>';
-    var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>Explore artifacts</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
+    var mng=btn(sub,'c-pop-it',ic(C_SVG.plug)+'<span>Explore</span><span class="c-meta">'+ic(C_SVG.ext)+'</span>',function(){
       cCloseMenus();pane('plug');
     });
     mng.style.fontWeight='600';
@@ -1076,11 +1198,17 @@ export const CLAUDE_JS = String.raw`
       var box=sub.querySelector('#cSubList');box.innerHTML='';
       var ql=String(q||'').toLowerCase().trim();
       var all=cAllPlugins();
-      all.userSkills.concat(all.builtin).forEach(function(sk){
-        var hay=(sk.title+' '+sk.label+' '+sk.desc+' '+(sk.cmd||'')).toLowerCase();
+      var addedIds=cGetAdded();
+      var addedItems=all.userSkills.concat(all.builtin.filter(function(s){return addedIds.indexOf(s.id)>=0;})).concat(cArtifactsList().filter(function(a){return addedIds.indexOf(a.id)>=0;})).concat(all.connectors.filter(function(c){return addedIds.indexOf(c.id)>=0;}));
+      if(!addedItems.length){
+        el(box,'div','c-rec-empty',esc(cTr('لم تضف مهارات بعد — افتح Explore لإضافة مهارة','Aucun skill ajouté — ouvrez Explore','No skills added yet — open Explore to add')));
+        return;
+      }
+      addedItems.forEach(function(sk){
+        var hay=(sk.title+' '+(sk.label||'')+' '+(sk.desc||'')+' '+(sk.cmd||'')).toLowerCase();
         if(ql&&hay.indexOf(ql)<0)return;
         var b=btn(box,'c-pop-it',ic(C_SVG.file)+'<span>'+esc(sk.title)+'</span>',function(){cCloseMenus();sk.run();});
-        b.onmouseenter=function(){cShowTip(b,sk.title,sk.desc);};
+        b.onmouseenter=function(){cShowTip(b,sk.title,sk.desc||'');};
       });
     }
     fill('');
@@ -1140,19 +1268,97 @@ export const CLAUDE_JS = String.raw`
       '<div class="c-pcard-sub">'+esc(sub)+'</div></div>';
   }
 
-  function cRenderHubInto(root,heading){
+  /* ===== صفحة تفاصيل المهارة / الـ Artifact / الموصل (مطابقة للصورة) ===== */
+  function cOpenDetail(item,returnPane){
+    C_DETAIL_ITEM=item;
+    C_DETAIL_RETURN=returnPane||'plug';
+    cRenderHub();
+  }
+
+  function cRenderDetailInto(root,item){
+    if(!root||!item)return;
+    var added=cIsAdded(item.id)||!!item.userSkill;
+    var dtTab=root._dtTab||'overview';
+    var selFile=root._selFile||'SKILL.md';
+    var bodyTxt=cStripScript(item.body||item.desc||'');
+    var scriptTxt=item.script||cExtractScript(item.body||'');
+    var files=[
+      {name:'plugin.json',content:JSON.stringify({name:item.title,kind:item.kind||'skill',version:'1.0.0',description:item.desc||'',command:item.cmd||('/'+item.title),hasScript:!!scriptTxt},null,2)},
+      {name:'SKILL.md',content:'# '+item.title+'\n\n'+(item.desc||'')+'\n\n## Instructions\n'+(bodyTxt||item.desc||'')+'\n\n## Usage\n'+(item.cmd||('/'+item.title))}
+    ];
+    if(scriptTxt)files.push({name:'script.js',content:scriptTxt});
+    var activeFile=files.filter(function(f){return f.name===selFile;})[0]||files[0];
+
+    var icoHtml=item.img?'<img src="'+esc(item.img)+'" alt="">':esc(item.letter||'S');
+    var ver=item.verified?C_VERIFIED_SVG:'';
+    var sub=item.sub||(item.userSkill?cTr('مهارة خاصة بك','Private skill','Private skill'):'sinusale/skills');
+
+    var h='<div class="c-dt">';
+    h+='<button type="button" class="c-dt-back" id="cDtBack">← '+esc(cTr('رجوع','Retour','Back'))+'</button>';
+    h+='<div class="c-dt-head">'+
+      '<div class="c-dt-ico">'+icoHtml+'</div>'+
+      '<div class="c-dt-meta"><div class="c-dt-title"><span>'+esc(item.title)+'</span>'+ver+'</div><div class="c-dt-sub">'+esc(sub)+'</div></div>'+
+      '<div class="c-dt-acts">'+
+        '<button type="button" class="c-dt-btn" id="cDtTry">'+esc(cTr('تشغيل في الدردشة','Ouvrir','Open in chat'))+'</button>'+
+        (item.userSkill?'':'<button type="button" class="c-dt-add'+(added?' added':'')+'" id="cDtAdd">'+(added?esc(cTr('تمت الإضافة ✓','Ajouté ✓','Added ✓')):esc(cTr('إضافة','Ajouter','Add')))+'</button>')+
+      '</div></div>';
+
+    h+='<div class="c-dt-tabs">'+
+      '<button type="button" data-dtt="overview" class="'+(dtTab==='overview'?'on':'')+'">Overview</button>'+
+      '<button type="button" data-dtt="files" class="'+(dtTab==='files'?'on':'')+'">Files · '+files.length+'</button>'+
+    '</div>';
+
+    if(dtTab==='overview'){
+      h+='<div class="c-dt-body">';
+      h+='<p>'+esc(item.desc||'')+'</p>';
+      h+='<div class="c-dt-card"><b>'+esc(cTr('طريقة الاستعمال','Utilisation','Installation & Usage'))+'</b><pre>'+esc(item.cmd||('/'+item.title))+'</pre></div>';
+      if(scriptTxt){
+        h+='<div class="c-dt-card"><b>script.js</b><pre>'+esc(scriptTxt)+'</pre></div>';
+      }
+      h+='</div>';
+    }else{
+      h+='<div class="c-files-box">'+
+        '<div class="c-files-tree"><div class="c-ft-dir">skills / '+esc(item.title)+'</div>'+
+        files.map(function(f){return '<button type="button" class="c-ft-it'+(f.name===activeFile.name?' on':'')+'" data-fn="'+esc(f.name)+'">'+esc(f.name)+'</button>';}).join('')+
+        '</div>'+
+        '<div class="c-files-view"><div class="c-fv-h"><span>/'+esc(activeFile.name)+'</span></div><div class="c-fv-b"><pre>'+esc(activeFile.content)+'</pre></div></div>'+
+      '</div>';
+    }
+    h+='</div>';
+    root.innerHTML=h;
+
+    root.querySelector('#cDtBack').onclick=function(){C_DETAIL_ITEM=null;cRenderHub();};
+    root.querySelector('#cDtTry').onclick=function(){C_DETAIL_ITEM=null;item.run();};
+    var addBtn=root.querySelector('#cDtAdd');
+    if(addBtn){
+      addBtn.onclick=function(){
+        var now=cToggleAdd(item.id);
+        toast(now?('✓ '+cTr('تمت الإضافة إلى مكتبتك و +','Ajouté à votre bibliothèque','Added to your library & +')):cTr('تمت الإزالة','Retiré','Removed'));
+        cRenderDetailInto(root,item);
+      };
+    }
+    root.querySelectorAll('[data-dtt]').forEach(function(b){b.onclick=function(){root._dtTab=b.dataset.dtt;cRenderDetailInto(root,item);};});
+    root.querySelectorAll('[data-fn]').forEach(function(b){b.onclick=function(){root._selFile=b.dataset.fn;cRenderDetailInto(root,item);};});
+  }
+
+  function cRenderHubInto(root,heading,onlyMine){
     if(!root)return;
+    if(C_DETAIL_ITEM&&((onlyMine&&C_DETAIL_RETURN==='lib')||(!onlyMine&&C_DETAIL_RETURN==='plug'))){
+      cRenderDetailInto(root,C_DETAIL_ITEM);
+      return;
+    }
     var all=cAllPlugins();
     var arts=cArtifactsList();
+    var addedIds=cGetAdded();
     var q=C_HUB_Q.toLowerCase().trim();
     var match=function(x){
       if(!q)return true;
       return (x.title+' '+(x.label||'')+' '+(x.desc||'')+' '+(x.sub||'')).toLowerCase().indexOf(q)>=0;
     };
 
-    var conns=all.connectors.filter(match);
-    var skills=all.userSkills.concat(all.builtin).filter(match);
-    var artifacts=arts.filter(match);
+    var conns=all.connectors.filter(function(c){return !onlyMine||addedIds.indexOf(c.id)>=0;}).filter(match);
+    var skills=(onlyMine?all.userSkills.concat(all.builtin.filter(function(s){return addedIds.indexOf(s.id)>=0;})):all.userSkills.concat(all.builtin)).filter(match);
+    var artifacts=arts.filter(function(a){return !onlyMine||addedIds.indexOf(a.id)>=0;}).filter(match);
 
     var h='';
     h+='<div class="c-hub-bar">';
@@ -1169,18 +1375,25 @@ export const CLAUDE_JS = String.raw`
     h+='<button type="button" class="c-new-btn cHubNew">'+esc(cTr('إضافة ▾','Ajouter ▾','Add ▾'))+'</button>';
     h+='</div></div>';
 
-    if(C_HUB_TAB==='all'||C_HUB_TAB==='connectors'){
-      h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Connectors</b><span>'+conns.length+'</span></div><div class="c-pgrid cGridConn"></div></div>';
-    }
-    if(C_HUB_TAB==='all'||C_HUB_TAB==='artifacts'){
-      h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Artifacts</b><span>'+artifacts.length+'</span></div><div class="c-pgrid cGridArt"></div></div>';
-    }
-    if(C_HUB_TAB==='all'||C_HUB_TAB==='skills'){
-      h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Skills</b><span>'+skills.length+'</span></div><div class="c-pgrid cGridSkill"></div></div>';
+    if(onlyMine&&!conns.length&&!skills.length&&!artifacts.length&&!q){
+      h+='<div class="c-empty-lib"><b>'+esc(cTr('مكتبتك فارغة حالياً','Votre bibliothèque est vide','Your library is empty'))+'</b>'+
+        '<span>'+esc(cTr('افتح Explore لإضافة المهارات أو الموصلات أو Artifacts، وستظهر هنا وفي زر +','Ouvrez Explore pour ajouter des skills','Open Explore to add skills, connectors, or artifacts — they will appear here and in the + menu.'))+'</span><br>'+
+        '<button type="button" id="cGoExpBtn">Explore</button></div>';
+    }else{
+      if(C_HUB_TAB==='all'||C_HUB_TAB==='connectors'){
+        if(!onlyMine||conns.length)h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Connectors</b><span>'+conns.length+'</span></div><div class="c-pgrid cGridConn"></div></div>';
+      }
+      if(C_HUB_TAB==='all'||C_HUB_TAB==='artifacts'){
+        if(!onlyMine||artifacts.length)h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Artifacts</b><span>'+artifacts.length+'</span></div><div class="c-pgrid cGridArt"></div></div>';
+      }
+      if(C_HUB_TAB==='all'||C_HUB_TAB==='skills'){
+        if(!onlyMine||skills.length)h+='<div class="c-hub-sec"><div class="c-hub-sec-h"><b>Skills</b><span>'+skills.length+'</span></div><div class="c-pgrid cGridSkill"></div></div>';
+      }
     }
 
     root.innerHTML=h;
 
+    var goExp=root.querySelector('#cGoExpBtn');if(goExp)goExp.onclick=function(){pane('plug');};
     var qi=root.querySelector('.cHubQ');
     if(qi)qi.oninput=function(){C_HUB_Q=qi.value;cRenderHub();var n=root.querySelector('.cHubQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}};
     root.querySelectorAll('[data-ht]').forEach(function(b){b.onclick=function(){C_HUB_TAB=b.dataset.ht;cRenderHub();};});
@@ -1191,7 +1404,7 @@ export const CLAUDE_JS = String.raw`
       var g=root.querySelector('.'+cls);if(!g)return;
       if(!list.length){el(g,'div','mut',esc(cTr('لا توجد عناصر','Aucun élément','No items')));return;}
       list.forEach(function(item){
-        var b=btn(g,'c-pcard',cCardHtml(item),function(){item.run();});
+        var b=btn(g,'c-pcard',cCardHtml(item),function(){cOpenDetail(item,onlyMine?'lib':'plug');});
         b.title=item.desc||item.title;
       });
     };
@@ -1201,8 +1414,8 @@ export const CLAUDE_JS = String.raw`
   }
 
   function cRenderHub(){
-    cRenderHubInto($('cHub'),cTr('مكتبتك','Votre bibliothèque','Your library'));
-    cRenderHubInto($('cHubExplore'),'Explore artifacts');
+    cRenderHubInto($('cHub'),cTr('مكتبتك','Votre bibliothèque','Your library'),true);
+    cRenderHubInto($('cHubExplore'),'Explore',false);
   }
 
   /* ===== قائمة New v ===== */
@@ -1229,7 +1442,8 @@ export const CLAUDE_JS = String.raw`
       '<div class="c-modal-b">'+
       '<div><label>'+esc(cTr('اسم الأمر (a-z, 0-9, -)','Nom (a-z, 0-9, -)','Name (a-z, 0-9, -)'))+'</label><input id="cmSkName" dir="ltr" placeholder="my-skill"></div>'+
       '<div><label>'+esc(cTr('الوصف','Description','Description'))+'</label><input id="cmSkDesc" placeholder="'+esc(cTr('ماذا تفعل هذه المهارة؟','Que fait ce skill ?','What does this skill do?'))+'"></div>'+
-      '<div><label>'+esc(cTr('التعليمات','Instructions','Instructions'))+'</label><textarea id="cmSkBody" rows="6" dir="auto" placeholder="'+esc(cTr('اكتب التعليمات التي سيتبعها المساعد...','Écrivez les instructions...','Write instructions for the assistant...'))+'"></textarea></div>'+
+      '<div><label>'+esc(cTr('التعليمات','Instructions','Instructions'))+'</label><textarea id="cmSkBody" rows="4" dir="auto" placeholder="'+esc(cTr('اكتب التعليمات التي سيتبعها المساعد...','Écrivez les instructions...','Write instructions for the assistant...'))+'"></textarea></div>'+
+      '<div><label>'+esc(cTr('سكربت برمجي اختياري (JavaScript)','Script JS (optionnel)','Executable Script (JS, optional)'))+'</label><textarea id="cmSkScript" rows="4" dir="ltr" style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px" placeholder="print(&quot;Hello from skill!&quot;);"></textarea></div>'+
       '</div><div class="c-modal-f"><button type="button" id="cmCancel">'+esc(cTr('إلغاء','Annuler','Cancel'))+'</button><button type="button" class="solid" id="cmSave">'+esc(cTr('حفظ','Enregistrer','Save'))+'</button></div></div>';
     document.body.appendChild(ov);
     var close=function(){ov.remove();};
@@ -1238,8 +1452,11 @@ export const CLAUDE_JS = String.raw`
     ov.onclick=function(e){if(e.target===ov)close();};
     ov.querySelector('#cmSave').onclick=function(){
       if(needLogin()){close();return;}
-      post('/api/skills',{act:'save',name:ov.querySelector('#cmSkName').value,descr:ov.querySelector('#cmSkDesc').value,body:ov.querySelector('#cmSkBody').value})
-        .then(function(){toast('✓ '+cTr('تم حفظ المهارة','Skill enregistré','Skill saved'));close();cLoadUserSkills();})
+      var rawBody=ov.querySelector('#cmSkBody').value.trim();
+      var rawScript=ov.querySelector('#cmSkScript').value.trim();
+      var finalBody=rawBody+(rawScript?('\n\n\x60\x60\x60js-script\n'+rawScript+'\n\x60\x60\x60'):'');
+      post('/api/skills',{act:'save',name:ov.querySelector('#cmSkName').value,descr:ov.querySelector('#cmSkDesc').value,body:finalBody})
+        .then(function(){toast('✓ '+cTr('تم حفظ المهارة الخاصة بك','Skill privé enregistré','Private skill saved'));close();cLoadUserSkills();})
         .catch(function(){toast(cTr('تحقق من الاسم (a-z, 0-9, -) والتعليمات','Vérifiez le nom et les instructions','Check name (a-z, 0-9, -) and instructions'));});
     };
   }
@@ -1278,6 +1495,7 @@ export const CLAUDE_JS = String.raw`
     document.body.classList.toggle('c-subpane',p!=='tools');
     _origPane(p);
     if(p==='lib'||p==='plug'){
+      C_DETAIL_ITEM=null;
       cRenderHub();
       ready.then(function(){cLoadUserSkills();cLoadD1Plugins();});
     }
