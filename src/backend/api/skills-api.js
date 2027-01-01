@@ -4,7 +4,7 @@ import {
   saveUserSkill,
   deleteUserSkill,
   findSkillInstruction,
-} from "../../db/skills.js";
+} from "../../sql/skills.js";
 
 const json = (d, status = 200) =>
   new Response(JSON.stringify(d), {

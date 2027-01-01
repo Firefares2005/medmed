@@ -3,16 +3,16 @@ import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import puppeteer from "@cloudflare/puppeteer";
 import { unzipSync, strFromU8 } from "fflate";
-import { agentCommand, agentCallback } from "./modules/agent.js";
+import { agentCommand, agentCallback } from "./bot/agent.js";
 import CryptoJS from "crypto-js";
-import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./modules/stats.js";
-import { CHALLENGE_HTML } from "./pages/challenge-page.js";
-import { ICON } from "./modules/icon-data.js";
+import { recordAnswer, pollRegister, onPollAnswer, doTop, doMe } from "./bot/stats.js";
+import { CHALLENGE_HTML } from "../frontend/pages/challenge-page.js";
+import { ICON } from "../frontend/styles/icon-data.js";
 import { userPhoto } from "./api/plugins-api.js";
-import { MINDMAP_HTML } from "./pages/mindmap-page.js";
-import { SITE_HTML } from "./pages/site-page.js";
-import { PROFILE_HTML } from "./pages/profile-page.js";
-import { renderPluginShare } from "./pages/plugin-share-page.js";
+import { MINDMAP_HTML } from "../frontend/pages/mindmap-page.js";
+import { SITE_HTML } from "../frontend/pages/site-page.js";
+import { PROFILE_HTML } from "../frontend/pages/profile-page.js";
+import { renderPluginShare } from "../frontend/pages/plugin-share-page.js";
 import { handleLab } from './api/lab-api.js';
 import { handlePlugins } from './api/plugins-api.js';
 import { handleQuizExtra } from './api/quiz-api.js';
@@ -20,10 +20,10 @@ import { handleWorkspace, handleWsUpload, handleWsFile } from './api/workspace-a
 import { handleResources } from './api/resources-api.js';
 import { handleLibrary } from './api/library-api.js';
 import { handleSkills, applySkill, getAllUserAndSystemSkills } from './api/skills-api.js';
-import { thinkAndRespond } from '../backend/thinking.js';
-import { qbankChatConnector } from '../backend/qbank-connector.js';
+import { thinkAndRespond } from './thinking.js';
+import { qbankChatConnector } from './qbank-connector.js';
 import { handleQUpload } from './api/qupload-api.js';
-import { ecgAnswers } from './modules/ecg-answers.js';
+import { ecgAnswers } from './bot/ecg-answers.js';
 
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODELS = [

@@ -297,6 +297,7 @@ const CORE_BOOT_JS = String.raw`
     cRenderRecents();
     cRenderHub();
   });
+})();
 `;
 
 export const FRONTEND_JS = [

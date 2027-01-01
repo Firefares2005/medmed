@@ -1,9 +1,9 @@
-import { ICON } from '../modules/icon-data.js';
+import { ICON } from '../styles/icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
-import { TOOLS_CLEAN_CSS } from '../modules/tools-clean.js';
+import { TOOLS_CLEAN_CSS } from '../styles/tools-clean.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
 import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
-import { FRONTEND_CSS, FRONTEND_JS } from '../../frontend/index.js';
+import { FRONTEND_CSS, FRONTEND_JS } from '../index.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
