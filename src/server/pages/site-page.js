@@ -2,24 +2,7 @@ import { ICON } from '../modules/icon-data.js';
 import { TOOLS_CSS, TOOLS_HTML, TOOLS_JS } from './tools-page.js';
 import { TOOLS_CLEAN_CSS } from '../modules/tools-clean.js';
 import { ACCOUNT_CSS, ACCOUNT_HTML, ACCOUNT_JS } from './account-page.js';
-import { ECG_CSS, ECG_HTML, ECG_JS } from './ecg-page.js';
-import { DRUGS_CSS, DRUGS_JS } from './drugs-page.js';
-import { PLG_CSS, PLG_HTML, PLG_JS } from './plugins-page.js';
-import { QX_CSS, QX_JS } from '../modules/quiz-extras.js';
-import { LAB_CSS, LAB_HTML, LAB_JS } from './lab-page.js';
 import { SUB_CSS, SUB_HTML, SUB_JS } from './subscribe-page.js';
-import { SESSION_CSS, SESSION_HTML, SESSION_JS } from './session-page.js';
-import { MONACO_CSS, MONACO_JS } from '../modules/plugins-monaco.js';
-import { ICONS_JS } from '../modules/plugins-icons.js';
-import { SANDBOX_JS } from '../modules/plugins-sandbox.js';
-import { WS_CSS, WS_HTML, WS_JS } from './workspace-page.js';
-import { FEED_CSS, FEED_HTML, FEED_JS } from './feed-page.js';
-import { UI_CSS, UI_JS } from '../modules/ui-clean.js';
-import { RT_CSS, RT_JS } from '../modules/reader-tools.js';
-import { SNOW_CSS, SNOW_JS } from './snow-page.js';
-import { SIM_CSS, SIM_JS } from '../modules/ecos-sim.js';
-import { LIB_CSS, LIB_HTML, LIB_JS } from './library-page.js';
-import { QU_CSS, QU_HTML, QU_JS } from './qupload-page.js';
 import { CLAUDE_CSS, CLAUDE_JS } from '../modules/claude-ui.js';
 
 export const SITE_HTML = String.raw`<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8">
@@ -131,25 +114,10 @@ input:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 4px var(--soft)}
 @keyframes pop{50%{transform:scale(1.025)}}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.2}}
-${SESSION_CSS}
 ${TOOLS_CSS}
 ${TOOLS_CLEAN_CSS}
 ${ACCOUNT_CSS}
-${ECG_CSS}
-${DRUGS_CSS}
-${PLG_CSS}
-${MONACO_CSS}
-${QX_CSS}
-${LAB_CSS}
 ${SUB_CSS}
-${WS_CSS}
-${FEED_CSS}
-${UI_CSS}
-${RT_CSS}
-${SNOW_CSS}
-${SIM_CSS}
-${LIB_CSS}
-${QU_CSS}
 ${CLAUDE_CSS}
 /* الهاتف و Mini App: الشريط الجانبي يصبح شريطاً سفلياً ثابتاً */
 @media(max-width:700px){
@@ -224,22 +192,11 @@ aside button[hidden],body.wide aside button[hidden]{display:none}
     <div class="group" dir="ltr"><button data-t="light"></button><button data-t="cream"></button><button data-t="dark"></button></div>
   </div></header>
   <div id="panes">
-    <section class="pane" id="p-home"><div class="hm"><h1>ماذا نفعل اليوم؟</h1><div class="cmp"><textarea id="hsay" rows="2" dir="auto" aria-label="رسالتك" placeholder="اكتب ما تريد..."></textarea><button id="hsend" aria-label="إرسال">↑</button></div><div class="hch"><button data-go="qb">بنك الأسئلة</button><button data-go="tools">الاستوديو</button><button data-go="mind">الخرائط الذهنية</button></div></div></section>
-    <section class="pane" id="p-con"><div class="wrap"><h2>Connectors</h2><p class="hsub">ربط المنصة بخدماتك وبياناتك</p><p class="hsub">قريباً</p></div></section>
-    <section class="pane" id="p-skill"><div class="wrap sk-f"><h2>Skills</h2><input id="skName" dir="ltr" placeholder="name (a-z, 0-9, -)" aria-label="اسم المهارة"><input id="skDesc" placeholder="الوصف" aria-label="الوصف"><textarea id="skBody" rows="6" dir="auto" placeholder="التعليمات" aria-label="التعليمات"></textarea><button id="skSave">حفظ</button><div id="skList"></div></div></section>
-    <section class="pane" id="p-flow"><div class="wrap"><h2>Workflows</h2><p class="hsub">خطوات مترابطة في محرر بصري</p><p class="hsub">قريباً</p></div></section>
-    <section class="pane" id="p-qb"><div class="wrap" id="home"></div></section>
     <section class="pane on" id="p-tools">${TOOLS_HTML}</section>
-    <section class="pane" id="p-mind"></section>
-    <section class="pane" id="p-plug">${PLG_HTML}</section>
-    <section class="pane" id="p-lab">${LAB_HTML}</section>
-    <section class="pane" id="p-ws">${WS_HTML}</section>
-    <section class="pane" id="p-feed">${FEED_HTML}</section>
-    <section class="pane" id="p-lib">${LIB_HTML}</section>
-    <section class="pane" id="p-up">${QU_HTML}</section>
+    <section class="pane" id="p-plug"></section>
+    <section class="pane" id="p-lib"></section>
   </div>
 </main>
-${SESSION_HTML}
 <div id="toast" role="status"></div>
 ${SUB_HTML}
 ${ACCOUNT_HTML}
@@ -334,7 +291,7 @@ function setLang(l){
   all('[data-l]',function(b){b.classList.toggle('on',b.dataset.l===lang);});
   all('[data-k]',function(e){e.textContent=T[e.dataset.k];});
   $('title').textContent=T.title;
-  toolsLang();accLang();ecgLang();drgLang();plgLang();labLang();wsLang();fdLang();libLang();quLang();
+  toolsLang();accLang();
   try{subLang();}catch(e){console.error(e);}
   $('new').innerHTML=ic(I.plus)+'<span>'+T['new']+'</span>';$('new').title=T['new'];
   [['tools','bolt'],['mind','map']].forEach(function(a){var b=document.querySelector('[data-p='+a[0]+']');b.innerHTML=ic(I[a[1]])+'<span>'+T[a[0]]+'</span>';b.title=T[a[0]];b.setAttribute('aria-label',T[a[0]]);});
@@ -447,38 +404,22 @@ function fchips(par,label,vals,key,full,lab,force){
   [''].concat(vals).forEach(function(v){btn(f,S[key]===v?'on':'',v?esc(lab?lab(v):v):'∗',function(){S[key]=v;draw();});});
 }
 
-${SESSION_JS}
+var S={},Z=null,cache={};
+function go(){}
+function draw(){}
+function closeQuiz(){}
+function libLoad(){}
 
 ${TOOLS_JS}
 ${ACCOUNT_JS}
-${ECG_JS}
-${DRUGS_JS}
-${ICONS_JS}
-${PLG_JS}
-${SANDBOX_JS}
-${MONACO_JS}
-${QX_JS}
-${LAB_JS}
 ${SUB_JS}
-${WS_JS}
-${FEED_JS}
-${UI_JS}
-${RT_JS}
-${SNOW_JS}
-${SIM_JS}
-${LIB_JS}
-${QU_JS}
 
-$('wide').innerHTML=ic(I.panel);$('back').innerHTML='✕';
+$('wide').innerHTML=ic(I.panel);
 all('[data-t]',function(b){b.innerHTML=ic(I[{light:'sun',cream:'coffee',dark:'moon'}[b.dataset.t]]);b.setAttribute('aria-label',b.dataset.t);b.onclick=function(e){theme(b.dataset.t,e);};});
 all('[data-l]',function(b){b.onclick=function(){setLang(b.dataset.l);};});
 all('[data-p]',function(b){b.onclick=function(){pane(b.dataset.p);};});
 $('wide').onclick=function(){document.body.classList.toggle('wide');};
-document.querySelector('[data-p=skill]').addEventListener('click',function(){ready.then(skLoad);});
-$('skSave').onclick=function(){skApi({act:'save',name:$('skName').value,descr:$('skDesc').value,body:$('skBody').value}).then(function(){toast('تم الحفظ');skLoad();},skErr);};
-$('new').onclick=function(){$('hsay').value='';pane('home');};
-all('[data-go]',function(b){b.onclick=function(){pane(b.dataset.go);if(b.dataset.go==='qb')ready.then(function(){go('mode');});};});
-$('hsend').onclick=function(){var v=$('hsay').value.trim();if(!v)return;pane('tools');var t=$('say');if(t){t.value=v;t.dispatchEvent(new Event('input'));t.focus();}};
+$('new').onclick=function(){pane('tools');};
 var leaving=false;
 function logout(){
   if(leaving)return;

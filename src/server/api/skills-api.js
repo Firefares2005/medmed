@@ -2,11 +2,31 @@ const json = (d, status = 200) => new Response(JSON.stringify(d), { status, head
 
 // المهارات المدمجة الأساسية التي تُخزَّن تلقائياً في جدول skills بمعرّف uid = 0
 export const SYSTEM_SKILLS = [
-  { name: "ecg-generator", descr: "مولّد ورقة ECG بـ 12 اشتقاقاً لأكثر من 50 حالة تفاعلية", body: "Interactive 12-lead ECG generator. Launch /ecg or explain ECG tracings, rhythms, intervals, and diagnostic findings clearly step by step." },
-  { name: "drugs-guide", descr: "بحث في الأدوية والبدائل والتداخلات الدوائية", body: "Provide clear pharmacological information: drug class, indications, standard dosages, contraindications, generics, and major drug interactions." },
-  { name: "icu-room", descr: "غرفة الإنعاش ومونيتور حي مع 56 حالة والتكفل", body: "Guide resuscitation and ICU case reasoning: ABCDE assessment, hemodynamic monitor interpretation, differential etiologies, and immediate management." },
-  { name: "ecos-sim", descr: "محاكاة امتحان تطبيقي (ECOS) مع تقييم فوري", body: "Act as an OSCE/ECOS examiner. Present a structured clinical station, ask the user step by step, evaluate their response, and provide a scoring checklist." },
-  { name: "mind-map", descr: "إنشاء وتنظيم الخرائط الذهنية", body: "Organize the given topic into a clear hierarchical mind map using nested bullet points with concise keywords and logical branches." },
+  {
+    name: "ecg-generator",
+    descr: "توليد ورقة ECG تفاعلية بـ 12 اشتقاقاً مع التحليل والتشخيص مباشرة عبر الذكاء الاصطناعي",
+    body: "You are an expert cardiology & ECG generator. When asked for an ECG (e.g. normal sinus rhythm, STEMI, atrial fibrillation, VT, etc.), generate a complete, self-contained interactive ```html``` artifact with an SVG 12-lead ECG waveform grid (red/pink millimeter grid + realistic P-QRS-T waves for the requested pathology), heart rate, axis, intervals, and a toggleable interpretation/diagnosis panel. Write a 1-2 sentence intro before the ```html``` block."
+  },
+  {
+    name: "ecos-ecg",
+    descr: "محاكاة امتحان ECOS ECG تفاعلي بمؤقت وشبكة تصحيح من 10 نقاط عبر الذكاء الاصطناعي",
+    body: "You are an OSCE/ECOS ECG examiner. Generate a complete self-contained ```html``` interactive artifact featuring a timed ECG clinical station (10-minute timer, SVG ECG tracing, patient vignette, interactive questions/checklist, and a 10-point grading rubric with model answers). Write a short intro before the ```html``` block."
+  },
+  {
+    name: "drugs-guide",
+    descr: "دليل الأدوية والجرعات والبدائل والتداخلات الدوائية",
+    body: "Provide clear pharmacological information: drug class, mechanism, indications, standard dosages, contraindications, generics, and major drug interactions in a clean structured format."
+  },
+  {
+    name: "icu-room",
+    descr: "محاكاة غرفة الإنعاش ومونيتور حي وحالات الطوارئ",
+    body: "Guide resuscitation and ICU case reasoning: ABCDE assessment, hemodynamic monitor interpretation, differential etiologies, and immediate management. If the user asks for an interactive monitor, generate a clean ```html``` artifact."
+  },
+  {
+    name: "mind-map",
+    descr: "إنشاء خريطة ذهنية تفاعلية منظمة بالذكاء الاصطناعي",
+    body: "Organize the given topic into a clear, visual, self-contained ```html``` interactive mind-map artifact (clean SVG/HTML tree with expandable branches and color-coded nodes) plus a concise text summary."
+  },
   { name: "summary-pdf", descr: "تلخيص الدروس والملفات بصيغة مركّزة ومنظمة", body: "Create a concise, well-structured summary with headings, key takeaways, high-yield points, and a short recap." },
   { name: "detailed-explain", descr: "شرح معمّق خطوة بخطوة لأي موضوع أو ملف", body: "Explain the topic thoroughly step by step in simple clear language, using structured sections, examples, and key points." },
   { name: "mcq-quiz", descr: "توليد أسئلة اختيار من متعدد (QCM) مع التصحيح والشرح", body: "Generate high-yield multiple-choice questions (MCQs) on the requested topic with options A–E, correct answers, and brief clear explanations." },
@@ -30,7 +50,7 @@ async function ensureSystemSkills(env) {
   try {
     const now = Date.now();
     const stmts = SYSTEM_SKILLS.map((s) =>
-      env.DB.prepare("INSERT OR IGNORE INTO skills (uid,name,descr,body,created) VALUES (0,?,?,?,?)")
+      env.DB.prepare("INSERT INTO skills (uid,name,descr,body,created) VALUES (0,?,?,?,?) ON CONFLICT(uid,name) DO UPDATE SET descr=excluded.descr, body=excluded.body")
         .bind(s.name, s.descr, s.body, now)
     );
     await env.DB.batch(stmts);

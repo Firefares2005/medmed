@@ -490,6 +490,77 @@ body:not(.wide) #p-tools .pn-src{inset-inline-start:64px}
 #p-lib,#p-plug{overflow:auto!important;background:var(--c-bg)}
 #p-plug .c-hub-wrap{min-height:100%}
 
+/* شارة الموصل النشط فوق مربع الدردشة */
+.c-conn-bar{display:flex;flex-wrap:wrap;gap:6px;padding:0 2px 6px}
+.c-conn-pill{
+  display:inline-flex;align-items:center;gap:7px;background:var(--c-soft);border:1px solid var(--c-line);
+  border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:600;color:var(--c-ink);
+}
+.c-conn-pill img{width:16px;height:16px;border-radius:50%;object-fit:cover}
+.c-conn-pill button{
+  border:0;background:transparent;padding:0 2px;font-size:12px;color:var(--c-mut);cursor:pointer;line-height:1;
+}
+.c-conn-pill button:hover{color:var(--c-ink)}
+
+/* بطاقة جلسة بنوك الأسئلة داخل الدردشة */
+.c-qb-card{
+  width:100%;background:var(--c-card);border:1px solid var(--c-line);border-radius:18px;
+  overflow:hidden;box-shadow:0 10px 28px -18px rgba(0,0,0,.16);
+}
+.c-qb-h{
+  display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--c-line);
+  background:var(--c-side);
+}
+.c-qb-h img{width:26px;height:26px;border-radius:7px;object-fit:cover}
+.c-qb-ht{flex:1;min-width:0}
+.c-qb-ht b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-qb-ht small{display:block;font-size:11.5px;color:var(--c-mut)}
+.c-qb-stats{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600}
+.c-qb-stats span{background:var(--c-card);border:1px solid var(--c-line);border-radius:999px;padding:2px 9px}
+.c-qb-prog{height:4px;background:var(--c-soft)}
+.c-qb-prog i{display:block;height:100%;background:var(--c-ink);transition:width .35s var(--ease)}
+.c-qb-b{padding:16px 18px}
+.c-qb-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.c-qb-tags span{font-size:11.5px;background:var(--c-soft);border:1px solid var(--c-line);border-radius:999px;padding:2px 10px;color:var(--c-mut)}
+.c-qb-q{font-size:15.5px;font-weight:600;line-height:1.65;margin:0 0 14px;white-space:pre-wrap}
+.c-qb-opts{display:flex;flex-direction:column;gap:8px}
+.c-qb-opt{
+  display:flex;align-items:center;gap:12px;width:100%;text-align:start;justify-content:flex-start;
+  padding:11px 14px;border-radius:12px;border:1.5px solid var(--c-line);background:var(--c-card);
+  color:var(--c-ink);font-size:14px;line-height:1.5;transition:border-color .15s,background-color .15s;
+}
+.c-qb-opt:hover:not(:disabled){border-color:var(--c-ink);background:var(--c-side)}
+.c-qb-opt b{
+  width:26px;height:26px;min-width:26px;border-radius:50%;background:var(--c-soft);
+  display:grid;place-items:center;font-size:12.5px;flex:none;
+}
+.c-qb-opt span{flex:1;min-width:0}
+.c-qb-opt.sel{border-color:var(--c-ink);background:var(--c-soft)}
+.c-qb-opt.sel b{background:var(--c-ink);color:var(--c-bg)}
+.c-qb-opt.ok{border-color:var(--ok);color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--c-card))}
+.c-qb-opt.ok b{background:var(--ok);color:#fff}
+.c-qb-opt.no{border-color:var(--no);color:var(--no);background:color-mix(in srgb,var(--no) 9%,var(--c-card))}
+.c-qb-opt.no b{background:var(--no);color:#fff}
+.c-qb-ex{
+  margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--c-soft);border:1px solid var(--c-line);
+  font-size:13.5px;line-height:1.7;white-space:pre-wrap;
+}
+.c-qb-ex b{display:block;font-size:12.5px;margin-bottom:4px;color:var(--c-ink)}
+.c-qb-f{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 18px;
+  border-top:1px solid var(--c-line);background:var(--c-side);
+}
+.c-qb-f button{height:34px;padding:0 16px;border-radius:9px;font-size:13px;font-weight:600}
+.c-qb-res{text-align:center;padding:24px 18px}
+.c-qb-ring{
+  width:116px;height:116px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;
+  background:conic-gradient(var(--c-ink) calc(var(--p) * 1%),var(--c-soft) 0);
+}
+.c-qb-ring span{
+  width:92px;height:92px;border-radius:50%;background:var(--c-card);display:grid;place-items:center;
+  font-size:24px;font-weight:700;
+}
+
 /* استجابة الهاتف */
 @media(max-width:960px){.c-pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){
@@ -536,8 +607,157 @@ export const CLAUDE_JS = String.raw`
   var C_CUR_SESSION=null;
   var C_DETAIL_ITEM=null;
   var C_DETAIL_RETURN='plug';
+  var C_ACTIVE_CONNECTOR=null;
   var C_MOUNTED={};
   var C_PLUS_EL=null,C_SUB_EL=null,C_TIP_EL=null,C_SLASH_EL=null,C_SLASH_IDX=0,C_SLASH_LIST=[];
+
+  function cToggleQBankConnector(on){
+    C_ACTIVE_CONNECTOR=on?'qbank':null;
+    var bar=$('cConnBar');
+    if(!bar){
+      var comp=document.querySelector('#p-tools .comp');
+      if(comp){
+        bar=document.createElement('div');
+        bar.id='cConnBar';bar.className='c-conn-bar';
+        comp.insertBefore(bar,comp.firstChild);
+      }
+    }
+    if(bar){
+      bar.innerHTML='';
+      bar.hidden=!C_ACTIVE_CONNECTOR;
+      if(C_ACTIVE_CONNECTOR){
+        var pill=el(bar,'span','c-conn-pill','<img src="/sinusale-icon" alt=""><span>'+esc(cTr('بنوك الأسئلة (sinusale)','Banques de questions','Question Bank'))+'</span>');
+        btn(pill,'','✕',function(){cToggleQBankConnector(false);});
+      }
+    }
+    var say=$('say');
+    if(say){
+      say.placeholder=C_ACTIVE_CONNECTOR
+        ?cTr('اكتب المادة أو الدرس أو اطلب سيشن كاملة (مثال: 10 أسئلة في الكارديو)...','Sujet, module ou session complète…','Ask for a topic or full exam session…')
+        :cTr('كيف أساعدك اليوم؟ (اكتب / للمهارات)','Comment puis-je vous aider ? (/ pour les skills)','How can I help you today? (type / for skills)');
+    }
+  }
+
+  /* تشغيل إضافات D1 داخل iframe معزول */
+  function cRunPluginHtml(box,code){
+    var ifr=document.createElement('iframe');
+    ifr.setAttribute('sandbox','allow-scripts allow-forms');
+    ifr.style.cssText='width:100%;height:100%;border:0;background:#fff';
+    var raw=String(code||'');
+    var doc=/^\s*<!doctype|^\s*<html/i.test(raw)?raw:
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--bg:#fff;--card:#fff;--soft:#f3f1ec;--ink:#141413;--mut:#6e6b64;--line:#e6e2da}*{box-sizing:border-box}body{margin:0;padding:14px;font-family:Inter,sans-serif;background:var(--bg);color:var(--ink)}</style></head><body>'+raw+'</body></html>';
+    ifr.srcdoc=doc;
+    box.innerHTML='';
+    box.appendChild(ifr);
+  }
+
+  /* ===== بطاقة جلسة بنوك الأسئلة التفاعلية داخل الدردشة ===== */
+  function cRenderQBankCard(data){
+    var feed=$('feed');if(!feed)return;
+    var qs=(data&&data.questions)||[];
+    if(!qs.length)return;
+    var card=el(feed,'div','msg c-qb-card');
+    var st={i:0,ans:{},checked:{},qs:qs,title:data.title||'QCM',source:data.source||'sinusale QBank',end:false};
+
+    function draw(){
+      var n=st.qs.length,i=st.i,q=st.qs[i];
+      var okN=0,noN=0;
+      st.qs.forEach(function(item,idx){
+        if(!st.checked[idx])return;
+        var picked=st.ans[idx]||[];
+        var right=item.ans||[0];
+        var same=picked.length===right.length&&picked.every(function(v,k){return v===right[k];});
+        if(same)okN++;else noN++;
+      });
+
+      var h='<div class="c-qb-h">'+
+        '<img src="/sinusale-icon" alt="">'+
+        '<div class="c-qb-ht"><b dir="auto">'+esc(st.title)+'</b><small>'+esc(st.source)+'</small></div>'+
+        '<div class="c-qb-stats"><span dir="ltr">'+(st.end?n:i+1)+' / '+n+'</span><span style="color:var(--ok)" dir="ltr">✓ '+okN+'</span><span style="color:var(--no)" dir="ltr">✗ '+noN+'</span></div>'+
+      '</div>'+
+      '<div class="c-qb-prog"><i style="width:'+Math.round((Object.keys(st.checked).length/n)*100)+'%"></i></div>';
+
+      if(st.end){
+        var pct=n?Math.round((okN/n)*100):0;
+        h+='<div class="c-qb-res">'+
+          '<div class="c-qb-ring" style="--p:'+pct+'"><span dir="ltr">'+pct+'%</span></div>'+
+          '<h3 style="margin:0 0 6px">'+esc(cTr('نتيجة الجلسة','Score de la session','Session Score'))+'</h3>'+
+          '<div class="mut">✓ '+okN+' &nbsp;·&nbsp; ✗ '+noN+'</div>'+
+          '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px">'+
+            '<button type="button" id="cQbReview">'+esc(cTr('مراجعة الأسئلة','Revoir','Review'))+'</button>'+
+            '<button type="button" class="solid" id="cQbRedo">'+esc(cTr('إعادة الجلسة','Recommencer','Restart'))+'</button>'+
+          '</div></div>';
+        card.innerHTML=h;
+        card.querySelector('#cQbReview').onclick=function(){st.end=false;st.i=0;draw();};
+        card.querySelector('#cQbRedo').onclick=function(){st.end=false;st.i=0;st.ans={};st.checked={};draw();};
+        return;
+      }
+
+      var multi=(q.ans&&q.ans.length>1);
+      var picked=st.ans[i]||[];
+      var isDone=!!st.checked[i];
+      var right=q.ans||[0];
+
+      h+='<div class="c-qb-b">';
+      h+='<div class="c-qb-tags">';
+      if(q.subject)h+='<span>'+esc(q.subject)+'</span>';
+      if(q.year)h+='<span>'+esc(q.year)+'</span>';
+      h+='<span>'+(multi?esc(cTr('عدة إجابات','Choix multiple','Multiple choice')):esc(cTr('إجابة واحدة','Choix unique','Single choice')))+'</span>';
+      h+='</div>';
+      h+='<p class="c-qb-q" dir="auto">'+esc(q.q)+'</p>';
+      h+='<div class="c-qb-opts">';
+      q.opts.forEach(function(opt,k){
+        var cls='c-qb-opt';
+        var mark='';
+        if(isDone){
+          if(right.indexOf(k)>=0){cls+=' ok';mark='✓';}
+          else if(picked.indexOf(k)>=0){cls+=' no';mark='✗';}
+        }else if(picked.indexOf(k)>=0){
+          cls+=' sel';
+        }
+        h+='<button type="button" class="'+cls+'" data-ok="'+k+'"'+(isDone?' disabled':'')+'><b>'+'ABCDEFGH'[k]+'</b><span dir="auto">'+esc(opt)+'</span>'+(mark?'<strong>'+mark+'</strong>':'')+'</button>';
+      });
+      h+='</div>';
+      if(isDone&&q.ex){
+        h+='<div class="c-qb-ex" dir="auto"><b>💡 '+esc(cTr('التفسير والشرح','Explication','Explanation'))+'</b>'+esc(q.ex)+'</div>';
+      }
+      h+='</div>';
+      h+='<div class="c-qb-f">'+
+        '<button type="button" id="cQbPrev"'+(i===0?' disabled':'')+'>'+esc(cTr('السابق','Précédent','Previous'))+'</button>'+
+        '<div style="display:flex;gap:8px">'+
+          (multi&&!isDone?'<button type="button" class="solid" id="cQbCheck">'+esc(cTr('تحقق','Valider','Check'))+'</button>':'')+
+          '<button type="button" class="'+(isDone?'solid':'')+'" id="cQbNext">'+(i===n-1?esc(cTr('إنهاء الجلسة','Terminer','Finish')):esc(cTr('السؤال التالي ←','Suivant →','Next →')))+'</button>'+
+        '</div></div>';
+
+      card.innerHTML=h;
+      card.querySelectorAll('[data-ok]').forEach(function(b){
+        b.onclick=function(){
+          if(isDone)return;
+          var k=Number(b.dataset.ok);
+          if(multi){
+            var arr=st.ans[i]?st.ans[i].slice():[];
+            var p=arr.indexOf(k);
+            if(p>=0)arr.splice(p,1);else arr.push(k);
+            st.ans[i]=arr;
+            draw();
+          }else{
+            st.ans[i]=[k];
+            st.checked[i]=true;
+            draw();
+          }
+        };
+      });
+      var chk=card.querySelector('#cQbCheck');
+      if(chk)chk.onclick=function(){if(!(st.ans[i]&&st.ans[i].length))return;st.checked[i]=true;draw();};
+      card.querySelector('#cQbPrev').onclick=function(){if(st.i>0){st.i--;draw();}};
+      card.querySelector('#cQbNext').onclick=function(){
+        if(st.i<n-1){st.i++;draw();}
+        else{st.end=true;draw();}
+      };
+    }
+    draw();
+    tstate();tscroll(card,'start');
+  }
 
   function cAddedKey(){return 'c_added_u_'+cUid();}
   function cGetAdded(){return cGetJSON(cAddedKey(),[]);}
@@ -668,8 +888,8 @@ export const CLAUDE_JS = String.raw`
       }
     }else if(cur.iframe){
       body.innerHTML='<iframe src="'+esc(cur.iframe)+'"></iframe>';
-    }else if(cur.plgCode&&typeof plgFrame==='function'){
-      plgFrame(body,cur.plgCode);
+    }else if(cur.plgCode){
+      cRunPluginHtml(body,cur.plgCode);
     }else if(cur.srcdoc){
       var ifr=document.createElement('iframe');
       ifr.setAttribute('sandbox','allow-scripts');
@@ -821,10 +1041,30 @@ export const CLAUDE_JS = String.raw`
     cOpenArtChipAndPanel(opts);
   }
 
-  /* ===== قائمة المهارات الحقيقية فقط (تعليمات للذكاء الاصطناعي وأوامر /) ===== */
-  var C_ARTIFACT_ONLY_IDS={'ecg-generator':1,'drugs-guide':1,'icu-room':1,'ecos-sim':1,'ecos-ecg':1,'mind-map':1};
+  /* ===== قائمة المهارات الحقيقية (كل الإنتاج والخوارزميات ينشئها الذكاء الاصطناعي مباشرة) ===== */
+  var C_ARTIFACT_ONLY_IDS={};
   function cBuiltinSkills(){
     return [
+      {id:'ecg-generator',kind:'skill',icon:'ecg',letter:'E',cmd:'/ecg-generator',title:'ecg-generator',
+        label:cTr('مولّد ECG بالذكاء الاصطناعي','Générateur ECG IA','AI ECG generator'),
+        desc:cTr('ينشئ الذكاء الاصطناعي ورقة تخطيط قلب 12 اشتقاقاً تفاعلية مباشرة في اللوحة الجانبية','L’IA génère un ECG 12 dérivations interactif','AI generates an interactive 12-lead ECG artifact directly'),
+        run:function(){cInsertOrRun('/ecg-generator ');}},
+      {id:'ecos-ecg',kind:'skill',icon:'ecg',letter:'O',cmd:'/ecos-ecg',title:'ecos-ecg',
+        label:cTr('محاكاة ECOS ECG بالذكاء الاصطناعي','Simulation ECOS ECG IA','AI ECOS ECG Simulator'),
+        desc:cTr('ينشئ الذكاء الاصطناعي محطة ECOS بمؤقت ورسم ECG وتصحيح من 10 نقاط','L’IA crée une station ECOS ECG complète','AI creates a full timed ECOS ECG station with rubric'),
+        run:function(){cInsertOrRun('/ecos-ecg ');}},
+      {id:'drugs-guide',kind:'skill',icon:'drug',letter:'D',cmd:'/drugs-guide',title:'drugs-guide',
+        label:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),
+        desc:cTr('بحث في الأدوية والبدائل والتداخلات الدوائية عبر الذكاء الاصطناعي','Médicaments, génériques et interactions','AI medicines, generics & interactions guide'),
+        run:function(){cInsertOrRun('/drugs-guide ');}},
+      {id:'icu-room',kind:'skill',icon:'icu',letter:'I',cmd:'/icu-room',title:'icu-room',
+        label:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),
+        desc:cTr('مونيتور حي وحالات إنعاش تفاعلية عبر الذكاء الاصطناعي','Cas et moniteur de réanimation IA','AI interactive ICU case & monitor'),
+        run:function(){cInsertOrRun('/icu-room ');}},
+      {id:'mind-map',kind:'skill',icon:'skill',letter:'M',cmd:'/mind-map',title:'mind-map',
+        label:cTr('خريطة ذهنية تفاعلية','Carte mentale IA','AI Mind map'),
+        desc:cTr('ينشئ الذكاء الاصطناعي خريطة ذهنية تفاعلية في اللوحة الجانبية','Carte mentale interactive générée par l’IA','AI generates an interactive mind-map artifact'),
+        run:function(){cInsertOrRun('/mind-map ');}},
       {id:'summary-pdf',kind:'skill',icon:'skill',letter:'S',cmd:'/summary-pdf',title:'summary-pdf',
         label:cTr('ملخص PDF','Résumé PDF','Summary PDF'),
         desc:cTr('تلخيص الدروس والملفات بصيغة مركّزة ومنظمة','Résumer un cours ou PDF','Create concise structured summaries'),
@@ -888,15 +1128,17 @@ export const CLAUDE_JS = String.raw`
     ];
   }
 
-  /* ===== الموصلات الموحدة (بأيقونة sinusale وشارة التوثيق الزرقاء) ===== */
+  /* ===== الموصلات الموحدة (تشتغل مباشرة داخل الدردشة بدون فتح صفحة جديدة) ===== */
   function cBuiltinConnectors(){
     return [
       {id:'qbank-connector',kind:'connector',active:true,icon:'sinusale',letter:'S',img:'/sinusale-icon',
         title:cTr('بنوك الأسئلة (sinusale)','Banques de questions','Question Bank'),
-        desc:cTr('موصل موحّد لبنك الأسئلة QCM وحالات الامتحان التطبيقي ECOS','Connecteur unique QCM et ECOS','Unified connector for QCM & practical exam banks'),
+        desc:cTr('موصل موحّد لبنك الأسئلة QCM — يرتبط مباشرة بشاشة الدردشة ويعرض الأسئلة والشرح تفاعلياً','Connecteur QCM directement dans le chat','Unified QBank connector — runs interactive QCM sessions directly inside chat'),
         sub:'Connector · sinusale',verified:true,
         run:function(){
-          pane('qb');ready.then(function(){go('mode');});
+          pane('tools');
+          cToggleQBankConnector(true);
+          var s=$('say');if(s)s.focus();
         }}
     ];
   }
@@ -950,37 +1192,7 @@ export const CLAUDE_JS = String.raw`
   }
 
   function cArtifactsList(){
-    var built=[
-      {id:'art-ecos-ecg',kind:'artifact',icon:'ecg',letter:'O',title:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
-        desc:cTr('امتحان تطبيقي كامل بمؤقت: رسم ECG عشوائي أو ملف وتصحيح من 10 نقاط','Examen ECOS chronométré avec ECG aléatoire ou fichier','Full timed ECOS ECG simulator with 10-point grading'),
-        sub:'Artifact · sinusale',verified:true,
-        run:function(){
-          cOpenArtChipAndPanel({
-            key:'ecos-ecg',cmd:'/ecos-ecg',letter:'O',
-            title:cTr('منشئ ومحاكاة ECOS ECG','Simulation ECOS ECG','ECOS ECG Simulator'),
-            sub:'Interactive Artifact · sinusale',
-            domId:'p-qb',
-            onMount:function(){if(typeof go==='function')go('sim');else if(typeof drawSim==='function')drawSim();}
-          });
-        }},
-      {id:'art-ecg',kind:'artifact',icon:'ecg',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),
-        desc:cTr('ورقة تخطيط قلب 12 اشتقاقاً لأكثر من 50 حالة','ECG 12 dérivations, +50 cas','12-lead ECG generator, 50+ cases'),
-        sub:'Artifact · sinusale',verified:true,
-        run:function(){cMountInlineArtifact({key:'ecg',cmd:'/ecg-generator',letter:'E',title:cTr('مولّد ECG','Générateur ECG','ECG generator'),sub:'12-lead ECG Artifact',domId:'p-ecg',onMount:function(){if(typeof ecgInit==='function')ecgInit();}});}},
-      {id:'art-drugs',kind:'artifact',icon:'drug',letter:'D',title:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),
-        desc:cTr('بحث في الأدوية والبدائل والتداخلات الدوائية','Médicaments, génériques et interactions','Medicines, generics & interactions'),
-        sub:'Artifact · sinusale',verified:true,
-        run:function(){cMountInlineArtifact({key:'drugs',cmd:'/drugs-guide',letter:'D',title:cTr('دليل الأدوية','Guide des médicaments','Drugs guide'),sub:'Pharmacy Artifact',domId:'p-drugs',onMount:function(){if(typeof drgInit==='function')drgInit();}});}},
-      {id:'art-icu',kind:'artifact',icon:'icu',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),
-        desc:cTr('مونيتور حي و56 حالة إنعاش مع الأسباب والتكفل','Moniteur live, 56 cas de réanimation','Live ICU monitor with 56 cases'),
-        sub:'Artifact · sinusale',verified:true,
-        run:function(){cMountInlineArtifact({key:'etio',cmd:'/icu-room',letter:'I',title:cTr('غرفة الإنعاش','Salle de réanimation','ICU room'),sub:'Live Monitor Artifact',domId:'p-etio',onMount:function(){if(typeof etiInit==='function')etiInit();}});}},
-      {id:'art-mind',kind:'artifact',icon:'skill',letter:'M',title:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),
-        desc:cTr('محرر خرائط ذهنية تفاعلي بالذكاء الاصطناعي','Éditeur de cartes mentales','Interactive AI mind map editor'),
-        sub:'Artifact · sinusale',verified:true,
-        run:function(){cMountInlineArtifact({key:'mind',cmd:'/mind-map',letter:'M',title:cTr('الخرائط الذهنية','Cartes mentales','Mind maps'),sub:'Mind Map Artifact',iframe:'/mind?lang='+lang});}}
-    ];
-    var fromD1=(C_D1_PLUGINS||[]).map(function(p){
+    return (C_D1_PLUGINS||[]).map(function(p){
       return {
         id:'d1-'+p.id,kind:'artifact',icon:'skill',
         letter:(p.icon&&p.icon.length<=3?p.icon:(p.name||'A').charAt(0).toUpperCase()),
@@ -991,7 +1203,6 @@ export const CLAUDE_JS = String.raw`
         run:function(){cOpenD1ArtifactInline(p);}
       };
     });
-    return fromD1.concat(built);
   }
 
   function cCustomConnectors(){
@@ -1173,6 +1384,12 @@ export const CLAUDE_JS = String.raw`
       if(!v)return;
 
       /* إذا كان الأمر مطابقاً لمهارة تفاعلية (ECG / Drugs / ICU / Mind Map) نفتحها مباشرة داخل الدردشة */
+      if(C_ACTIVE_CONNECTOR==='qbank'&&v.charAt(0)!=='/'){
+        cPushMsg('user',v);
+        $('say').value='';grow();
+        return run({text:v,connector:'qbank',src:srcBody()},v,{n:'sinusale QBank',i:'chat',c:1});
+      }
+
       if(v.charAt(0)==='/'){
         var cmd0=v.split(/\s+/)[0].slice(1).toLowerCase();
         var rest=v.slice(cmd0.length+1).trim();
@@ -1181,10 +1398,6 @@ export const CLAUDE_JS = String.raw`
           var sc=cExtractScript(dbSk.body||'');
           if(sc){$('say').value='';grow();cCloseSlash();cRunSkillScriptInline(dbSk.name,sc,rest);return;}
         }
-        var artMatch=cArtifactsList().filter(function(a){
-          return a.id==='art-'+cmd0||(cmd0==='ecos'&&a.id==='art-ecos-ecg')||(cmd0==='ecg'&&a.id==='art-ecg')||(cmd0==='drugs'&&a.id==='art-drugs')||(cmd0==='icu'&&a.id==='art-icu')||(cmd0==='mind-map'&&a.id==='art-mind');
-        })[0];
-        if(artMatch){$('say').value='';grow();cCloseSlash();artMatch.run();return;}
         if(cmd0==='skill-creator'){$('say').value='';grow();cCloseSlash();cOpenSkillModal();return;}
       }
 
@@ -1201,13 +1414,29 @@ export const CLAUDE_JS = String.raw`
     };
     $('send').onclick=sendNow;
 
-    /* حفظ رد المساعد في الجلسة أيضاً */
+    /* حفظ رد المساعد + فتح أي Artifact HTML تلقائياً في اللوحة الجانبية + عرض جلسة QBank */
     var _origApplyOut=applyOut;
     applyOut=function(out){
-      _origApplyOut(out);
+      var restOut=[];
+      var qbItems=[];
+      (out||[]).forEach(function(o){
+        if(o&&o.t==='qbank')qbItems.push(o);
+        else restOut.push(o);
+      });
+      if(restOut.length)_origApplyOut(restOut);
+      qbItems.forEach(function(qb){cRenderQBankCard(qb);});
       try{
-        (out||[]).forEach(function(o){
-          if(o&&o.t==='msg'&&o.text)cPushMsg('assistant',o.text);
+        restOut.forEach(function(o){
+          if(!o||o.t!=='msg'||!o.text)return;
+          cPushMsg('assistant',o.text);
+          var hm=/\x60\x60\x60html\s*\n([\s\S]*?)\x60\x60\x60/i.exec(o.text);
+          if(hm){
+            var code=hm[1].trim();
+            var tm=/<title>([^<]+)<\/title>/i.exec(code);
+            var title=(tm&&tm[1].trim())||'Artifact';
+            var key='ai-art-'+Date.now();
+            cOpenArtChipAndPanel({key:key,cmd:'',letter:'</>',title:title,sub:'Code · HTML',plgCode:code,code:code});
+          }
         });
       }catch(e){}
     };
